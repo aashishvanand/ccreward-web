@@ -28,9 +28,9 @@ export function AuthProvider({ children }) {
     // Auth startup is deferred to idle time so it never competes with the
     // initial render: anonymous visitors on landing/SEO pages don't wait for
     // Firebase Auth, and the Turnstile script (pulled in by App Check) stays
-    // off the critical path. App Check itself is initialized by the first
-    // API call instead (see getAppCheckHeaderToken in api.js), so it only
-    // loads for visitors who actually use the API.
+    // off the critical path. getFirebaseAuth() initializes App Check first so
+    // Auth requests carry a token; the token (and the Turnstile script) is only
+    // fetched when Auth or the API actually makes a request.
     const cancelIdle = whenIdle(() => {
       (async () => {
         const { auth, googleProvider, appleProvider } = await getFirebaseAuth();

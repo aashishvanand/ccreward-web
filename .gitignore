@@ -53,3 +53,5 @@ TODO.md
 /public/robots.txt
 
 SEO/
+
+*.log

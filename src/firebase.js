@@ -69,9 +69,12 @@ export const initAppCheck = () => {
             },
         });
 
+        // Auto-refresh is off so initializing App Check doesn't fetch a token
+        // (Turnstile + /appCheckToken) right away. Auth and api.js ask for a token
+        // when they need one, and the SDK reuses it until it expires.
         return initializeAppCheck(app, {
             provider,
-            isTokenAutoRefreshEnabled: true,
+            isTokenAutoRefreshEnabled: false,
         });
     })();
 
@@ -106,6 +109,11 @@ export const getFirebaseAuth = () => {
 
     if (!_authInitPromise) {
         _authInitPromise = (async () => {
+            // App Check has to be initialized before Auth makes any request, or
+            // those requests go out without an X-Firebase-AppCheck header and are
+            // rejected once App Check is enforced for Authentication. This only
+            // sets App Check up; no token is fetched until Auth needs one.
+            await initAppCheck().catch((e) => console.warn('[AppCheck] init failed', e));
             const { getAuth, GoogleAuthProvider, OAuthProvider } = await import('firebase/auth');
             auth = getAuth(app);
             googleProvider = new GoogleAuthProvider();
