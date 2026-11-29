@@ -10,12 +10,12 @@ import {
 import { useAuth } from "@/core/providers/AuthContext";
 import SignInButtons from "@/shared/components/auth/SignInButtons";
 import CodeBlock from "./CodeBlock";
+import { MCP_URL, ONE_LINER } from "../agentSetup";
 
 const EXAMPLE_CONFIG = `{
   "mcpServers": {
     "ccreward": {
-      "url": "https://api.ccreward.app/mcp",
-      "headers": { "x-api-key": "<your-secret-key>" }
+      "url": "${MCP_URL}"
     }
   }
 }`;
@@ -62,11 +62,17 @@ function McpMarketing() {
       </Paper>
 
       <Paper elevation={0} variant="outlined" sx={{ p: { xs: 3, sm: 4 }, borderRadius: 2 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>
-          What it looks like
+        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600, mb: 1.5 }}>
+          Install with one sentence
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Once you have a key, add ccreward as an MCP server with a config like this:
+          Paste this into Claude Code, Cursor, or any agent that can read web pages. It
+          connects ccreward and asks you to sign in with your ccreward account in the
+          browser:
+        </Typography>
+        <CodeBlock code={ONE_LINER} language="text" />
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 3, mb: 2 }}>
+          Or add the server yourself. Clients that support MCP sign-in need only the URL:
         </Typography>
         <CodeBlock code={EXAMPLE_CONFIG} language="json" />
       </Paper>

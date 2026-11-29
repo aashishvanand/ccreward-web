@@ -21,19 +21,33 @@ import { useRegion } from "@/core/providers/RegionContext";
 import { categoryPath } from "@/core/utils/slug";
 
 const categoryNames = [
+  "Newly Added",
+  "Bill Payments & Tax",
+  "Business Spends",
+  "Contactless / Mobile Pay",
   "Education",
   "Entertainment",
+  "Flights",
   "Food & Dining",
+  "Food Delivery",
   "Government/Tax",
   "Groceries",
   "Healthcare & Medical",
+  "Hotels",
   "Insurance",
   "International Spends",
   "Jewellery",
   "Offline Shopping",
   "Online Shopping",
   "Petrol",
+  "Quick Commerce",
+  "Railways / IRCTC",
+  "Rent",
+  "Ride-hailing & Public Transport",
+  "Singapore Airlines & Scoot",
+  "Telco & Streaming",
   "Travel & Transportation",
+  "UPI / RuPay on UPI",
   "Utility Bill",
   "Wallet Loading",
 ];
@@ -47,8 +61,12 @@ const TopCardsSection = () => {
 
   const itemsPerPage = isMobile ? 1 : isTablet ? 2 : 4;
   const [currentPage, setCurrentPage] = useState(0);
-  const totalPages = Math.ceil(categoryNames.length / itemsPerPage);
-  const visibleCategories = categoryNames.slice(
+  // Page only through categories this region has, so there are no empty slots
+  const regionCategoryNames = categories
+    ? categoryNames.filter((name) => categories[name])
+    : categoryNames;
+  const totalPages = Math.max(1, Math.ceil(regionCategoryNames.length / itemsPerPage));
+  const visibleCategories = regionCategoryNames.slice(
     currentPage * itemsPerPage,
     (currentPage + 1) * itemsPerPage
   );

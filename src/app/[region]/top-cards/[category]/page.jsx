@@ -29,8 +29,13 @@ export async function generateMetadata({ params }) {
 
     const countryName = region === 'sg' ? 'Singapore' : 'India';
 
-    const title = `Best Credit Cards for ${categoryName} in ${countryName} - Top Picks ${new Date().getFullYear()}`;
-    const description = `Find the best credit cards for ${categoryName} in ${countryName}. Compare top rated cards for ${categoryName} spending and maximize your rewards.`;
+    const isNew = categoryName === 'Newly Added';
+    const title = isNew
+        ? `Newly Added Credit Cards in ${countryName} - ${new Date().getFullYear()}`
+        : `Best Credit Cards for ${categoryName} in ${countryName} - Top Picks ${new Date().getFullYear()}`;
+    const description = isNew
+        ? `Credit cards in ${countryName} added to CCReward in the last 3 months. Compare their rewards and benefits.`
+        : `Find the best credit cards for ${categoryName} in ${countryName}. Compare top rated cards for ${categoryName} spending and maximize your rewards.`;
 
     // hreflang only when the category exists in both regions
     const alternateLanguages = resolveCategory('in', category) && resolveCategory('sg', category)

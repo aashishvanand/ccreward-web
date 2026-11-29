@@ -16,6 +16,7 @@ import { usePathname } from "next/navigation";
 import { getCurrencySymbol } from "@/core/utils/currency";
 import {
   School as SchoolIcon,
+  FiberNew as FiberNewIcon,
   Theaters as TheatersIcon,
   Restaurant as RestaurantIcon,
   AccountBalance as AccountBalanceIcon,
@@ -28,8 +29,20 @@ import {
   ShoppingCart as ShoppingCartIcon,
   LocalGasStation as LocalGasStationIcon,
   DirectionsBus as DirectionsBusIcon,
+  Flight as FlightIcon,
   Receipt as ReceiptIcon,
   AccountBalanceWallet as AccountBalanceWalletIcon,
+  BusinessCenter as BusinessCenterIcon,
+  Contactless as ContactlessIcon,
+  DeliveryDining as DeliveryDiningIcon,
+  Home as HomeIcon,
+  Hotel as HotelIcon,
+  LocalTaxi as LocalTaxiIcon,
+  QrCode2 as QrCode2Icon,
+  RequestQuote as RequestQuoteIcon,
+  ShoppingBasket as ShoppingBasketIcon,
+  Smartphone as SmartphoneIcon,
+  Train as TrainIcon,
 } from "@mui/icons-material";
 import { m } from "framer-motion";
 import { useRegion } from "@/core/providers/RegionContext";
@@ -42,6 +55,7 @@ const CACHE_KEY_PREFIX = "referralData_";
 const CACHE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
 
 const categoryIcons = {
+  "Newly Added": <FiberNewIcon sx={{ fontSize: 16 }} />,
   Education: <SchoolIcon sx={{ fontSize: 16 }} />,
   Entertainment: <TheatersIcon sx={{ fontSize: 16 }} />,
   "Food & Dining": <RestaurantIcon sx={{ fontSize: 16 }} />,
@@ -54,9 +68,22 @@ const categoryIcons = {
   "Offline Shopping": <StoreIcon sx={{ fontSize: 16 }} />,
   "Online Shopping": <ShoppingCartIcon sx={{ fontSize: 16 }} />,
   Petrol: <LocalGasStationIcon sx={{ fontSize: 16 }} />,
+  "Singapore Airlines & Scoot": <FlightIcon sx={{ fontSize: 16 }} />,
   "Travel & Transportation": <DirectionsBusIcon sx={{ fontSize: 16 }} />,
   "Utility Bill": <ReceiptIcon sx={{ fontSize: 16 }} />,
   "Wallet Loading": <AccountBalanceWalletIcon sx={{ fontSize: 16 }} />,
+  "Bill Payments & Tax": <RequestQuoteIcon sx={{ fontSize: 16 }} />,
+  "Business Spends": <BusinessCenterIcon sx={{ fontSize: 16 }} />,
+  "Contactless / Mobile Pay": <ContactlessIcon sx={{ fontSize: 16 }} />,
+  Flights: <FlightIcon sx={{ fontSize: 16 }} />,
+  "Food Delivery": <DeliveryDiningIcon sx={{ fontSize: 16 }} />,
+  Hotels: <HotelIcon sx={{ fontSize: 16 }} />,
+  "Quick Commerce": <ShoppingBasketIcon sx={{ fontSize: 16 }} />,
+  "Railways / IRCTC": <TrainIcon sx={{ fontSize: 16 }} />,
+  Rent: <HomeIcon sx={{ fontSize: 16 }} />,
+  "Ride-hailing & Public Transport": <LocalTaxiIcon sx={{ fontSize: 16 }} />,
+  "Telco & Streaming": <SmartphoneIcon sx={{ fontSize: 16 }} />,
+  "UPI / RuPay on UPI": <QrCode2Icon sx={{ fontSize: 16 }} />,
 };
 
 // Cards from this index on are usually below the fold (masonry has up to 4

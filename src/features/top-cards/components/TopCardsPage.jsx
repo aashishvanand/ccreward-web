@@ -59,20 +59,37 @@ const pageVariants = {
   },
 };
 
+// Rebuilt by ccreward-r2/scripts/new_cards_category.js from each card's added date
+const NEW_CATEGORY = "Newly Added";
+
 const ALL_CATEGORIES = [
+  "Newly Added",
+  "Bill Payments & Tax",
+  "Business Spends",
+  "Contactless / Mobile Pay",
   "Education",
   "Entertainment",
+  "Flights",
   "Food & Dining",
+  "Food Delivery",
   "Government/Tax",
   "Groceries",
   "Healthcare & Medical",
+  "Hotels",
   "Insurance",
   "International Spends",
   "Jewellery",
   "Offline Shopping",
   "Online Shopping",
   "Petrol",
+  "Quick Commerce",
+  "Railways / IRCTC",
+  "Rent",
+  "Ride-hailing & Public Transport",
+  "Singapore Airlines & Scoot",
+  "Telco & Streaming",
   "Travel & Transportation",
+  "UPI / RuPay on UPI",
   "Utility Bill",
   "Wallet Loading",
 ];
@@ -419,7 +436,9 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
               fontSize: { xs: "1.75rem", sm: "2.125rem" },
             }}
           >
-            {category ? `Best Credit Cards for ${category}` : "Top Cards by Category"}
+            {category === NEW_CATEGORY
+              ? "Newly Added Credit Cards"
+              : category ? `Best Credit Cards for ${category}` : "Top Cards by Category"}
           </Typography>
 
           <Select
@@ -448,7 +467,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
               {category && categoryCards.length > 0 && (
                 <>
                   <Typography variant="h5" gutterBottom sx={{ mt: 4, mb: 3 }}>
-                    Top Cards for {category}
+                    {category === NEW_CATEGORY ? "Added to CCReward in the last 3 months" : `Top Cards for ${category}`}
                   </Typography>
 
                   <Box sx={{ width: "100%" }}>
