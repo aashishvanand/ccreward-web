@@ -33,10 +33,13 @@ import {
   Receipt as ReceiptIcon,
   AccountBalanceWallet as AccountBalanceWalletIcon,
   BusinessCenter as BusinessCenterIcon,
+  CarRental as CarRentalIcon,
   Contactless as ContactlessIcon,
   DeliveryDining as DeliveryDiningIcon,
+  EvStation as EvStationIcon,
   Home as HomeIcon,
   Hotel as HotelIcon,
+  LocalPharmacy as LocalPharmacyIcon,
   LocalTaxi as LocalTaxiIcon,
   QrCode2 as QrCode2Icon,
   RequestQuote as RequestQuoteIcon,
@@ -84,6 +87,9 @@ const categoryIcons = {
   "Ride-hailing & Public Transport": <LocalTaxiIcon sx={{ fontSize: 16 }} />,
   "Telco & Streaming": <SmartphoneIcon sx={{ fontSize: 16 }} />,
   "UPI / RuPay on UPI": <QrCode2Icon sx={{ fontSize: 16 }} />,
+  "Car Rental": <CarRentalIcon sx={{ fontSize: 16 }} />,
+  "EV Charging": <EvStationIcon sx={{ fontSize: 16 }} />,
+  Pharmacies: <LocalPharmacyIcon sx={{ fontSize: 16 }} />,
 };
 
 // Cards from this index on are usually below the fold (masonry has up to 4
