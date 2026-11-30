@@ -62,15 +62,24 @@ if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-// Fetch with retry on rate limits and server errors
+// Fetch with retry on rate limits, server errors and transient network failures
+const MAX_RETRIES = 3;
 const fetchWithRetry = async (url, headers) => {
-    let response;
     for (let attempt = 0; ; attempt++) {
-        response = await fetch(url, { headers });
-        if (!(response.status === 429 || response.status >= 500) || attempt >= 3) {
+        let response;
+        try {
+            response = await fetch(url, { headers });
+        } catch (error) {
+            // fetch rejects on DNS/connection/reset errors: retry those too
+            if (attempt >= MAX_RETRIES) throw error;
+            console.log(`⚠️ Network error (${error.cause?.code || error.message}). Retrying attempt ${attempt + 1}...`);
+            await new Promise(r => setTimeout(r, (attempt + 1) * 2000)); // 2s, 4s, 6s
+            continue;
+        }
+        if (!(response.status === 429 || response.status >= 500) || attempt >= MAX_RETRIES) {
             return response;
         }
-        console.log(`⚠️ Rate limit hit. Retrying attempt ${attempt + 1}...`);
+        console.log(`⚠️ HTTP ${response.status}. Retrying attempt ${attempt + 1}...`);
         await new Promise(r => setTimeout(r, (attempt + 1) * 2000)); // 2s, 4s, 6s
     }
 };
