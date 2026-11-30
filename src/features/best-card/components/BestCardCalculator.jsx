@@ -45,8 +45,7 @@ import {
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import UsageRemainingBadge from "@/shared/components/ui/UsageRemainingBadge";
-import debounce from "lodash/debounce";
-import groupBy from "lodash/groupBy";
+import { debounce, groupBy } from "@/core/utils/functions";
 import { useRegion } from "@/core/providers/RegionContext";
 import { m } from "framer-motion";
 import { getCurrencySymbol, getNativeCurrency } from "@/core/utils";
@@ -804,6 +803,16 @@ const BestCardCalculator = () => {
               <Accordion
                 expanded={advancedMode}
                 onChange={handleAdvancedModeToggle}
+                disableGutters
+                elevation={0}
+                sx={{
+                  // Match the rounded inputs above instead of a square panel
+                  "&, &:first-of-type, &:last-of-type": { borderRadius: "16px" },
+                  border: 1,
+                  borderColor: "divider",
+                  overflow: "hidden",
+                  "&::before": { display: "none" },
+                }}
               >
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                   <Typography>Advanced Mode</Typography>

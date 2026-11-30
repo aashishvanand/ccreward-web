@@ -85,7 +85,8 @@ const StepRenderer = ({ steps, videoUrl, platformColor, isMobile, region }) => {
             borderRadius: 2,
             position: "relative",
             overflow: "hidden",
-            border: `1px solid ${theme.palette.divider}`,
+            border: "1px solid",
+            borderColor: "divider",
             "&::before": {
               content: '""',
               position: "absolute",
@@ -93,7 +94,7 @@ const StepRenderer = ({ steps, videoUrl, platformColor, isMobile, region }) => {
               top: 0,
               bottom: 0,
               width: 4,
-              backgroundColor: platformColor || theme.palette.primary.main,
+              backgroundColor: platformColor || "primary.main",
             },
           }}
         >
@@ -130,7 +131,7 @@ const StepRenderer = ({ steps, videoUrl, platformColor, isMobile, region }) => {
                     height: 28,
                     borderRadius: "50%",
                     backgroundColor:
-                      platformColor || theme.palette.primary.main,
+                      platformColor || "primary.main",
                     color: "#fff",
                     fontWeight: "bold",
                     mr: 1.5,
@@ -157,10 +158,10 @@ const StepRenderer = ({ steps, videoUrl, platformColor, isMobile, region }) => {
                     mt: 1,
                     p: 1.5,
                     borderRadius: 1,
-                    bgcolor:
-                      theme.palette.mode === "dark"
-                        ? "rgba(255, 255, 255, 0.05)"
-                        : "rgba(0, 0, 0, 0.02)",
+                    bgcolor: (theme) => ({
+                      bgcolor: "rgba(0, 0, 0, 0.02)",
+                      ...theme.applyStyles("dark", { bgcolor: "rgba(255, 255, 255, 0.05)" }),
+                    }),
                     border: `1px solid ${theme.palette.divider}`,
                   }}
                 >
@@ -192,10 +193,10 @@ const StepRenderer = ({ steps, videoUrl, platformColor, isMobile, region }) => {
                     mb: 1,
                     p: 1.5,
                     borderRadius: 1,
-                    bgcolor:
-                      theme.palette.mode === "dark"
-                        ? "rgba(255, 255, 255, 0.05)"
-                        : "rgba(0, 0, 0, 0.02)",
+                    bgcolor: (theme) => ({
+                      bgcolor: "rgba(0, 0, 0, 0.02)",
+                      ...theme.applyStyles("dark", { bgcolor: "rgba(255, 255, 255, 0.05)" }),
+                    }),
                     border: `1px dashed ${theme.palette.divider}`,
                   }}
                 >

@@ -1,6 +1,3 @@
-import axios from 'axios';
-import axiosRetry from 'axios-retry';
-import { jwtDecode } from "jwt-decode";
 import { getTurnstileToken } from './turnstile';
 import { handleSuccessHeaders, handleLimitExceeded } from './usageLimitService';
 import { initAppCheck } from '@/firebase';
@@ -38,71 +35,263 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 // Set cache duration to 24 hours
 const CACHE_DURATION = 24 * 60 * 60 * 1000;
 
-// Create an axios instance with the base URL
-const api = axios.create({
-    baseURL: API_BASE_URL,
-    timeout: 10000, // 10 seconds timeout
-});
-
-// Configure retries
-axiosRetry(api, {
-    retries: 3,
-    retryDelay: axiosRetry.exponentialDelay,
-    retryCondition: (error) => {
-        return axiosRetry.isNetworkOrIdempotentRequestError(error) || error.code === 'ECONNABORTED';
-    }
-});
-
-// Cached ID token, keyed by uid so a different account never reuses it
-let currentToken = null; // { uid, token }
-let tokenRefreshPromise = null; // { uid, promise }
+const TIMEOUT_MS = 10_000;
+const MAX_RETRIES = 3;
 
 /**
  * Firebase ID token for the signed-in user, or null when nobody is signed in
- * (public endpoints are called without an Authorization header).
+ * (public endpoints are called without an Authorization header). The SDK
+ * caches and refreshes the token itself: getIdToken(user) returns the cached
+ * token and only hits the network when it's about to expire.
  */
 const getToken = async () => {
     const { getAuth, getIdToken } = await getAuthModule();
     const user = getAuth().currentUser;
-    if (!user) {
-        currentToken = null;
-        return null;
-    }
-    if (currentToken?.uid === user.uid && !isTokenExpired(currentToken.token)) {
-        return currentToken.token;
-    }
-    if (tokenRefreshPromise?.uid !== user.uid) {
-        const promise = getIdToken(user, true)
-            .then(token => {
-                currentToken = { uid: user.uid, token };
-                return token;
-            })
-            .finally(() => {
-                if (tokenRefreshPromise?.promise === promise) tokenRefreshPromise = null;
-            });
-        tokenRefreshPromise = { uid: user.uid, promise };
-    }
-    return tokenRefreshPromise.promise;
+    if (!user) return null;
+    return getIdToken(user);
 };
 
-/** Forget the cached ID token. Call on logout and account deletion. */
-export const clearAuthToken = () => {
-    currentToken = null;
-    tokenRefreshPromise = null;
+/** Error carrying the parts of an HTTP response that the app reads. */
+class ApiError extends Error {
+    constructor(message, { response, code, isTimeout, isNetwork, cancelled } = {}) {
+        super(message);
+        this.name = 'ApiError';
+        if (response) this.response = response;
+        if (code) this.code = code;
+        if (isTimeout) {
+            this.isTimeout = true;
+            this.code = 'ECONNABORTED';
+        }
+        if (isNetwork) {
+            this.isNetwork = true;
+            // axios set error.request on requests that never got a response;
+            // handleApiError and mcpApi branch on it
+            this.request = 'fetch';
+        }
+        if (cancelled) this.cancelled = true;
+    }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Base + /v4-prefixed path + query string. Empty values are skipped (axios
+// did the same for params).
+const buildUrl = (url, params = {}) => {
+    const path = url.startsWith('/v4/') ? url : `/v4${url}`;
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null && value !== '') {
+            search.append(key, value);
+        }
+    }
+    const qs = search.toString();
+    return `${API_BASE_URL}${path}${qs ? `?${qs}` : ''}`;
 };
 
-// Treat tokens as expired a minute early so they don't lapse in flight
-const TOKEN_EXPIRY_MARGIN_MS = 60 * 1000;
+/**
+ * One HTTP request through fetch, replicating the old axios interceptors:
+ * the region gate, the auth/App Check/Turnstile headers, the 10s timeout,
+ * and the usage-limit bookkeeping on the response.
+ */
+const requestOnce = async (config) => {
+    const method = (config.method || 'get').toLowerCase();
+    const isPost = method === 'post';
 
-// Function to check if a token is expired
-export const isTokenExpired = (token) => {
+    // Add the country unless the caller passed one. Without a region, cancel the
+    // request before spending a Turnstile token on it.
+    const hasCountry = config.params?.country || (config.url || '').includes('country=');
+    let params = config.params;
+    if (!hasCountry) {
+        const countryCode = getCountryCode();
+        if (!countryCode) {
+            console.warn('Skipping API request because region is not initialized:', config.url);
+            throw new Error('Region not initialized');
+        }
+        params = { ...params, country: countryCode };
+    }
+
+    // Auth, App Check and Turnstile (POST only) are independent, so fetch them together.
+    // App Check and Turnstile are non-blocking: without them the request still goes out.
+    const [authToken, appCheckToken, turnstileToken] = await Promise.all([
+        config.headers?.Authorization ? null : getToken(),
+        getAppCheckHeaderToken(),
+        isPost ? getTurnstileToken().catch(() => null) : null,
+    ]);
+
+    const url = buildUrl(config.url, params);
+
+    const headers = { Accept: 'application/json' };
+    for (const [key, value] of Object.entries(config.headers || {})) {
+        if (value !== undefined) headers[key] = value;
+    }
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    if (appCheckToken) headers['X-Firebase-AppCheck'] = appCheckToken;
+    if (turnstileToken) headers['X-Turnstile-Token'] = turnstileToken;
+
+    const hasBody = config.data !== undefined && config.data !== null;
+    if (hasBody) headers['Content-Type'] = 'application/json';
+
+    // One controller per request: the timeout aborts it, and an external
+    // config.signal is bridged in so callers can cancel too.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, TIMEOUT_MS);
+    if (config.signal) {
+        if (config.signal.aborted) controller.abort();
+        else config.signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+
+    let response;
     try {
-        const decodedToken = jwtDecode(token);
-        return decodedToken.exp * 1000 - TOKEN_EXPIRY_MARGIN_MS < Date.now();
+        response = await fetch(url, {
+            method: method.toUpperCase(),
+            headers,
+            body: hasBody ? JSON.stringify(config.data) : undefined,
+            signal: controller.signal,
+        });
     } catch (error) {
-        console.error('Error decoding token:', error);
-        return true;
+        if (controller.signal.aborted && !timedOut) {
+            // cancelled by the caller, not by the timeout
+            throw new ApiError('Request cancelled', { cancelled: true });
+        }
+        if (timedOut) {
+            throw new ApiError('Request timed out', { isTimeout: true });
+        }
+        throw new ApiError('Network request failed', { isNetwork: true });
+    } finally {
+        clearTimeout(timer);
     }
+
+    // Plain object of response headers: the usage-limit service reads them
+    // with bracket access.
+    const responseHeaders = {};
+    response.headers.forEach((value, key) => { responseHeaders[key] = value; });
+
+    let body = null;
+    if (response.status !== 204) {
+        const text = await response.text();
+        if (text) {
+            try { body = JSON.parse(text); } catch { body = text; }
+        }
+    }
+
+    if (response.ok) {
+        handleSuccessHeaders(responseHeaders);
+        return { data: body, headers: responseHeaders, status: response.status };
+    }
+
+    throw new ApiError(`Request failed with status code ${response.status}`, {
+        response: { status: response.status, data: body, headers: responseHeaders },
+    });
+};
+
+// Idempotent methods only. A POST that timed out may already have reached the
+// API, so retrying it could add a card twice, double-send feedback or create a
+// second payment order. (The one-shot retry for a rejected Turnstile token
+// below is unaffected: that request was rejected by the server, never
+// processed.)
+const RETRYABLE_METHODS = new Set(['get', 'head', 'options', 'put', 'delete']);
+
+/**
+ * The request entry point: a rejected Turnstile token gets one deliberate
+ * retry with a fresh one, network errors and timeouts are retried for
+ * idempotent methods with exponential backoff, and 429 FEATURE_LIMIT_EXCEEDED
+ * feeds the usage-limit service.
+ */
+const request = async (config) => {
+    const method = (config.method || 'get').toLowerCase();
+
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await requestOnce(config);
+        } catch (error) {
+            if (error.cancelled) throw error;
+
+            // A rejected Turnstile token (expired or already used): retry once.
+            // requestOnce fetches a fresh token for the repeat.
+            const errorCode = error.response?.data?.code;
+            if (error.response?.status === 403 && errorCode === 'TURNSTILE_FAILED'
+                && !config._turnstileRetried) {
+                return request({ ...config, _turnstileRetried: true });
+            }
+
+            if (error.response?.status === 429) {
+                const code = error.response.data?.code || error.response.data?.error;
+                if (code === 'FEATURE_LIMIT_EXCEEDED') {
+                    handleLimitExceeded(error.response.headers);
+                }
+            }
+
+            const canRetry = attempt < MAX_RETRIES
+                && RETRYABLE_METHODS.has(method)
+                && (!error.response && (error.isNetwork || error.isTimeout));
+            if (!canRetry) throw error;
+
+            await sleep(1000 * 2 ** attempt); // ~1s, 2s, 4s
+        }
+    }
+};
+
+// axios-shaped facade so mcpApi.js keeps working unchanged.
+export const api = {
+    request: (config) => request(config),
+    get: (url, config = {}) => request({ ...config, method: 'get', url }),
+    post: (url, data, config = {}) => request({ ...config, method: 'post', url, data }),
+    patch: (url, data, config = {}) => request({ ...config, method: 'patch', url, data }),
+    delete: (url, config = {}) => request({ ...config, method: 'delete', url, data: config.data }),
+};
+
+// Handle API errors
+const handleApiError = (error) => {
+    console.error("API Error:", error.response ? error.response.data : error.message);
+
+    if (error.code === 'ECONNABORTED') {
+        throw new Error("Request timed out. Please check your internet connection and try again.");
+    }
+
+    // Currency-specific errors from v4 API
+    if (error.response && error.response.status === 400) {
+        const body = error.response.data;
+        const code = body?.code || body?.error;
+        if (code === 'UNSUPPORTED_CURRENCY') {
+            throw new Error("Unsupported currency. Please select a valid currency and try again.");
+        }
+    }
+
+    if (error.response && error.response.status === 503) {
+        const body = error.response.data;
+        const code = body?.code || body?.error;
+        if (code === 'EXCHANGE_RATES_UNAVAILABLE') {
+            throw new Error("Exchange rates are temporarily unavailable. Please try again later or use your local currency.");
+        }
+    }
+
+    if (error.response && error.response.status === 429) {
+        const body = error.response.data;
+        const message = body?.message || body?.error || '';
+        if (typeof message === 'string' && message.toLowerCase().includes('daily limit')) {
+            throw new Error("Daily limit reached. Please use the CCReward app for more.");
+        }
+        const limit = body?.limit;
+        const period = body?.period;
+        if (limit && period) {
+            throw new Error(`Too many requests. Limited to ${limit} per ${period}.`);
+        }
+        throw new Error("You've made too many requests. Please take a coffee break and try again later.");
+    }
+
+    if (error.response && error.response.status === 401) {
+        throw new Error("Please sign in first, then try again.");
+    }
+
+    if (!error.response && error.request) {
+        throw new Error("Network error. Please check your internet connection.");
+    }
+
+    throw error;
 };
 
 // Helper function to get data from cache
@@ -154,119 +343,6 @@ const getCountryCode = () => {
     return region.toLowerCase();
 };
 
-// Interceptor to add the token to each request
-api.interceptors.request.use(async (config) => {
-    // Add the country unless the caller passed one. Without a region, cancel the
-    // request before spending a Turnstile token on it.
-    const hasCountry = config.params?.country || config.url.includes('country=');
-    if (!hasCountry) {
-        const countryCode = getCountryCode();
-        if (!countryCode) {
-            console.warn('Skipping API request because region is not initialized:', config.url);
-            return Promise.reject(new Error('Region not initialized'));
-        }
-        config.params = { ...config.params, country: countryCode };
-    }
-
-    const isPost = config.method?.toLowerCase() === 'post';
-
-    // Auth, App Check and Turnstile (POST only) are independent, so fetch them together.
-    // App Check and Turnstile are non-blocking: without them the request still goes out.
-    const [authToken, appCheckToken, turnstileToken] = await Promise.all([
-        config.headers['Authorization'] ? null : getToken(),
-        getAppCheckHeaderToken(),
-        isPost ? getTurnstileToken().catch(() => null) : null,
-    ]);
-
-    if (authToken) {
-        config.headers['Authorization'] = `Bearer ${authToken}`;
-    }
-    if (appCheckToken) {
-        config.headers['X-Firebase-AppCheck'] = appCheckToken;
-    }
-    if (turnstileToken) {
-        config.headers['X-Turnstile-Token'] = turnstileToken;
-    }
-
-    // Ensure URL has versioning — all endpoints now use v4
-    if (!config.url.startsWith('/v4/')) {
-        config.url = `/v4${config.url}`;
-    }
-
-    return config;
-}, (error) => Promise.reject(error));
-
-// Response interceptor: track feature usage from response headers
-api.interceptors.response.use(
-    (response) => {
-        handleSuccessHeaders(response.headers);
-        return response;
-    },
-    (error) => {
-        // A rejected Turnstile token (expired or already used): retry once with a fresh one
-        const errorCode = error.response?.data?.code;
-        if (error.response?.status === 403 && errorCode === 'TURNSTILE_FAILED'
-            && error.config && !error.config._turnstileRetried) {
-            error.config._turnstileRetried = true;
-            delete error.config.headers['X-Turnstile-Token'];
-            return api.request(error.config);
-        }
-        if (error.response?.status === 429) {
-            const code = error.response.data?.code || error.response.data?.error;
-            if (code === 'FEATURE_LIMIT_EXCEEDED') {
-                handleLimitExceeded(error.response.headers);
-            }
-        }
-        return Promise.reject(error);
-    }
-);
-
-// Handle API errors
-const handleApiError = (error) => {
-    console.error("API Error:", error.response ? error.response.data : error.message);
-
-    if (error.code === 'ECONNABORTED') {
-        throw new Error("Request timed out. Please check your internet connection and try again.");
-    }
-
-    // Currency-specific errors from v4 API
-    if (error.response && error.response.status === 400) {
-        const body = error.response.data;
-        const code = body?.code || body?.error;
-        if (code === 'UNSUPPORTED_CURRENCY') {
-            throw new Error("Unsupported currency. Please select a valid currency and try again.");
-        }
-    }
-
-    if (error.response && error.response.status === 503) {
-        const body = error.response.data;
-        const code = body?.code || body?.error;
-        if (code === 'EXCHANGE_RATES_UNAVAILABLE') {
-            throw new Error("Exchange rates are temporarily unavailable. Please try again later or use your local currency.");
-        }
-    }
-
-    if (error.response && error.response.status === 429) {
-        const body = error.response.data;
-        const message = body?.message || body?.error || '';
-        if (typeof message === 'string' && message.toLowerCase().includes('daily limit')) {
-            throw new Error("Daily limit reached. Please use the CCReward app for more.");
-        }
-        const limit = body?.limit;
-        const period = body?.period;
-        if (limit && period) {
-            throw new Error(`Too many requests. Limited to ${limit} per ${period}.`);
-        }
-        throw new Error("You've made too many requests. Please take a coffee break and try again later.");
-    }
-
-    if (!error.response && error.request) {
-        throw new Error("Network error. Please check your internet connection.");
-    }
-
-    throw error;
-};
-
 // Generic fetch with cache helper
 const fetchWithCache = async (key, apiCall) => {
     // Check if region is initialized
@@ -299,7 +375,7 @@ const authenticatedRequest = async (method, url, data = null) => {
         if (data) {
             config.data = data;
         }
-        const response = await api(config);
+        const response = await request(config);
         return response.data;
     } catch (error) {
         return handleApiError(error);
@@ -333,8 +409,8 @@ export const fetchCards = async (bank) => {
     });
 };
 
-// Cancel token for MCC requests
-let mccCancelToken = null;
+// Abort controller for MCC requests — a new search cancels the previous one
+let mccAbortController = null;
 
 // Fetch MCC (Merchant Category Code) data
 export const fetchMCC = async (search) => {
@@ -344,20 +420,21 @@ export const fetchMCC = async (search) => {
         return [];
     }
 
-    if (mccCancelToken) {
-        mccCancelToken.cancel('Operation canceled due to new request.');
+    if (mccAbortController) {
+        mccAbortController.abort();
     }
-
-    mccCancelToken = axios.CancelToken.source();
+    mccAbortController = new AbortController();
 
     try {
-        const response = await api.get('/mcc', {
+        const response = await request({
+            method: 'get',
+            url: '/mcc',
             params: { search },
-            cancelToken: mccCancelToken.token,
+            signal: mccAbortController.signal,
         });
         return response.data;
     } catch (error) {
-        if (axios.isCancel(error)) {
+        if (error.cancelled) {
             // Request canceled
             return [];
         }
@@ -371,8 +448,8 @@ export const fetchMCC = async (search) => {
     }
 };
 
-// Cancel token for card questions requests
-let cardQuestionsCancelToken = null;
+// Abort controller for card questions requests
+let cardQuestionsAbortController = null;
 
 // Fetch card questions for a specific bank and card
 export const fetchCardQuestions = async (bank, card) => {
@@ -385,20 +462,22 @@ export const fetchCardQuestions = async (bank, card) => {
     }
 
     // Cancel any in-flight card questions request
-    if (cardQuestionsCancelToken) {
-        cardQuestionsCancelToken.cancel('Operation canceled due to new request.');
+    if (cardQuestionsAbortController) {
+        cardQuestionsAbortController.abort();
     }
-    cardQuestionsCancelToken = axios.CancelToken.source();
+    cardQuestionsAbortController = new AbortController();
 
     try {
-        const response = await api.get('/cardQuestions', {
+        const response = await request({
+            method: 'get',
+            url: '/cardQuestions',
             params: { bank, card },
-            cancelToken: cardQuestionsCancelToken.token,
+            signal: cardQuestionsAbortController.signal,
         });
         setToCache(cacheKey, response.data);
         return response.data;
     } catch (error) {
-        if (axios.isCancel(error)) {
+        if (error.cancelled) {
             return null;
         }
         if (error.message === 'Region not initialized') {
@@ -515,13 +594,6 @@ export const fetchCardDetails = async (bank, card, country) => {
         return null;
     }
 
-    // Note: The country parameter is actually typically handled by the cache key
-    // or passed implicitly via the interceptor if not provided,
-    // but preserving the signature requested or implied by existing usage.
-    // However, existing usage had country passed in query. 
-    // The interceptor adds it if missing, but let's be explicit if passed.
-
-    // We'll use the country passed in args if available, or fall back to region.
     const region = country || getCountryCode();
     if (!region) return null;
 
@@ -555,7 +627,7 @@ export const fetchCardGoals = async (bank, card, country) => {
 };
 
 // ─── User Cards (v4) ────────────────────────────────────────────────
-// All /v4/user/cards endpoints require Firebase JWT (set by interceptor).
+// All /v4/user/cards endpoints require Firebase JWT (set by the request core).
 // Only the authenticated user can access their own cards.
 
 /**
@@ -602,7 +674,7 @@ export const deleteUserCard = async ({ bank, cardName, country }) => {
 
 /**
  * Get all cards for the authenticated user.
- * GET /v4/user/cards — the request interceptor already appends the
+ * GET /v4/user/cards — the request core already appends the
  * user's current region as `?country=`, so no country needs to be passed here.
  * Returns a flat array (unwrapped from the `{ cards, count }` envelope), with
  * a synthesized `id` (`${bank}_${cardName}`) added to each card so existing
@@ -618,13 +690,21 @@ export const getUserCards = async () => {
     }
 };
 
-// Submit feedback for a calculation
-export const submitFeedback = async ({ type = 'calculator_feedback', vote, userFeedback, calculationId, calculationPayload }) => {
-    const body = { type };
-    if (vote) body.vote = vote;
-    if (userFeedback) body.userFeedback = userFeedback;
-    if (calculationId) body.calculationId = calculationId;
-    if (calculationPayload) body.calculationPayload = calculationPayload;
+// Submit feedback (POST /v4/feedback): calculation votes and reports, missing
+// cards and merchants/MCCs, and general app feedback. Only the fields the
+// feedback schema accepts are copied through, and empty values are dropped.
+const FEEDBACK_FIELDS = [
+    'vote', 'userFeedback', 'calculationId', 'calculationPayload',
+    'merchantName', 'mccCode', 'country', 'bin', 'bank', 'cardName', 'feedback',
+];
+
+export const submitFeedback = async (payload = {}) => {
+    const body = { type: payload.type || 'calculator_feedback' };
+    for (const key of FEEDBACK_FIELDS) {
+        if (payload[key] !== undefined && payload[key] !== null && payload[key] !== '') {
+            body[key] = payload[key];
+        }
+    }
 
     try {
         const response = await api.post('/v4/feedback', body);
@@ -645,6 +725,3 @@ export const submitAppFeedback = async (feedback) => {
         return handleApiError(error);
     }
 };
-
-// Export the API instance
-export { api };

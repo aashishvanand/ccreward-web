@@ -43,7 +43,7 @@ export const initAppCheck = () => {
         return Promise.resolve(null);
     }
 
-    _appCheckInitPromise = (async () => {
+    const promise = (async () => {
         const { initializeAppCheck, CustomProvider } = await import('firebase/app-check');
         const { getTurnstileToken } = await import('./core/services/turnstile');
 
@@ -69,13 +69,24 @@ export const initAppCheck = () => {
             },
         });
 
+        // Auto-refresh is off so initializing App Check doesn't fetch a token
+        // (Turnstile + /appCheckToken) right away. Auth and api.js ask for a token
+        // when they need one, and the SDK reuses it until it expires.
         return initializeAppCheck(app, {
             provider,
-            isTokenAutoRefreshEnabled: true,
+            isTokenAutoRefreshEnabled: false,
         });
     })();
 
-    return _appCheckInitPromise;
+    _appCheckInitPromise = promise;
+
+    // A failed init (e.g. a chunk that didn't load) must not be cached
+    // forever: forget the rejection so the next call can retry.
+    promise.catch(() => {
+        if (_appCheckInitPromise === promise) _appCheckInitPromise = null;
+    });
+
+    return promise;
 };
 
 // Lazy-loaded auth and provider instances (ESM live bindings)
@@ -98,6 +109,11 @@ export const getFirebaseAuth = () => {
 
     if (!_authInitPromise) {
         _authInitPromise = (async () => {
+            // App Check has to be initialized before Auth makes any request, or
+            // those requests go out without an X-Firebase-AppCheck header and are
+            // rejected once App Check is enforced for Authentication. This only
+            // sets App Check up; no token is fetched until Auth needs one.
+            await initAppCheck().catch((e) => console.warn('[AppCheck] init failed', e));
             const { getAuth, GoogleAuthProvider, OAuthProvider } = await import('firebase/auth');
             auth = getAuth(app);
             googleProvider = new GoogleAuthProvider();
