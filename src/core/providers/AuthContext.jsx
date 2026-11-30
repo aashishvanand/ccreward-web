@@ -18,8 +18,6 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [isNewUser, setIsNewUser] = useState(false);
   const authRef = useRef(null);
-  const providerRef = useRef(null);
-  const appleProviderRef = useRef(null);
 
   useEffect(() => {
     let unsubscribe;
@@ -33,12 +31,10 @@ export function AuthProvider({ children }) {
     // fetched when Auth or the API actually makes a request.
     const cancelIdle = whenIdle(() => {
       (async () => {
-        const { auth, googleProvider, appleProvider } = await getFirebaseAuth();
+        const { auth } = await getFirebaseAuth();
         const { onAuthStateChanged } = await import('firebase/auth');
         if (cancelled) return;
         authRef.current = auth;
-        providerRef.current = googleProvider;
-        appleProviderRef.current = appleProvider;
 
         unsubscribe = onAuthStateChanged(auth, (user) => {
           if (user) {
@@ -73,8 +69,11 @@ export function AuthProvider({ children }) {
 
   const signInWithGoogle = useCallback(async () => {
     try {
+      // Auth may not be initialized yet if the user clicks before the idle
+      // callback has run; getFirebaseAuth() is memoized, so this is cheap.
+      const { auth, googleProvider } = await getFirebaseAuth();
       const { signInWithPopup } = await import('firebase/auth');
-      const result = await signInWithPopup(authRef.current, providerRef.current);
+      const result = await signInWithPopup(auth, googleProvider);
       if (typeof window !== 'undefined') {
         const { getAnalytics, logEvent } = await import("firebase/analytics");
         const analytics = getAnalytics(firebaseApp);
@@ -101,8 +100,9 @@ export function AuthProvider({ children }) {
 
   const signInWithApple = useCallback(async () => {
     try {
+      const { auth, appleProvider } = await getFirebaseAuth();
       const { signInWithPopup } = await import('firebase/auth');
-      const result = await signInWithPopup(authRef.current, appleProviderRef.current);
+      const result = await signInWithPopup(auth, appleProvider);
       if (typeof window !== 'undefined') {
         const { getAnalytics, logEvent } = await import("firebase/analytics");
         const analytics = getAnalytics(firebaseApp);
@@ -129,8 +129,9 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
+      const { auth } = await getFirebaseAuth();
       const { signOut } = await import('firebase/auth');
-      await signOut(authRef.current);
+      await signOut(auth);
       if (typeof window !== 'undefined') {
         const { getAnalytics, logEvent } = await import("firebase/analytics");
         const analytics = getAnalytics(firebaseApp);

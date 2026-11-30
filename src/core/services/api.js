@@ -144,7 +144,11 @@ const requestOnce = async (config) => {
         else config.signal.addEventListener('abort', () => controller.abort(), { once: true });
     }
 
+    // The timeout stays armed until the body has been read, so a server that
+    // sends headers and then stalls mid-body still hits the timeout path.
     let response;
+    let responseHeaders;
+    let body = null;
     try {
         response = await fetch(url, {
             method: method.toUpperCase(),
@@ -152,6 +156,18 @@ const requestOnce = async (config) => {
             body: hasBody ? JSON.stringify(config.data) : undefined,
             signal: controller.signal,
         });
+
+        // Plain object of response headers: the usage-limit service reads them
+        // with bracket access.
+        responseHeaders = {};
+        response.headers.forEach((value, key) => { responseHeaders[key] = value; });
+
+        if (response.status !== 204) {
+            const text = await response.text();
+            if (text) {
+                try { body = JSON.parse(text); } catch { body = text; }
+            }
+        }
     } catch (error) {
         if (controller.signal.aborted && !timedOut) {
             // cancelled by the caller, not by the timeout
@@ -163,19 +179,6 @@ const requestOnce = async (config) => {
         throw new ApiError('Network request failed', { isNetwork: true });
     } finally {
         clearTimeout(timer);
-    }
-
-    // Plain object of response headers: the usage-limit service reads them
-    // with bracket access.
-    const responseHeaders = {};
-    response.headers.forEach((value, key) => { responseHeaders[key] = value; });
-
-    let body = null;
-    if (response.status !== 204) {
-        const text = await response.text();
-        if (text) {
-            try { body = JSON.parse(text); } catch { body = text; }
-        }
     }
 
     if (response.ok) {
