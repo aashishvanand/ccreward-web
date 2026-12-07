@@ -1,5 +1,8 @@
-import dynamic from 'next/dynamic';
+import nextDynamic from 'next/dynamic';
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
+
+// Per-user (signed-in state, query parameters): rendered per request, never prerendered.
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'My Cards Portfolio',
@@ -18,7 +21,7 @@ export const metadata = {
   },
 };
 
-const MyCardsList = dynamic(() => import('@/features/cards/components/MyCardsPage'));
+const MyCardsList = nextDynamic(() => import('@/features/cards/components/MyCardsPage'));
 
 export default function MyCardsPage() {
   return (
