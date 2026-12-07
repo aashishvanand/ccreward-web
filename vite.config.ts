@@ -3,6 +3,8 @@ import rsc from "@vitejs/plugin-rsc";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { staticAssetsAdapter } from "@vinext/cloudflare/cache/static-assets-adapter";
 import { defineConfig, type Plugin } from "vite";
+import fs from "node:fs";
+import path from "node:path";
 
 /**
  * Vendor chunk groups for the CLIENT build: MUI, Emotion, framer-motion and
@@ -59,6 +61,27 @@ const clientVendorChunks = (): Plugin => ({
   },
 });
 
+/**
+ * staticAssetsAdapter copies prerender output from dist/server/prerendered-routes into
+ * dist/client/_vinext/static-cache, which is what the Worker serves. The server copy is
+ * then dead weight, and wrangler (no_bundle) attaches every *.html under dist/server as a
+ * Text module: ~88 MB for 681 pages, over the 64 MiB Worker size limit. Delete it once
+ * the static-assets copy is written. CDN warmup reads vinext-prerender.json, which stays.
+ */
+const staticAssetsAdapterWithoutServerCopy = () => {
+  const adapter = staticAssetsAdapter();
+  return {
+    ...adapter,
+    output: {
+      ...adapter.output,
+      finalizePrerenderOutput(ctx: { root: string; clientOutDir?: string }) {
+        adapter.output.finalizePrerenderOutput(ctx);
+        fs.rmSync(path.join(ctx.root, "dist", "server", "prerendered-routes"), { recursive: true, force: true });
+      },
+    },
+  };
+};
+
 export default defineConfig({
   plugins: [
     vinext({
@@ -68,7 +91,7 @@ export default defineConfig({
       // ~74% of the Worker's CPU re-rendering the same HTML. Per-user pages opt out with
       // `export const dynamic = "force-dynamic"`.
       prerender: { routes: "*" },
-      cache: { cdn: staticAssetsAdapter() },
+      cache: { cdn: staticAssetsAdapterWithoutServerCopy() },
     }),
     rsc({
       entries: {

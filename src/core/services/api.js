@@ -7,13 +7,14 @@ import { safeSetItem } from '@/core/utils/storage';
  * Firebase App Check token (Turnstile-backed custom provider) for the API, so it can
  * tell the genuine site from scripts. The SDK caches and refreshes it. Never throws:
  * without a token the request goes out without the header and the server decides.
+ * forceRefresh skips the SDK's cached token (used for the retry after a 403 APP_CHECK_FAILED).
  */
-const getAppCheckHeaderToken = async () => {
+const getAppCheckHeaderToken = async (forceRefresh = false) => {
     try {
         const appCheck = await initAppCheck();
         if (!appCheck) return null;
         const { getToken } = await import('firebase/app-check');
-        const { token } = await getToken(appCheck, false);
+        const { token } = await getToken(appCheck, forceRefresh);
         return token;
     } catch {
         return null;
@@ -119,7 +120,7 @@ const requestOnce = async (config) => {
     const { getIdToken } = user ? await getAuthModule() : {};
     const [authToken, appCheckToken, turnstileToken] = await Promise.all([
         user ? getIdToken(user) : null,
-        authenticated ? getAppCheckHeaderToken() : null,
+        authenticated ? getAppCheckHeaderToken(Boolean(config._appCheckRetried)) : null,
         isPost ? getTurnstileToken().catch(() => null) : null,
     ]);
 
@@ -224,6 +225,14 @@ const request = async (config) => {
             if (error.response?.status === 403 && errorCode === 'TURNSTILE_FAILED'
                 && !config._turnstileRetried) {
                 return request({ ...config, _turnstileRetried: true });
+            }
+
+            // App Check rejected (usually no token: Turnstile or /appCheckToken failed on a
+            // cold start, so the first signed-in call went out without the header). Retry once
+            // with a freshly minted token; the server rejected it before doing any work.
+            if (error.response?.status === 403 && errorCode === 'APP_CHECK_FAILED'
+                && !config._appCheckRetried) {
+                return request({ ...config, _appCheckRetried: true });
             }
 
             if (error.response?.status === 429) {
