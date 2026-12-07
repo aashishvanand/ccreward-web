@@ -74,7 +74,7 @@ const staticAssetsAdapterWithoutServerCopy = () => {
     ...adapter,
     output: {
       ...adapter.output,
-      finalizePrerenderOutput(ctx: { root: string; clientOutDir?: string }) {
+      finalizePrerenderOutput(ctx: Parameters<typeof adapter.output.finalizePrerenderOutput>[0]) {
         adapter.output.finalizePrerenderOutput(ctx);
         fs.rmSync(path.join(ctx.root, "dist", "server", "prerendered-routes"), { recursive: true, force: true });
       },
