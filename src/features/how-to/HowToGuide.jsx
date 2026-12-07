@@ -21,6 +21,7 @@ import Footer from "../../shared/components/layout/Footer";
 import StepRenderer from "./components/StepRenderer";
 import VideoTutorial from "./components/VideoTutorial";
 import HowToSelector from "./components/HowToSelector";
+import AiAppsCallout from "./components/AiAppsCallout";
 import { useRegion } from "../../core/providers/RegionContext";
 import {
   Apple as AppleIcon,
@@ -719,6 +720,8 @@ const HowToGuide = ({ initialGuidesData }) => {
               </m.div>
             )}
           </AnimatePresence>
+
+          <AiAppsCallout />
         </Container>
 
         <Footer />

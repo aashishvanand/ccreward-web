@@ -5,4 +5,7 @@ export const MCP_URL = "https://api.ccreward.app/mcp";
 // only, 9 tools), so the page no longer links it.
 export const SKILL_URL = "https://developer.ccreward.app/agent-setup/SKILL.md";
 
+// Human setup guides, one page per AI app (ccreward-docs/src/pages/mcp/).
+export const DOCS_URL = "https://developer.ccreward.app/mcp";
+
 export const ONE_LINER = `Please install the ccreward MCP using ${SKILL_URL}`;
