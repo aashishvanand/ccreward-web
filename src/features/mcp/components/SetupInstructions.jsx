@@ -21,7 +21,8 @@ import {
 } from "@mui/material";
 import { ExpandMore as ExpandMoreIcon } from "@mui/icons-material";
 import CodeBlock from "./CodeBlock";
-import { MCP_URL, ONE_LINER, SKILL_URL } from "../agentSetup";
+import { AgentLogo } from "./AgentLogos";
+import { DOCS_URL, MCP_URL, ONE_LINER, SKILL_URL } from "../agentSetup";
 
 // Kept in sync with ccreward-api docs/mcp-guide.md §3
 const TOOLS = [
@@ -222,13 +223,13 @@ function Hint({ children, mb = 1, sx }) {
 
 // ── Agent picker ──
 // Only clients whose OAuth flow has been checked belong here (see TODO.md, "MCP page").
-// "other" is the generic URL/JSON fallback.
+// "other" is the generic URL/JSON fallback. `logo` is a key in AgentLogos.jsx (none: text only).
 const AGENTS = [
-  { id: "claude-code", name: "Claude Code" },
-  { id: "claude-app", name: "Claude Desktop / claude.ai" },
-  { id: "cursor", name: "Cursor" },
+  { id: "claude-code", name: "Claude Code", logo: "claudeCode" },
+  { id: "claude-app", name: "Claude Desktop / claude.ai", logo: "claude" },
+  { id: "cursor", name: "Cursor", logo: "cursor" },
   { id: "vscode", name: "VS Code" },
-  { id: "other", name: "Other" },
+  { id: "other", name: "Other", logo: "mcp" },
 ];
 const DEFAULT_AGENT = AGENTS[0].id;
 const AGENT_STORAGE_KEY = "mcp-setup-agent";
@@ -263,6 +264,7 @@ function AgentPicker({ value, onChange }) {
           <Chip
             key={agent.id}
             label={agent.name}
+            icon={agent.logo ? <AgentLogo logo={agent.logo} fontSize="small" /> : undefined}
             role="radio"
             aria-checked={selected}
             clickable
@@ -352,7 +354,7 @@ function ApiKeyAgentSteps({ agent, secret, onUseOAuth }) {
       return (
         <>
           <Hint>Run this in your terminal to register ccreward as an MCP server:</Hint>
-          <CodeBlock code={buildCliCommand(secret)} language="bash" />
+          <CodeBlock code={buildCliCommand(secret)} language="bash" sensitive={Boolean(secret)} />
           <Hint sx={{ mt: 2 }}>
             Or, for a project-scoped <code>.mcp.json</code> that&apos;s checked into version
             control, reference the key through an environment variable (set{" "}
@@ -381,7 +383,7 @@ function ApiKeyAgentSteps({ agent, secret, onUseOAuth }) {
             Add this to <code>~/.cursor/mcp.json</code>. It&apos;s in your home folder, so the
             key stays out of your repositories:
           </Hint>
-          <CodeBlock code={buildGenericJson(secret)} language="json" />
+          <CodeBlock code={buildGenericJson(secret)} language="json" sensitive={Boolean(secret)} />
         </>
       );
     case "vscode":
@@ -401,7 +403,7 @@ function ApiKeyAgentSteps({ agent, secret, onUseOAuth }) {
             Most MCP clients accept a config in this shape. It&apos;s also what the
             downloaded <code>ccreward_mcp.json</code> file contains:
           </Hint>
-          <CodeBlock code={buildGenericJson(secret)} language="json" />
+          <CodeBlock code={buildGenericJson(secret)} language="json" sensitive={Boolean(secret)} />
           <Hint mb={0} sx={{ mt: 1 }}>
             For scripts, point any MCP SDK&apos;s Streamable HTTP transport at{" "}
             <code>{MCP_URL}</code> with the <code>x-api-key</code> header. Send the key as a
@@ -566,7 +568,7 @@ function SetupInstructions({ secret }) {
             registers the server and tells the agent which tools it has (and doesn&apos;t
             have).
           </Hint>
-          <CodeBlock code={buildFullPrompt(method, secret)} language="markdown" />
+          <CodeBlock code={buildFullPrompt(method, secret)} language="markdown" sensitive={Boolean(secret)} />
         </AccordionDetails>
       </Accordion>
 
@@ -578,6 +580,14 @@ function SetupInstructions({ secret }) {
         Once connected, ask your agent to calculate rewards, compare cards, or look up MCC
         codes for you. Install guide for agents (kept in sync, no key required):{" "}
         <code>{SKILL_URL}</code>
+      </Typography>
+
+      <Typography variant="body2" color="text.secondary">
+        Using another app, or stuck? Step-by-step guides for ChatGPT, Codex, Zed, Goose,
+        opencode and more, plus limits and errors:{" "}
+        <a href={DOCS_URL} target="_blank" rel="noopener">
+          developer.ccreward.app/mcp
+        </a>
       </Typography>
     </Stack>
   );

@@ -445,6 +445,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
           </Typography>
 
           <Select
+            inputProps={{ "aria-label": "Payment category" }}
             value={category}
             onChange={handleCategoryChange}
             displayEmpty

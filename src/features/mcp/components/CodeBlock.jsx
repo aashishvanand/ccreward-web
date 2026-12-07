@@ -8,7 +8,9 @@ import { ContentCopy as ContentCopyIcon, Check as CheckIcon } from "@mui/icons-m
 // tooltip text alone is not reliably announced.
 const STATUS_RESET_MS = 2000;
 
-function CodeBlock({ code, language }) {
+// sensitive: the block holds a secret (API key). Clarity session recordings mask
+// it explicitly instead of relying on automatic detection.
+function CodeBlock({ code, language, sensitive = false }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   const timer = useRef(null);
@@ -83,6 +85,7 @@ function CodeBlock({ code, language }) {
       <Box
         component="pre"
         data-language={language}
+        data-clarity-mask={sensitive ? "true" : undefined}
         sx={{
           m: 0,
           pr: 4,

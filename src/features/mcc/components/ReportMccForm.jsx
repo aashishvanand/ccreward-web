@@ -57,6 +57,7 @@ const ReportMccForm = ({ open, onClose, onSubmitSuccess }) => {
 
   return (
     <Dialog
+      aria-labelledby="report-mcc-dialog-title"
       open={open}
       onClose={onClose}
       maxWidth="sm"
@@ -82,7 +83,7 @@ const ReportMccForm = ({ open, onClose, onSubmitSuccess }) => {
         }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             <ReportIcon sx={{ fontSize: 32, opacity: 0.9 }} />
-            <Typography variant="h5" sx={{
+            <Typography id="report-mcc-dialog-title" variant="h5" sx={{
               fontWeight: "bold"
             }}>Report MCC Issue</Typography>
           </Box>

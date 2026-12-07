@@ -21,6 +21,7 @@ import Footer from "../../shared/components/layout/Footer";
 import StepRenderer from "./components/StepRenderer";
 import VideoTutorial from "./components/VideoTutorial";
 import HowToSelector from "./components/HowToSelector";
+import AiAppsCallout from "./components/AiAppsCallout";
 import { useRegion } from "../../core/providers/RegionContext";
 import {
   Apple as AppleIcon,
@@ -391,6 +392,7 @@ const HowToGuide = ({ initialGuidesData }) => {
 
                       <FormControl sx={{ minWidth: isMobile ? "100%" : 200 }}>
                         <Select
+                          inputProps={{ "aria-label": "Platform" }}
                           value={selectedPlatform}
                           onChange={(e) => handlePlatformChange(e.target.value)}
                           displayEmpty
@@ -443,6 +445,7 @@ const HowToGuide = ({ initialGuidesData }) => {
                             disabled={!selectedPlatform || isLoading}
                           >
                             <Select
+                              inputProps={{ "aria-label": "Topic" }}
                               value={selectedTopic}
                               onChange={(e) =>
                                 handleTopicChange(e.target.value)
@@ -717,6 +720,8 @@ const HowToGuide = ({ initialGuidesData }) => {
               </m.div>
             )}
           </AnimatePresence>
+
+          <AiAppsCallout />
         </Container>
 
         <Footer />

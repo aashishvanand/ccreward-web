@@ -127,7 +127,7 @@ const PrivacyPolicyPage = () => {
             Privacy Policy
           </Typography>
           <Typography variant="subtitle1" gutterBottom sx={{ mb: 4, color: 'text.secondary' }}>
-            Last Updated: November 21, 2026
+            Last Updated: December 7, 2026
           </Typography>
           <Typography 
             variant="body1" 
@@ -368,7 +368,17 @@ const PrivacyPolicyPage = () => {
               <p>
                 5.2. <strong>Cloudflare:</strong> Hosting, calculations, data
                 storage, bot protection (including Turnstile), request logs and
-                Workers AI.
+                Workers AI. Turnstile checks that visitors are not bots, usually
+                without showing anything on screen; its data handling is
+                described in Cloudflare&apos;s{" "}
+                <a
+                  href="https://www.cloudflare.com/turnstile-privacy-policy/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Turnstile Privacy Addendum
+                </a>
+                .
               </p>
               <p>
                 5.3. <strong>Payment Providers:</strong> Razorpay, Stripe,

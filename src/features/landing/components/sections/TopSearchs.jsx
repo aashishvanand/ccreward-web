@@ -235,7 +235,7 @@ const TopSearchs = () => {
                 <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
                   {cardImage ? (
                     <Image
-                      src={buildCloudflareImageUrl(cardImage.id, "public")}
+                      src={buildCloudflareImageUrl(cardImage.id, "w=200")}
                       alt={`${card.bank} ${card.cardName}`}
                       width={cardImage.orientation === "horizontal" ? 80 : 50}
                       height={cardImage.orientation === "horizontal" ? 50 : 80}

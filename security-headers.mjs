@@ -21,6 +21,8 @@ const CSP_DIRECTIVES = {
         "'unsafe-inline'",
         'https://www.googletagmanager.com',
         'https://www.clarity.ms',
+        // Clarity's loader (www) fetches the recorder itself from scripts.clarity.ms
+        'https://scripts.clarity.ms',
         // This project's Firebase auth domain only — not every *.firebaseapp.com project
         'https://ccreward-7cf93.firebaseapp.com',
         'https://accounts.google.com',

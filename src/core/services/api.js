@@ -44,11 +44,9 @@ const MAX_RETRIES = 3;
  * caches and refreshes the token itself: getIdToken(user) returns the cached
  * token and only hits the network when it's about to expire.
  */
-const getToken = async () => {
-    const { getAuth, getIdToken } = await getAuthModule();
-    const user = getAuth().currentUser;
-    if (!user) return null;
-    return getIdToken(user);
+const getCurrentUser = async () => {
+    const { getAuth } = await getAuthModule();
+    return getAuth().currentUser;
 };
 
 /** Error carrying the parts of an HTTP response that the app reads. */
@@ -110,11 +108,18 @@ const requestOnce = async (config) => {
         params = { ...params, country: countryCode };
     }
 
-    // Auth, App Check and Turnstile (POST only) are independent, so fetch them together.
-    // App Check and Turnstile are non-blocking: without them the request still goes out.
+    // ccreward-api checks App Check only on authenticated requests (authMiddleware, see
+    // ccreward-api docs/architecture.md), so signed-out calls skip it: no Turnstile run or
+    // /appCheckToken round trip before a public bank/card/MCC request on a cold start.
+    // For authenticated calls, the ID token, App Check and Turnstile (POST only) are fetched
+    // together; App Check and Turnstile never block: without them the request still goes out.
+    const callerAuth = Boolean(config.headers?.Authorization);
+    const user = callerAuth ? null : await getCurrentUser();
+    const authenticated = callerAuth || Boolean(user);
+    const { getIdToken } = user ? await getAuthModule() : {};
     const [authToken, appCheckToken, turnstileToken] = await Promise.all([
-        config.headers?.Authorization ? null : getToken(),
-        getAppCheckHeaderToken(),
+        user ? getIdToken(user) : null,
+        authenticated ? getAppCheckHeaderToken() : null,
         isPost ? getTurnstileToken().catch(() => null) : null,
     ]);
 
@@ -346,6 +351,9 @@ const getCountryCode = () => {
     return region.toLowerCase();
 };
 
+// Requests in progress, by cache key (see fetchWithCache)
+const inFlight = new Map();
+
 // Generic fetch with cache helper
 const fetchWithCache = async (key, apiCall) => {
     // Check if region is initialized
@@ -359,16 +367,23 @@ const fetchWithCache = async (key, apiCall) => {
         return cachedData;
     }
 
-    try {
-        const data = await apiCall();
-        setToCache(key, data);
-        return data;
-    } catch (error) {
-        if (error.message === 'Region not initialized') {
-            return [];
+    // Components that mount together (calculator, landing) ask for the same key at once:
+    // share one request per key instead of sending duplicates.
+    if (inFlight.has(key)) return inFlight.get(key);
+    const request = (async () => {
+        try {
+            const data = await apiCall();
+            setToCache(key, data);
+            return data;
+        } catch (error) {
+            if (error.message === 'Region not initialized') {
+                return [];
+            }
+            return handleApiError(error);
         }
-        return handleApiError(error);
-    }
+    })().finally(() => inFlight.delete(key));
+    inFlight.set(key, request);
+    return request;
 };
 
 // Helper function for making authenticated requests

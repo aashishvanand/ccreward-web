@@ -45,7 +45,7 @@ const CalculatorForm = ({
 }) => {
   const theme = useTheme();
   const { region, isInitialized } = useRegion(); // Add isInitialized from RegionContext
-  const isFirstRender = useRef(true);
+  const previousRegion = useRef(null);
   const [banks, setBanks] = useState([]);
   const [cards, setCards] = useState([]);
   const [mccOptions, setMccOptions] = useState([]);
@@ -59,42 +59,24 @@ const CalculatorForm = ({
   const [isValidating, setIsValidating] = useState(false);
   const [regionError, setRegionError] = useState(false); // Add this state to track region initialization errors
 
-  const handleRegionChange = useCallback(async () => {
-    // Reset all form states
-    onBankChange("");
-    onCardChange("");
-    setCards([]);
-    setCardQuestions(null);
-    setMccOptions([]);
-    setMccInputValue("");
 
-    // Only try to load banks if region is initialized
-    if (isInitialized) {
-      try {
-        setIsLoadingBanks(true);
-        const fetchedBanks = await fetchBanks();
-        setBanks(fetchedBanks);
-        setRegionError(false); // Clear any previous region errors
-      } catch (error) {
-        console.error("Error fetching banks after region change:", error);
-        if (error.message?.includes("Region not initialized")) {
-          setRegionError(true);
-        } else {
-          onError?.(
-            "Failed to load banks for the new region. Please try again."
-          );
-        }
-      } finally {
-        setIsLoadingBanks(false);
-      }
-    }
-  }, [onBankChange, onCardChange, onError, isInitialized]);
-
-  // Effect to load banks - now respects region initialization
+  // One effect loads banks, both on first initialization and on a region switch,
+  // so a cold start sends a single banks request. A switch from one region to
+  // another (not the first null -> region step) also clears the form.
   useEffect(() => {
-    if (isInitialized) {
-      loadBanks();
+    if (!isInitialized) return;
+    const previous = previousRegion.current;
+    previousRegion.current = region;
+    if (previous && previous !== region) {
+      onBankChange("");
+      onCardChange("");
+      setCards([]);
+      setCardQuestions(null);
+      setMccOptions([]);
+      setMccInputValue("");
     }
+    loadBanks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on region/initialization
   }, [region, isInitialized]);
 
   // Effect for selected bank - now respects region initialization
@@ -177,18 +159,6 @@ const CalculatorForm = ({
       }
     }
   }, [searchParams, spentAmount, onSpentAmountChange]);
-
-  // Event handler for region changes
-  useEffect(() => {
-    // Skip the first render to prevent unnecessary initial load
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-
-    // Trigger region change handling
-    handleRegionChange();
-  }, [region, handleRegionChange]);
 
   const loadBanks = async () => {
     if (!isInitialized) return; // Skip if region not initialized

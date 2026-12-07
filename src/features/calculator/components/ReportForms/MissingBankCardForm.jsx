@@ -186,6 +186,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
 
   return (
     <Dialog
+      aria-labelledby="missing-bank-card-dialog-title"
       open={open}
       onClose={onClose}
       maxWidth="sm"
@@ -210,7 +211,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
         }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             <ReportIcon sx={{ fontSize: 32, opacity: 0.9 }} />
-            <Typography variant="h5" sx={{
+            <Typography id="missing-bank-card-dialog-title" variant="h5" sx={{
               fontWeight: "bold"
             }}>Report Missing Info</Typography>
           </Box>

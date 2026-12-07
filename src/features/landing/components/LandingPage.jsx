@@ -11,6 +11,7 @@ import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { getUserCardsShared } from "@/core/services/userCards";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
+import { heroCandidates, HERO_CARD_COUNT } from "../heroCards";
 import { useRegion } from "@/core/providers/RegionContext";
 import Header, { MinimalHeader } from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
@@ -71,7 +72,7 @@ const pageVariants = {
 const HERO_ROTATION_KEY = "heroCardsRotated";
 
 // Main LandingPage component that orchestrates all sections and tracking
-const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
+const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverHeroCards }) => {
   const router = useRouter();
   const {
     signInWithGoogle,
@@ -101,7 +102,9 @@ const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
   const { trackCustomEngagement } = useEngagementTracking();
   const { trackJourneyStep, trackJourneyCompletion } = useJourneyTracking();
 
-  const [cardImages, setCardImages] = useState([]);
+  // /in and /sg pass the first-render hero set from the server, so the hero images are in the
+  // initial HTML instead of waiting for hydration and the regional JSON fetch.
+  const [cardImages, setCardImages] = useState(() => serverHeroCards ?? []);
   const [alert, setAlert] = useState({
     open: false,
     message: "",
@@ -245,50 +248,9 @@ const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
         loading_time: performance.now(),
       });
 
-      // Filter cards based on region to show relevant ones
-      const regionCards = cardImagesData.filter((card) => {
-        if (region === "IN") {
-          return [
-            "HDFC",
-            "ICICI",
-            "SBI",
-            "Axis",
-            "AMEX",
-            "YESBank",
-            "SC",
-            "Kotak",
-            "IDFCFirst",
-            "HSBC",
-            "OneCard",
-            "RBL",
-            "IndusInd",
-            "IDBI",
-            "Federal",
-            "BOB",
-            "AU",
-          ].includes(card.bank);
-        } else if (region === "SG") {
-          return [
-            "DBS",
-            "POSB",
-            "UOB",
-            "OCBC",
-            "Maybank",
-            "CIMB",
-            "AMEX",
-            "Citi",
-            "HSBC",
-            "SC",
-            "BOC",
-            "Trust",
-          ].includes(card.bank);
-        }
-        return true;
-      });
-
-      const horizontalCards = regionCards.filter(
-        (card) => card.orientation === "horizontal"
-      );
+      // Filter by the region the images were fetched for (the context region), not the URL's:
+      // the header's region picker switches the data without navigating
+      const horizontalCards = heroCandidates(cardImagesData, region || sectionRegion);
 
       // LCP stability: the first hero render of a session uses a fixed,
       // deterministic set, so the images the browser starts fetching are the
@@ -299,18 +261,19 @@ const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
         rotatedThisSession = sessionStorage.getItem(HERO_ROTATION_KEY) === "1";
       } catch { /* sessionStorage blocked — the fixed set is fine */ }
 
-      const picked = rotatedThisSession
-        ? [...(horizontalCards || [])].sort(() => Math.random() - 0.5).slice(0, 3)
-        : (horizontalCards || []).slice(0, 3);
-      setCardImages(picked);
-
-      if (!rotatedThisSession) {
+      if (rotatedThisSession) {
+        setCardImages(
+          [...horizontalCards].sort(() => Math.random() - 0.5).slice(0, HERO_CARD_COUNT)
+        );
+      } else {
+        // Keep the server's set when there is one (same cards, already painted)
+        if (!serverHeroCards?.length) setCardImages(horizontalCards.slice(0, HERO_CARD_COUNT));
         try { sessionStorage.setItem(HERO_ROTATION_KEY, "1"); } catch { }
       }
 
       recordCustomMetric("hero_cards_prepared", horizontalCards.length);
     }
-  }, [cardImagesData, region, trackEvent, recordCustomMetric]);
+  }, [cardImagesData, region, sectionRegion, serverHeroCards, trackEvent, recordCustomMetric]);
 
   // Track user card checking flow
   useEffect(() => {

@@ -11,6 +11,14 @@
 
 const STORAGE_KEY = 'analytics-consent';
 const VALID_VALUES = ['granted', 'denied'];
+// The choice made on this page, kept on window as well so it holds when storage is blocked.
+// public/scripts/clarity.js (a plain script) reads the same property.
+const MEMORY_KEY = '__analyticsConsent';
+
+const readMemory = () => {
+    const value = window[MEMORY_KEY];
+    return VALID_VALUES.includes(value) ? value : null;
+};
 
 /**
  * The stored consent value, or null when undecided (or when storage is
@@ -20,21 +28,24 @@ export const getAnalyticsConsent = () => {
     if (typeof window === 'undefined') return null;
     try {
         const value = localStorage.getItem(STORAGE_KEY);
-        return VALID_VALUES.includes(value) ? value : null;
+        if (VALID_VALUES.includes(value)) return value;
     } catch {
-        return null;
+        // Storage blocked: fall back to this page's choice
     }
+    return readMemory();
 };
 
 /** True once the visitor has declined analytics. */
 export const isAnalyticsDenied = () => getAnalyticsConsent() === 'denied';
 
 /**
- * Store the choice. Declining also sets the GA4 disable flag so any gtag
- * collection in the current session stops immediately.
+ * Store the choice. Declining also stops what's already running on this page:
+ * the GA4 disable flag stops gtag collection, and Clarity is told to erase its
+ * cookies and stop recording (queued if its script hasn't loaded yet).
  */
 export const setAnalyticsConsent = (value) => {
     if (!VALID_VALUES.includes(value)) return;
+    window[MEMORY_KEY] = value;
     try {
         localStorage.setItem(STORAGE_KEY, value);
     } catch {
@@ -46,6 +57,16 @@ export const setAnalyticsConsent = (value) => {
             // GA4 checks this flag before every collect request
             window[`ga-disable-${measurementId}`] = true;
         }
+        if (typeof window.clarity === 'function') {
+            try {
+                // Documented: erases Clarity's cookies and stops tracking until consent is given
+                window.clarity('consent', false);
+                // clarity-js API: ends the recorder for this page
+                window.clarity('stop');
+            } catch {
+                // Clarity failed to load or changed its API: nothing more to stop
+            }
+        }
     }
     window.dispatchEvent(new CustomEvent('analytics-consent-change', { detail: value }));
 };
@@ -56,6 +77,7 @@ export const setAnalyticsConsent = (value) => {
  * is made — consistent with the opt-out model.
  */
 export const resetAnalyticsConsent = () => {
+    delete window[MEMORY_KEY];
     try {
         localStorage.removeItem(STORAGE_KEY);
     } catch {

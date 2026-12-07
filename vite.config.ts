@@ -1,6 +1,7 @@
 import vinext from "vinext";
 import rsc from "@vitejs/plugin-rsc";
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { staticAssetsAdapter } from "@vinext/cloudflare/cache/static-assets-adapter";
 import { defineConfig, type Plugin } from "vite";
 
 /**
@@ -30,8 +31,8 @@ const CLIENT_VENDOR_CHUNK_GROUPS = [
   { name: "framer-motion", test: /[\\/]node_modules[\\/](?:framer-motion|motion-dom|motion-utils)[\\/]/ },
   // Emotion CSS-in-JS runtime
   { name: "emotion-vendor", test: /[\\/]node_modules[\\/]@emotion[\\/]/ },
-  // MUI components and icons
-  { name: "mui-vendor", test: /[\\/]node_modules[\\/]@mui[\\/]/ },
+  // No MUI group: one group pulls every MUI module any page uses into a single chunk (447 KB)
+  // that every page downloads. Without it, rolldown splits MUI by what each page imports.
 ];
 
 const clientVendorChunks = (): Plugin => ({
@@ -51,13 +52,24 @@ const clientVendorChunks = (): Plugin => ({
     const groups = [...(existing.groups ?? [])];
     groups.push(...CLIENT_VENDOR_CHUNK_GROUPS);
 
-    return { ...output, [key]: { ...existing, groups } } as typeof output;
+    // rolldown ignores the root manualChunks (meant for the server build) here and warns about
+    // it on every build; drop it from the client output.
+    const { manualChunks: _ignored, ...rest } = output as typeof output & { manualChunks?: unknown };
+    return { ...rest, [key]: { ...existing, groups } } as typeof output;
   },
 });
 
 export default defineConfig({
   plugins: [
-    vinext({ rsc: false }),
+    vinext({
+      rsc: false,
+      // Public pages are rendered once at build time and served from Workers Static Assets
+      // (read-only; each deploy replaces it). Card data only changes on deploy, and bots made
+      // ~74% of the Worker's CPU re-rendering the same HTML. Per-user pages opt out with
+      // `export const dynamic = "force-dynamic"`.
+      prerender: { routes: "*" },
+      cache: { cdn: staticAssetsAdapter() },
+    }),
     rsc({
       entries: {
         rsc: "virtual:vinext-rsc-entry",

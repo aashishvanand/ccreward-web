@@ -196,6 +196,9 @@ const VideoTutorial = ({
         fullScreen={isFullscreen || isMobile}
         slotProps={{
           paper: {
+            // On the paper, not the Dialog: MUI puts role="dialog" there and spreads a root
+            // aria-label onto the modal backdrop wrapper instead
+            "aria-label": `${title || "Video"} tutorial`,
             sx: {
               bgcolor: "black",
               position: "relative",

@@ -109,51 +109,69 @@ function legacySlugRedirect(pathname: string): string | null {
   return target && target !== pathname ? target : null;
 }
 
+// Automatic invocation logs are off (wrangler.json): they store the full request URL,
+// and query strings can carry secrets such as the /verify-email oobCode. This one
+// line per request keeps the path, never the query string or fragment.
+function logRequest(request: Request, url: URL, status: number | string) {
+  console.log(JSON.stringify({ method: request.method, path: url.pathname, status }));
+}
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-
-    // Lightweight geo-detection endpoint — returns the visitor's country
-    // code using Cloudflare's built-in cf.country (no third-party API call).
-    if (url.pathname === "/_geo") {
-      const country = (request as Request & { cf?: { country?: string } }).cf?.country || "US";
-      return new Response(JSON.stringify({ country }), {
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-store",
-        },
-      });
+    try {
+      const response = await route(request, env, ctx, url);
+      logRequest(request, url, response.status);
+      return response;
+    } catch (error) {
+      logRequest(request, url, "exception");
+      throw error;
     }
-
-    // robots.txt runs through the worker first (assets.run_worker_first) so non-production
-    // hosts (dev, previews, workers.dev) are blocked even when the build wrote production rules.
-    if (url.pathname === "/robots.txt") {
-      if (url.hostname === "ccreward.app") return env.ASSETS.fetch(request);
-      return new Response("User-Agent: *\nDisallow: /\n", {
-        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
-      });
-    }
-
-    const slugTarget = legacySlugRedirect(url.pathname);
-    if (slugTarget) {
-      return Response.redirect(`${url.origin}${slugTarget}${url.search}`, 301);
-    }
-
-    // Image optimization via Cloudflare Images binding.
-    // The parseImageParams validation inside handleImageOptimization
-    // normalizes backslashes and validates the origin hasn't changed.
-    if (url.pathname === "/_vinext/image") {
-      const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
-      return handleImageOptimization(request, {
-        fetchAsset: (path) => env.ASSETS.fetch(new Request(new URL(path, request.url))),
-        transformImage: async (body, { width, format, quality }) => {
-          const result = await env.IMAGES.input(body).transform(width > 0 ? { width } : {}).output({ format, quality });
-          return result.response();
-        },
-      }, allowedWidths);
-    }
-
-    // Delegate everything else to vinext
-    return handler.fetch(request);
   },
 };
+
+async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+  // Lightweight geo-detection endpoint — returns the visitor's country
+  // code using Cloudflare's built-in cf.country (no third-party API call).
+  if (url.pathname === "/_geo") {
+    const country = (request as Request & { cf?: { country?: string } }).cf?.country || "US";
+    return new Response(JSON.stringify({ country }), {
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  // robots.txt runs through the worker first (assets.run_worker_first) so non-production
+  // hosts (dev, previews, workers.dev) are blocked even when the build wrote production rules.
+  if (url.pathname === "/robots.txt") {
+    if (url.hostname === "ccreward.app") return env.ASSETS.fetch(request);
+    return new Response("User-Agent: *\nDisallow: /\n", {
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+
+  const slugTarget = legacySlugRedirect(url.pathname);
+  if (slugTarget) {
+    return Response.redirect(`${url.origin}${slugTarget}${url.search}`, 301);
+  }
+
+  // Image optimization via Cloudflare Images binding.
+  // The parseImageParams validation inside handleImageOptimization
+  // normalizes backslashes and validates the origin hasn't changed.
+  if (url.pathname === "/_vinext/image") {
+    const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
+    return handleImageOptimization(request, {
+      fetchAsset: (path) => env.ASSETS.fetch(new Request(new URL(path, request.url))),
+      transformImage: async (body, { width, format, quality }) => {
+        const result = await env.IMAGES.input(body).transform(width > 0 ? { width } : {}).output({ format, quality });
+        return result.response();
+      },
+    }, allowedWidths);
+  }
+
+  // Delegate everything else to vinext. env and ctx let it read prerendered pages from the
+  // ASSETS binding (static-assets page cache) instead of rendering them again.
+  return handler.fetch(request, env, ctx);
+}
