@@ -352,7 +352,7 @@ function ApiKeyAgentSteps({ agent, secret, onUseOAuth }) {
       return (
         <>
           <Hint>Run this in your terminal to register ccreward as an MCP server:</Hint>
-          <CodeBlock code={buildCliCommand(secret)} language="bash" />
+          <CodeBlock code={buildCliCommand(secret)} language="bash" sensitive={Boolean(secret)} />
           <Hint sx={{ mt: 2 }}>
             Or, for a project-scoped <code>.mcp.json</code> that&apos;s checked into version
             control, reference the key through an environment variable (set{" "}
@@ -381,7 +381,7 @@ function ApiKeyAgentSteps({ agent, secret, onUseOAuth }) {
             Add this to <code>~/.cursor/mcp.json</code>. It&apos;s in your home folder, so the
             key stays out of your repositories:
           </Hint>
-          <CodeBlock code={buildGenericJson(secret)} language="json" />
+          <CodeBlock code={buildGenericJson(secret)} language="json" sensitive={Boolean(secret)} />
         </>
       );
     case "vscode":
@@ -401,7 +401,7 @@ function ApiKeyAgentSteps({ agent, secret, onUseOAuth }) {
             Most MCP clients accept a config in this shape. It&apos;s also what the
             downloaded <code>ccreward_mcp.json</code> file contains:
           </Hint>
-          <CodeBlock code={buildGenericJson(secret)} language="json" />
+          <CodeBlock code={buildGenericJson(secret)} language="json" sensitive={Boolean(secret)} />
           <Hint mb={0} sx={{ mt: 1 }}>
             For scripts, point any MCP SDK&apos;s Streamable HTTP transport at{" "}
             <code>{MCP_URL}</code> with the <code>x-api-key</code> header. Send the key as a
@@ -566,7 +566,7 @@ function SetupInstructions({ secret }) {
             registers the server and tells the agent which tools it has (and doesn&apos;t
             have).
           </Hint>
-          <CodeBlock code={buildFullPrompt(method, secret)} language="markdown" />
+          <CodeBlock code={buildFullPrompt(method, secret)} language="markdown" sensitive={Boolean(secret)} />
         </AccordionDetails>
       </Accordion>
 

@@ -17,3 +17,20 @@ export const getSafeReferrer = () => {
         return 'unknown';
     }
 };
+
+/**
+ * Returns the URL as a string if it parses, uses https and (when allowedHosts
+ * is given) its hostname is one of them; otherwise null. Use it before
+ * navigating to a URL that came from an API or a remote JSON file.
+ */
+export const toSafeHttpsUrl = (value, allowedHosts) => {
+    if (typeof value !== 'string' || !value) return null;
+    try {
+        const url = new URL(value);
+        if (url.protocol !== 'https:') return null;
+        if (allowedHosts && !allowedHosts.includes(url.hostname)) return null;
+        return url.href;
+    } catch {
+        return null;
+    }
+};
