@@ -248,7 +248,9 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
         loading_time: performance.now(),
       });
 
-      const horizontalCards = heroCandidates(cardImagesData, sectionRegion);
+      // Filter by the region the images were fetched for (the context region), not the URL's:
+      // the header's region picker switches the data without navigating
+      const horizontalCards = heroCandidates(cardImagesData, region || sectionRegion);
 
       // LCP stability: the first hero render of a session uses a fixed,
       // deterministic set, so the images the browser starts fetching are the

@@ -31,9 +31,11 @@ async function fetchGuides(region) {
   await Promise.all(
     platforms.map(async (platform) => {
       try {
+        // Fetched once at build: the page is prerendered into Static Assets, so a revalidate
+        // option would do nothing. HowToGuide fetches the current JSON again in the browser,
+        // so visitors see guide edits straight away; only the crawled HTML waits for a deploy.
         const response = await fetch(
-          `https://files.ccreward.app/guides/${region}/${platform}-guides.json`,
-          { next: { revalidate: 86400 } }
+          `https://files.ccreward.app/guides/${region}/${platform}-guides.json`
         );
         if (response.ok) {
           guides[platform] = await response.json();

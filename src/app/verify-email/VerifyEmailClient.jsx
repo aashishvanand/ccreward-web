@@ -9,6 +9,8 @@ import Header from '@/shared/components/layout/Header';
 import Footer from '@/shared/components/layout/Footer';
 import { getFirebaseAuth } from '@/firebase';
 
+const CODE_KEY = 'verify-email-code';
+
 // checking → ready → verifying → verified, or invalid (expired, used, or malformed link)
 export default function VerifyEmailClient() {
   const [state, setState] = useState('checking');
@@ -18,7 +20,15 @@ export default function VerifyEmailClient() {
   useEffect(() => {
     // window.location rather than useSearchParams: this page has no server-side data
     const params = new URLSearchParams(window.location.search);
-    const code = params.get('oobCode');
+    let code = params.get('oobCode');
+    if (code) {
+      // Take the one-time code out of the address bar, so it isn't in the URL that analytics
+      // see or in the Referer of the next page. Kept for this tab, so a reload still works.
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      try { sessionStorage.setItem(CODE_KEY, code); } catch { /* storage blocked: reload shows "expired" */ }
+    } else {
+      try { code = sessionStorage.getItem(CODE_KEY); } catch { /* storage blocked */ }
+    }
     if (!code || (params.get('mode') && params.get('mode') !== 'verifyEmail')) {
       setState('invalid');
       return;
@@ -47,6 +57,7 @@ export default function VerifyEmailClient() {
       const { auth } = await getFirebaseAuth();
       const { applyActionCode } = await import('firebase/auth');
       await applyActionCode(auth, oobCode);
+      try { sessionStorage.removeItem(CODE_KEY); } catch { /* storage blocked */ }
       setState('verified');
     } catch (error) {
       console.warn('Verify email: apply failed', error?.code);
