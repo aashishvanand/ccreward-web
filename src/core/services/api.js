@@ -7,13 +7,14 @@ import { safeSetItem } from '@/core/utils/storage';
  * Firebase App Check token (Turnstile-backed custom provider) for the API, so it can
  * tell the genuine site from scripts. The SDK caches and refreshes it. Never throws:
  * without a token the request goes out without the header and the server decides.
+ * forceRefresh skips the SDK's cached token (used for the retry after a 403 APP_CHECK_FAILED).
  */
-const getAppCheckHeaderToken = async () => {
+const getAppCheckHeaderToken = async (forceRefresh = false) => {
     try {
         const appCheck = await initAppCheck();
         if (!appCheck) return null;
         const { getToken } = await import('firebase/app-check');
-        const { token } = await getToken(appCheck, false);
+        const { token } = await getToken(appCheck, forceRefresh);
         return token;
     } catch {
         return null;
@@ -117,11 +118,45 @@ const requestOnce = async (config) => {
     const user = callerAuth ? null : await getCurrentUser();
     const authenticated = callerAuth || Boolean(user);
     const { getIdToken } = user ? await getAuthModule() : {};
-    const [authToken, appCheckToken, turnstileToken] = await Promise.all([
+
+    // One controller per request: the timeout aborts it, and an external
+    // config.signal is bridged in so callers can cancel too. Armed before token
+    // acquisition so a stalled /appCheckToken or Turnstile run can't hang the request.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, TIMEOUT_MS);
+    if (config.signal) {
+        if (config.signal.aborted) controller.abort();
+        else config.signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+
+    // Stops only this request's wait: an in-flight SDK refresh keeps running in the
+    // background (promises can't be cancelled) and its cached result serves the next call.
+    const abortedWhileAcquiring = new Promise((_, reject) => {
+        const onAbort = () => reject(timedOut
+            ? new ApiError('Request timed out', { isTimeout: true })
+            : new ApiError('Request cancelled', { cancelled: true }));
+        if (controller.signal.aborted) onAbort();
+        else controller.signal.addEventListener('abort', onAbort, { once: true });
+    });
+    abortedWhileAcquiring.catch(() => {}); // unobserved once the tokens win the race
+    const tokensPromise = Promise.all([
         user ? getIdToken(user) : null,
-        authenticated ? getAppCheckHeaderToken() : null,
+        authenticated ? getAppCheckHeaderToken(Boolean(config._forceAppCheckRefresh)) : null,
         isPost ? getTurnstileToken().catch(() => null) : null,
     ]);
+    tokensPromise.catch(() => {}); // unobserved if the abort wins the race
+
+    let authToken, appCheckToken, turnstileToken;
+    try {
+        [authToken, appCheckToken, turnstileToken] = await Promise.race([tokensPromise, abortedWhileAcquiring]);
+    } catch (error) {
+        clearTimeout(timer);
+        throw error;
+    }
 
     const url = buildUrl(config.url, params);
 
@@ -135,19 +170,6 @@ const requestOnce = async (config) => {
 
     const hasBody = config.data !== undefined && config.data !== null;
     if (hasBody) headers['Content-Type'] = 'application/json';
-
-    // One controller per request: the timeout aborts it, and an external
-    // config.signal is bridged in so callers can cancel too.
-    const controller = new AbortController();
-    let timedOut = false;
-    const timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-    }, TIMEOUT_MS);
-    if (config.signal) {
-        if (config.signal.aborted) controller.abort();
-        else config.signal.addEventListener('abort', () => controller.abort(), { once: true });
-    }
 
     // The timeout stays armed until the body has been read, so a server that
     // sends headers and then stalls mid-body still hits the timeout path.
@@ -218,12 +240,24 @@ const request = async (config) => {
         } catch (error) {
             if (error.cancelled) throw error;
 
+            // The forced App Check refresh is for the first attempt after an APP_CHECK_FAILED
+            // only; network/timeout retries reuse the token the SDK has now cached.
+            if (config._forceAppCheckRefresh) config = { ...config, _forceAppCheckRefresh: false };
+
             // A rejected Turnstile token (expired or already used): retry once.
             // requestOnce fetches a fresh token for the repeat.
             const errorCode = error.response?.data?.code;
             if (error.response?.status === 403 && errorCode === 'TURNSTILE_FAILED'
                 && !config._turnstileRetried) {
                 return request({ ...config, _turnstileRetried: true });
+            }
+
+            // App Check rejected (usually no token: Turnstile or /appCheckToken failed on a
+            // cold start, so the first signed-in call went out without the header). Retry once
+            // with a freshly minted token; the server rejected it before doing any work.
+            if (error.response?.status === 403 && errorCode === 'APP_CHECK_FAILED'
+                && !config._appCheckRetried) {
+                return request({ ...config, _appCheckRetried: true, _forceAppCheckRefresh: true });
             }
 
             if (error.response?.status === 429) {
