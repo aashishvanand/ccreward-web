@@ -135,7 +135,8 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
 
   return (
     <>
-      <Dialog 
+      <Dialog
+      aria-labelledby="add-card-dialog-title"
         open={open} 
         onClose={onClose} 
         maxWidth="sm" 
@@ -159,7 +160,7 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
         }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             <AddCardIcon sx={{ fontSize: 32, opacity: 0.9 }} />
-            <Typography variant="h5" sx={{
+            <Typography id="add-card-dialog-title" variant="h5" sx={{
               fontWeight: "bold"
             }}>Add New Card</Typography>
           </Box>

@@ -71,6 +71,7 @@ const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
 
   return (
     <Dialog
+      aria-labelledby="region-dialog-title"
       open={open}
       onClose={handleDialogClose}
       maxWidth="sm"
@@ -102,7 +103,7 @@ const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
               filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.1))'
             }} 
           />
-          <Typography 
+          <Typography id="region-dialog-title" 
             variant="h4" 
             component="h2" 
             gutterBottom

@@ -275,6 +275,7 @@ const FAQPage = () => {
               value={searchQuery}
               onChange={handleSearchChange}
               slotProps={{
+                htmlInput: { "aria-label": "Search FAQs" },
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">

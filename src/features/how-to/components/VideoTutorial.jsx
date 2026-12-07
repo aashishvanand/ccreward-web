@@ -189,6 +189,7 @@ const VideoTutorial = ({
         </Box>
       </Paper>
       <Dialog
+        aria-label={`${title || "Video"} tutorial`}
         open={isOpen}
         onClose={handleCloseVideo}
         maxWidth="lg"
