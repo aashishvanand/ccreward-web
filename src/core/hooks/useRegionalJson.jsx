@@ -20,6 +20,27 @@ const readCache = (key) => {
     }
 };
 
+// Several components on one page (landing hero + trending, card lists) use the same file:
+// they share one request per URL while it is in progress.
+const inFlight = new Map();
+
+function fetchShared(url, cacheKey) {
+    if (!inFlight.has(url)) {
+        const request = fetch(url)
+            .then((response) => {
+                if (!response.ok) throw new Error(`Failed to load ${url}`);
+                return response.json();
+            })
+            .then((data) => {
+                setCachedJson(cacheKey, data);
+                return data;
+            })
+            .finally(() => inFlight.delete(url));
+        inFlight.set(url, request);
+    }
+    return inFlight.get(url);
+}
+
 /**
  * Region-specific JSON from files.ccreward.app with a localStorage cache.
  *
@@ -63,12 +84,9 @@ export function useRegionalJson({ cachePrefix, fileName, initialData = null, ini
         let cancelled = false;
         (async () => {
             try {
-                const response = await fetch(`https://files.ccreward.app/${fileName}_${regionCode}.json`);
-                if (!response.ok) throw new Error(`Failed to load ${fileName} for region ${region}`);
-                const data = await response.json();
+                const data = await fetchShared(`https://files.ccreward.app/${fileName}_${regionCode}.json`, cacheKey);
                 if (cancelled) return;
                 setState({ data, region, fromServer: false, error: null });
-                setCachedJson(cacheKey, data);
             } catch (error) {
                 if (cancelled) return;
                 console.error(`Error loading ${fileName} for region:`, region, error);

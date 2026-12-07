@@ -53,7 +53,7 @@ const HeroCard = ({ card, index, isMobile, isTablet, isLargeScreen }) => {
       }}
     >
       <Image
-        src={buildCloudflareImageUrl(card.id, "public")}
+        src={buildCloudflareImageUrl(card.id, "w=400")}
         alt={`${card.bank} ${card.cardName}`}
         fill
         unoptimized

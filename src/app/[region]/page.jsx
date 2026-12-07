@@ -1,6 +1,15 @@
 import HomeClient from '../HomeClient';
 import { getLandingBrowseData } from '@/features/landing/landingBrowseData';
 import { getCardStats } from '@/core/utils/cardStats';
+import { initialHeroCards } from '@/features/landing/heroCards';
+import cardImagesIN from '@/data/cardImages_in.json';
+import cardImagesSG from '@/data/cardImages_sg.json';
+
+// Computed once per region at module load; only three small objects reach the page.
+const HERO_CARDS = {
+    in: initialHeroCards(cardImagesIN, 'IN'),
+    sg: initialHeroCards(cardImagesSG, 'SG'),
+};
 
 // Only allow valid region values
 export const dynamicParams = false;
@@ -46,5 +55,12 @@ export async function generateMetadata({ params }) {
 
 export default async function RegionPage({ params }) {
     const { region } = await params;
-    return <HomeClient region={region} cardStats={getCardStats()} browse={getLandingBrowseData()} />;
+    return (
+        <HomeClient
+            region={region}
+            cardStats={getCardStats()}
+            browse={getLandingBrowseData()}
+            heroCards={HERO_CARDS[region] ?? HERO_CARDS.in}
+        />
+    );
 }
