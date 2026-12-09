@@ -46,6 +46,8 @@ const CSP_DIRECTIVES = {
         'https://*.google-analytics.com',
         'https://*.analytics.google.com',
         'https://*.googletagmanager.com',
+        // GA4 with Google signals sends hits to www.google.com/g/collect
+        'https://www.google.com',
         'https://accounts.google.com',
         'https://react-tweet.vercel.app',
         'https://challenges.cloudflare.com',
@@ -66,6 +68,8 @@ const CSP_DIRECTIVES = {
         'https://c.bing.com',
         'https://*.google-analytics.com',
         'https://www.googletagmanager.com',
+        // Google signals' audience pixel (www.google.com/ads/ga-audiences)
+        'https://www.google.com',
         'https://*.razorpay.com',
     ],
     'style-src': [
