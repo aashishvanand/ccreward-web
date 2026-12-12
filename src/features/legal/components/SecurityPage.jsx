@@ -90,6 +90,12 @@ const SecurityPage = () => {
               <strong>Feedback</strong> you send us from the apps or website.
             </li>
             <li>
+              <strong>Purchases:</strong> if you buy Premium or MCP credits,
+              the product, amount, status and the payment provider&apos;s
+              transaction ID. Card and bank details are entered with the
+              payment provider, not with us.
+            </li>
+            <li>
               <strong>Usage logs</strong> such as which calculations were run,
               used to keep the service working and to improve it.
             </li>
