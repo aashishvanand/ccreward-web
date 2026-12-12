@@ -3,7 +3,7 @@
 import React from 'react';
 import { Box, Typography, Button, Paper, Alert, Stack } from '@mui/material';
 import { Refresh as RefreshIcon, BugReport as BugReportIcon } from '@mui/icons-material';
-import { handleReactError, logBreadcrumb, recordFatalError } from '../../core/services/crashlytics';
+import { handleReactError, logBreadcrumb } from '../../core/services/crashlytics';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -28,26 +28,20 @@ class ErrorBoundary extends React.Component {
     // Log error details
     console.error('🚨 React Error Boundary caught an error:', error, errorInfo);
     
-    // Record error with Crashlytics
-    handleReactError(error, errorInfo);
-    
+    // Record a single Crashlytics report with all boundary context, so one
+    // caught error does not create two events.
+    handleReactError(error, {
+      ...errorInfo,
+      errorId,
+      componentName: this.props.componentName || 'Unknown',
+      reactVersion: React.version,
+    });
+
     // Log breadcrumb
     logBreadcrumb('React Error Boundary triggered', 'error', {
       error_message: error.message,
       error_id: errorId,
       component_stack: errorInfo.componentStack
-    });
-
-    // Record additional context
-    recordFatalError('react_component_error', {
-      error_id: errorId,
-      error_message: error.message,
-      error_stack: error.stack,
-      component_stack: errorInfo.componentStack,
-      component_name: this.props.componentName || 'Unknown',
-      page_url: typeof window !== 'undefined' ? window.location.href : 'unknown',
-      timestamp: new Date().toISOString(),
-      react_version: React.version
     });
 
     // Update state with error details
