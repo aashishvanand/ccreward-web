@@ -88,6 +88,7 @@ const LEGAL_LINKS = [
   { href: "/terms", label: "Terms of Service" },
   { href: "/privacy", label: "Privacy Policy" },
   { href: "/accessibility", label: "Accessibility" },
+  { href: "/security", label: "Security" },
 ];
 
 const columnHeadingSx = {
