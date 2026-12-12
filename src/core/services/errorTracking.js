@@ -1,6 +1,7 @@
 // src/core/services/errorTracking.js - Client-Side Error Tracking for Cloudflare Pages
 import { logAnalyticsEvent } from './analytics';
 import { getSafePageUrl } from '@/core/utils/safeUrl';
+import { forwardErrorToCrashlytics } from './crashlytics';
 
 let isInitialized = false;
 
@@ -113,6 +114,10 @@ const recordError = (errorName, errorInfo = {}, isFatal = false) => {
             deployment_platform: 'cloudflare_pages',
             ...sanitizedInfo
         };
+
+        // Handled component/API errors never reach the SDK's global listeners,
+        // so forward them to Crashlytics explicitly.
+        forwardErrorToCrashlytics(errorName, enhancedErrorInfo);
 
         // Log to Firebase Analytics
         logAnalyticsEvent('error_occurred', enhancedErrorInfo);

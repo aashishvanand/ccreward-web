@@ -41,6 +41,9 @@ const CSP_DIRECTIVES = {
         'https://firebaseinstallations.googleapis.com',
         'https://firebaselogging.googleapis.com',
         'https://firebase.googleapis.com',
+        // Crashlytics for web: telemetry export and remote config.
+        'https://clienttelemetry.googleapis.com',
+        'https://firebasetelemetry.googleapis.com',
         'https://*.clarity.ms',
         'https://c.bing.com',
         'https://*.google-analytics.com',
