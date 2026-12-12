@@ -222,7 +222,7 @@ function Hint({ children, mb = 1, sx }) {
 }
 
 // ── Agent picker ──
-// Only clients whose OAuth flow has been checked belong here (see TODO.md, "MCP page").
+// Only clients whose OAuth flow has been checked belong here (tracking: #193, #197).
 // "other" is the generic URL/JSON fallback. `logo` is a key in AgentLogos.jsx (none: text only).
 const AGENTS = [
   { id: "claude-code", name: "Claude Code", logo: "claudeCode" },
