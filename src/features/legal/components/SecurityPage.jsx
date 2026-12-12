@@ -80,8 +80,11 @@ const SecurityPage = () => {
               provider, through Google Firebase Authentication.
             </li>
             <li>
-              <strong>Saved cards:</strong> the bank, card name and country of
-              each card you save. No card numbers.
+              <strong>Saved cards:</strong> the bank, card name, country and
+              network of each card you save. You can optionally add the last
+              four digits, billing date, credit limit, date acquired and
+              fee-waiver status. We never store full card numbers, CVVs or
+              PINs.
             </li>
             <li>
               <strong>Feedback</strong> you send us from the apps or website.
@@ -148,8 +151,9 @@ const SecurityPage = () => {
               ends sooner if the app doesn&apos;t use it for 30 days.
             </li>
             <li>
-              The only things an AI app can change are your own saved cards,
-              and those actions are marked so the app asks you first.
+              An AI app can write to your account only in two ways: it can
+              change your own saved cards, and it can submit feedback. Those
+              actions are marked so the app asks you first.
             </li>
           </ul>
 
