@@ -45,7 +45,7 @@ const getCrashlyticsSdk = () => {
 
 // Never forward raw payloads or duplicate stack traces as attributes: request
 // bodies can contain tokens and Crashlytics already receives the error stack.
-const OMITTED_ATTRIBUTES = new Set(['request_data', 'error_stack']);
+const OMITTED_ATTRIBUTES = new Set(['request_data', 'error_stack', 'stack']);
 
 // Crashlytics attributes must be primitives (string, number or boolean).
 const toCrashlyticsAttributes = (info) => {
@@ -70,8 +70,10 @@ const forwardCaughtError = (errorName, errorInfo) => {
 
     sdkPromise
         .then(({ sdk, crashlytics }) => {
-            const error = new Error(errorInfo.error_message || errorName);
-            if (errorInfo.error_stack) error.stack = errorInfo.error_stack;
+            const message = errorInfo.error_message || errorInfo.message || errorName;
+            const stack = errorInfo.error_stack || errorInfo.stack;
+            const error = new Error(message);
+            if (stack) error.stack = stack;
             sdk.recordError(crashlytics, error, toCrashlyticsAttributes({
                 error_name: errorName,
                 ...errorInfo,
@@ -82,6 +84,22 @@ const forwardCaughtError = (errorName, errorInfo) => {
                 console.warn('Crashlytics recordError failed:', error);
             }
         });
+};
+
+// Public entry point for other client-side trackers (for example
+// errorTracking.js) to send caught errors through the same sanitising path.
+// The URL is rewritten to drop query strings and fragments (email-link codes,
+// checkout ids) before leaving the browser.
+export const forwardErrorToCrashlytics = (errorName, errorInfo = {}) => {
+    if (typeof window === 'undefined') return;
+
+    forwardCaughtError(errorName, {
+        ...errorInfo,
+        page_url: getSafePageUrl(),
+        page_title: document.title,
+        app_version: process.env.NEXT_PUBLIC_APP_VERSION || '1.0.0',
+        environment: process.env.NODE_ENV || 'unknown',
+    });
 };
 
 let crashlytics = null;
@@ -178,18 +196,8 @@ function setupPerformanceMonitoring() {
 // Record custom errors
 export const recordError = (errorName, errorInfo = {}) => {
     // Forward caught errors to Firebase Crashlytics even if the gtag-based
-    // tracking below hasn't finished initializing yet (idle callback). The URL
-    // is rewritten to drop query strings and fragments (email-link codes,
-    // checkout ids) before leaving the browser.
-    if (typeof window !== 'undefined') {
-        forwardCaughtError(errorName, {
-            ...errorInfo,
-            page_url: getSafePageUrl(),
-            page_title: document.title,
-            app_version: process.env.NEXT_PUBLIC_APP_VERSION || '1.0.0',
-            environment: process.env.NODE_ENV || 'unknown',
-        });
-    }
+    // tracking below hasn't finished initializing yet (idle callback).
+    forwardErrorToCrashlytics(errorName, errorInfo);
 
     if (!isInitialized) return;
 
@@ -341,15 +349,19 @@ export const logBreadcrumb = (message, category = 'info', data = {}) => {
     }
 };
 
-// React Error Boundary integration
-export const handleReactError = (error, errorInfo) => {
+// React Error Boundary integration. Callers should pass all boundary context
+// (error id, component name, React version) so a single report is recorded.
+export const handleReactError = (error, errorInfo = {}) => {
     const reactErrorInfo = {
+        error_id: errorInfo.errorId,
         error_message: error.message,
         error_stack: error.stack,
         component_stack: errorInfo.componentStack,
+        component_name: errorInfo.componentName || 'Unknown',
         error_boundary: true,
         fatal: true,
-        react_version: typeof React !== 'undefined' ? React.version : 'unknown'
+        react_version: errorInfo.reactVersion || 'unknown',
+        page_url: getSafePageUrl(),
     };
 
     recordFatalError('react_error_boundary', reactErrorInfo);
