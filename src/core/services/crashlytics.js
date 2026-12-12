@@ -1,5 +1,89 @@
 // src/core/services/crashlytics.js - Firebase Crashlytics Implementation
 import { getSafePageUrl } from '@/core/utils/safeUrl';
+
+// The real Firebase Crashlytics web SDK is initialized in
+// src/instrumentation-client.js, before hydration, so it can capture uncaught
+// errors. Errors caught by React error boundaries, route error pages and API
+// wrappers are forwarded from here. The SDK is lazy-loaded so this module stays
+// safe to evaluate during SSR.
+let crashlyticsSdkPromise = null;
+
+// These events are captured automatically by the SDK's global listeners;
+// forwarding them again would report every error twice.
+const AUTO_CAPTURED_ERRORS = new Set([
+    'global_javascript_error',
+    'unhandled_promise_rejection',
+]);
+
+const getCrashlyticsSdk = () => {
+    if (typeof window === 'undefined') return null;
+    if (!crashlyticsSdkPromise) {
+        crashlyticsSdkPromise = Promise.all([
+            import('firebase/crashlytics'),
+            import('@/firebase'),
+        ])
+            .then(([sdk, { firebaseApp }]) => {
+                // Must match the options used in src/instrumentation-client.js;
+                // getCrashlytics() throws if called with different options.
+                const appVersion = process.env.NEXT_PUBLIC_APP_VERSION;
+                return {
+                    sdk,
+                    crashlytics: sdk.getCrashlytics(
+                        firebaseApp,
+                        appVersion ? { appVersion } : undefined
+                    ),
+                };
+            })
+            .catch((error) => {
+                // Don't cache a failed chunk load; the next error can retry.
+                crashlyticsSdkPromise = null;
+                throw error;
+            });
+    }
+    return crashlyticsSdkPromise;
+};
+
+// Never forward raw payloads or duplicate stack traces as attributes: request
+// bodies can contain tokens and Crashlytics already receives the error stack.
+const OMITTED_ATTRIBUTES = new Set(['request_data', 'error_stack']);
+
+// Crashlytics attributes must be primitives (string, number or boolean).
+const toCrashlyticsAttributes = (info) => {
+    const attributes = {};
+    for (const [key, value] of Object.entries(info)) {
+        if (OMITTED_ATTRIBUTES.has(key)) continue;
+        if (value === null || value === undefined) continue;
+        if (typeof value === 'string') {
+            attributes[key] = value.slice(0, 1024);
+        } else if (typeof value === 'number' || typeof value === 'boolean') {
+            attributes[key] = value;
+        }
+    }
+    return attributes;
+};
+
+const forwardCaughtError = (errorName, errorInfo) => {
+    if (AUTO_CAPTURED_ERRORS.has(errorName)) return;
+
+    const sdkPromise = getCrashlyticsSdk();
+    if (!sdkPromise) return;
+
+    sdkPromise
+        .then(({ sdk, crashlytics }) => {
+            const error = new Error(errorInfo.error_message || errorName);
+            if (errorInfo.error_stack) error.stack = errorInfo.error_stack;
+            sdk.recordError(crashlytics, error, toCrashlyticsAttributes({
+                error_name: errorName,
+                ...errorInfo,
+            }));
+        })
+        .catch((error) => {
+            if (process.env.NODE_ENV === 'development') {
+                console.warn('Crashlytics recordError failed:', error);
+            }
+        });
+};
+
 let crashlytics = null;
 let isInitialized = false;
 
@@ -93,6 +177,20 @@ function setupPerformanceMonitoring() {
 
 // Record custom errors
 export const recordError = (errorName, errorInfo = {}) => {
+    // Forward caught errors to Firebase Crashlytics even if the gtag-based
+    // tracking below hasn't finished initializing yet (idle callback). The URL
+    // is rewritten to drop query strings and fragments (email-link codes,
+    // checkout ids) before leaving the browser.
+    if (typeof window !== 'undefined') {
+        forwardCaughtError(errorName, {
+            ...errorInfo,
+            page_url: getSafePageUrl(),
+            page_title: document.title,
+            app_version: process.env.NEXT_PUBLIC_APP_VERSION || '1.0.0',
+            environment: process.env.NODE_ENV || 'unknown',
+        });
+    }
+
     if (!isInitialized) return;
 
     try {
