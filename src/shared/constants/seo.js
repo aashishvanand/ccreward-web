@@ -63,6 +63,7 @@ export const SAME_AS = [
     'https://x.com/ccrewardapp',
     'https://www.instagram.com/ccrewardapp/',
     'https://github.com/aashishvanand/ccreward-web',
+    'https://chatgpt.com/plugins/plugin_asdk_app_6af6b034bfdc819184116484ed9613a8',
 ];
 
 // Extra phrases per /tools/<slug> explainer page

@@ -90,6 +90,7 @@ lines.push('');
 lines.push(
     '## For AI agents and developers',
     '',
+    '- ccreward app in ChatGPT: https://chatgpt.com/plugins/plugin_asdk_app_6af6b034bfdc819184116484ed9613a8',
     `- ${link('MCP server', '/mcp')}: connect Claude, Cursor and other MCP clients to ccreward's reward calculations (https://api.ccreward.app/mcp).`,
     '- API docs: https://developer.ccreward.app',
     '- CCReward GPT on ChatGPT: https://chatgpt.com/g/g-6954dd72c4d08191af836ec7ca3faf26-ccreward-gpt',
