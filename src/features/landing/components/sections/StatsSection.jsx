@@ -22,10 +22,10 @@ const StatsSection = ({ cardStats, pageRegion }) => {
   const prevRegionRef = useRef(region);
 
   const isLoading = !isInitialized || !region;
-  // Before the region is known, show both countries together rather than placeholders
-  const stats = region
-    ? cardStats?.[region] || FALLBACK_STATS[region]
-    : cardStats?.ALL || { cards: 0, banks: 0 };
+  // Before the region is known (or for an unsupported one), show both countries together
+  const stats = (region && (cardStats?.[region] || FALLBACK_STATS[region])) ||
+    cardStats?.ALL ||
+    { cards: 0, banks: 0 };
 
   const roundToNearestFifty = (num) => Math.floor(num / 50) * 50;
   const roundToNearestTen = (num) => Math.floor(num / 10) * 10;

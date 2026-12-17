@@ -22,6 +22,11 @@ const KEY = '5c58246b6696999e436feb8709675b54';
 const ENDPOINT = 'https://api.indexnow.org/indexnow';
 const BATCH = 10000; // protocol limit per request
 const DEFAULT_DAYS = 7;
+const TIMEOUT_MS = 20000; // per request, so a slow endpoint can't hold up the deploy
+
+// Always sent: their metadata comes from page source as well as data, and the sitemap
+// dates for /in and /sg only follow the card data
+const ALWAYS = ['/', '/in', '/sg', '/tools', '/llms.txt'];
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITEMAP = path.join(__dirname, '../public/sitemap.xml');
@@ -45,11 +50,10 @@ async function main() {
     const entries = [...xml.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)]
         .map(([, loc, lastmod]) => ({ loc, lastmod }));
 
-    // Always include llms.txt: it is rebuilt from the card data on every deploy
-    const urls = entries
-        .filter(({ lastmod }) => opts.all || lastmod >= opts.since)
-        .map(({ loc }) => loc)
-        .concat(`https://${HOST}/llms.txt`);
+    const urls = [...new Set([
+        ...ALWAYS.map((p) => `https://${HOST}${p}`),
+        ...entries.filter(({ lastmod }) => opts.all || lastmod >= opts.since).map(({ loc }) => loc),
+    ])];
 
     console.log(`IndexNow: ${urls.length} URL(s) ${opts.all ? '(all)' : `changed since ${opts.since}`}`);
     if (opts.dryRun) {
@@ -64,6 +68,7 @@ async function main() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json; charset=utf-8' },
                 body: JSON.stringify({ host: HOST, key: KEY, keyLocation: `https://${HOST}/${KEY}.txt`, urlList }),
+                signal: AbortSignal.timeout(TIMEOUT_MS),
             });
             // 200 = accepted, 202 = accepted and key verification pending
             if (res.ok) console.log(`✅ IndexNow accepted ${urlList.length} URL(s) (HTTP ${res.status})`);
@@ -74,4 +79,8 @@ async function main() {
     }
 }
 
-main();
+// Never fail the deploy, whatever goes wrong (missing sitemap, network, ...)
+main().catch((err) => {
+    console.warn(`⚠️  IndexNow skipped: ${err.message}`);
+    process.exit(0);
+});

@@ -17,6 +17,8 @@ const OUT = path.join(__dirname, '../public/llms.txt');
 
 const COUNTRIES = { in: 'India', sg: 'Singapore' };
 const TOP_PICKS = 3; // cards listed per category
+// Picked by date added, not ranked by reward value, so not listed under the rankings
+const NOT_RANKED = new Set(['Newly Added']);
 
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8'));
 const roundDown = (n, step) => Math.floor(n / step) * step;
@@ -69,6 +71,7 @@ for (const [region, country] of Object.entries(COUNTRIES)) {
     lines.push(`## Best credit cards by category in ${country}`, '');
     lines.push(`Ranked by reward value for each spend category. Overview: ${link(`Top cards in ${country}`, `/${region}/top-cards`)}`, '');
     for (const [name, { cards = [] }] of Object.entries(categories)) {
+        if (NOT_RANKED.has(name)) continue;
         const picks = cards.slice(0, TOP_PICKS)
             .filter(({ bank, cardName }) => issuers[bank]?.cards?.includes(cardName))
             .map(({ bank, cardName }) => link(`${bankDisplayName(bank)} ${cardName}`, cardPath(region, bank, cardName)));
@@ -78,7 +81,7 @@ for (const [region, country] of Object.entries(COUNTRIES)) {
 }
 
 lines.push('## Bank and card pages', '');
-lines.push(`Every card has a page with its reward rates, accelerated categories, exclusions, caps and fees, at ${BASE_URL}/<country>/bank/<bank>/<card> (for example ${BASE_URL}${cardPath('in', 'HDFC', 'Infinia Metal')}). Full list: ${BASE_URL}/sitemap.xml`, '');
+lines.push(`Every card has a public overview page at ${BASE_URL}/<country>/bank/<bank>/<card> (for example ${BASE_URL}${cardPath('in', 'HDFC', 'Infinia Metal')}). Its reward rates by category, milestones, exclusions and caps are shown after a free sign-in, and are what the calculator uses. Full list: ${BASE_URL}/sitemap.xml`, '');
 for (const [region, country] of Object.entries(COUNTRIES)) {
     lines.push(`- ${country}: ${regions[region].banks.map((bank) => link(bankDisplayName(bank), bankPath(region, bank))).join(', ')}`);
 }

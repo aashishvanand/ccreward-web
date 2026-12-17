@@ -52,7 +52,7 @@ const COUNTRY_KEYWORDS = {
 };
 
 export const keywordsFor = (region) =>
-    [...CORE_KEYWORDS, ...(region ? COUNTRY_KEYWORDS[region] : [...COUNTRY_KEYWORDS.in, ...COUNTRY_KEYWORDS.sg])]
+    [...CORE_KEYWORDS, ...(COUNTRY_KEYWORDS[region] || [...COUNTRY_KEYWORDS.in, ...COUNTRY_KEYWORDS.sg])]
         .filter((k, i, all) => all.findIndex((x) => x.toLowerCase() === k.toLowerCase()) === i)
         .join(', ');
 

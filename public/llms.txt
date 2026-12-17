@@ -66,14 +66,14 @@ Ranked by reward value for each spend category. Overview: [Top cards in Singapor
 
 ## Bank and card pages
 
-Every card has a page with its reward rates, accelerated categories, exclusions, caps and fees, at https://ccreward.app/<country>/bank/<bank>/<card> (for example https://ccreward.app/in/bank/hdfc/infinia-metal). Full list: https://ccreward.app/sitemap.xml
+Every card has a public overview page at https://ccreward.app/<country>/bank/<bank>/<card> (for example https://ccreward.app/in/bank/hdfc/infinia-metal). Its reward rates by category, milestones, exclusions and caps are shown after a free sign-in, and are what the calculator uses. Full list: https://ccreward.app/sitemap.xml
 
 - India: [Amex](https://ccreward.app/in/bank/amex), [AU](https://ccreward.app/in/bank/au), [Axis](https://ccreward.app/in/bank/axis), [BOB](https://ccreward.app/in/bank/bob), [Bandhan](https://ccreward.app/in/bank/bandhan), [Canara](https://ccreward.app/in/bank/canara), [CSB](https://ccreward.app/in/bank/csb), [CUB](https://ccreward.app/in/bank/cub), [DBS](https://ccreward.app/in/bank/dbs), [DCB](https://ccreward.app/in/bank/dcb), [Equitas](https://ccreward.app/in/bank/equitas), [Federal](https://ccreward.app/in/bank/federal), [HDFC](https://ccreward.app/in/bank/hdfc), [HSBC](https://ccreward.app/in/bank/hsbc), [ICICI](https://ccreward.app/in/bank/icici), [IDBI](https://ccreward.app/in/bank/idbi), [IDFC First](https://ccreward.app/in/bank/idfcfirst), [IndusInd](https://ccreward.app/in/bank/indusind), [IOB](https://ccreward.app/in/bank/iob), [KVB](https://ccreward.app/in/bank/kvb), [Kotak](https://ccreward.app/in/bank/kotak), [OneCard](https://ccreward.app/in/bank/onecard), [PNB](https://ccreward.app/in/bank/pnb), [RBL](https://ccreward.app/in/bank/rbl), [SBI](https://ccreward.app/in/bank/sbi), [SBM](https://ccreward.app/in/bank/sbm), [Standard Chartered](https://ccreward.app/in/bank/sc), [Union Bank](https://ccreward.app/in/bank/union), [Yes Bank](https://ccreward.app/in/bank/yesbank), [Unity](https://ccreward.app/in/bank/unity), [Utkarsh](https://ccreward.app/in/bank/utkarsh)
 - Singapore: [Amex](https://ccreward.app/sg/bank/amex), [Bank of China](https://ccreward.app/sg/bank/boc), [CIMB](https://ccreward.app/sg/bank/cimb), [Citi](https://ccreward.app/sg/bank/citi), [DBS](https://ccreward.app/sg/bank/dbs), [DCS](https://ccreward.app/sg/bank/dcs), [GXS](https://ccreward.app/sg/bank/gxs), [HSBC](https://ccreward.app/sg/bank/hsbc), [MariBank](https://ccreward.app/sg/bank/maribank), [Maybank](https://ccreward.app/sg/bank/maybank), [OCBC](https://ccreward.app/sg/bank/ocbc), [POSB](https://ccreward.app/sg/bank/posb), [Standard Chartered](https://ccreward.app/sg/bank/sc), [Trust Bank](https://ccreward.app/sg/bank/trustbank), [UOB](https://ccreward.app/sg/bank/uob)
 
 ## For AI agents and developers
 
-- [MCP server](https://ccreward.app/mcp): connect Claude, ChatGPT, Cursor and other MCP clients to ccreward's reward calculations (https://api.ccreward.app/mcp).
+- [MCP server](https://ccreward.app/mcp): connect Claude, Cursor and other MCP clients to ccreward's reward calculations (https://api.ccreward.app/mcp).
 - API docs: https://developer.ccreward.app
 - CCReward GPT on ChatGPT: https://chatgpt.com/g/g-6954dd72c4d08191af836ec7ca3faf26-ccreward-gpt
 
