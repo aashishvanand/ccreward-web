@@ -21,8 +21,7 @@ import FeaturesSection from "./sections/FeaturesSection";
 import BankSection from "./sections/BankSection";
 import CallToActionSection from "./sections/CallToActionSection";
 import AppStoreSection from "./sections/AppStoreSection";
-// Temporarily hidden — re-enable by restoring the import and both usages below
-// import CustomGPTSection from "./sections/CustomGPTSection";
+import AiAppsSection from "./sections/AiAppsSection";
 import TestimonialsSection from "./sections/TestimonialsSection";
 import MobileAppPromotion from "./MobileAppPromotion";
 import TopCardsSection from "./sections/TopCardsSection";
@@ -665,10 +664,9 @@ const MobileView = ({
             />
           </Box>
 
-          {/* Temporarily hidden — re-enable with <CustomGPTSection /> */}
-          {/* <Box component="section" data-section="custom-gpt">
-            <CustomGPTSection />
-          </Box> */}
+          <Box component="section" data-section="ai-apps">
+            <AiAppsSection />
+          </Box>
 
           {/* Bands alternate paper/default after the tinted intro and end
               on default, so the paper footer stays distinct. */}
@@ -896,14 +894,14 @@ const DesktopView = ({
           <AppStoreSection isMobile={isMobile} />
         </Box>
 
-        {/* Temporarily hidden — re-enable with <CustomGPTSection theme={theme} /> */}
-        {/* <Box
+        {/* Same paper band as the app-store section: both are "use ccreward in other apps" */}
+        <Box
           component="section"
-          data-section="custom-gpt"
-          sx={{ bgcolor: "background.default" }}
+          data-section="ai-apps"
+          sx={{ bgcolor: "background.paper" }}
         >
-          <CustomGPTSection theme={theme} />
-        </Box> */}
+          <AiAppsSection />
+        </Box>
 
         <Box
           component="section"
