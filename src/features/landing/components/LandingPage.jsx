@@ -502,6 +502,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
 
   const commonProps = {
     cardStats,
+    pageRegion,
     visibleTweets,
     carouselProps,
     handlePrevPage,
@@ -554,6 +555,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
 // Enhanced Mobile View with analytics
 const MobileView = ({
   sectionRegion,
+  pageRegion,
   browse,
   cardStats,
   deviceInfo,
@@ -683,7 +685,7 @@ const MobileView = ({
             data-section="stats"
             sx={{ bgcolor: "background.default" }}
           >
-            <StatsSection cardStats={cardStats} />
+            <StatsSection cardStats={cardStats} pageRegion={pageRegion} />
           </Box>
 
           <Box sx={{ bgcolor: "background.paper" }}>
@@ -759,6 +761,7 @@ const MobileView = ({
 // Enhanced Desktop View with analytics
 const DesktopView = ({
   sectionRegion,
+  pageRegion,
   browse,
   cardStats,
   cardImages,
@@ -842,7 +845,7 @@ const DesktopView = ({
           data-section="stats"
           sx={{ bgcolor: "background.paper" }}
         >
-          <StatsSection cardStats={cardStats} />
+          <StatsSection cardStats={cardStats} pageRegion={pageRegion} />
         </Box>
 
         <Box sx={{ bgcolor: "background.default" }}>

@@ -1,25 +1,36 @@
 import HomeClient from './HomeClient';
 import { appsJsonLd } from '../shared/constants/jsonLd';
+import { keywordsFor } from '../shared/constants/seo';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
 import { getCardStats } from '@/core/utils/cardStats';
 import { getLandingBrowseData } from '@/features/landing/landingBrowseData';
 
+// Rounded down like the stats section on the page, so the copy never overstates
+const { ALL } = getCardStats();
+const CARDS = `${Math.floor(ALL.cards / 50) * 50}+`;
+const BANKS = `${Math.floor(ALL.banks / 10) * 10}+`;
+
+const TITLE = 'Credit Card Rewards Calculator & Best Card Finder | ccreward';
+const DESCRIPTION = `Free credit card reward calculator: compare reward points, cashback and air miles on ${CARDS} cards from ${BANKS} banks including HDFC, ICICI, SBI, Axis, AMEX, DBS and UOB, and find the best card for every spend.`;
+const SHORT_DESCRIPTION = `Compare rewards on ${CARDS} credit cards across ${BANKS} banks in India and Singapore and find the best card for every spend.`;
+
 export const metadata = {
   title: {
-    absolute: 'ccreward - Maximize Your Credit Card Rewards',
+    absolute: TITLE,
   },
-  description: 'ccreward helps you compare, calculate, and maximize your credit card rewards. Optimize spending across HDFC, ICICI, SBI, Axis, AMEX and more banks in India and Singapore.',
+  description: DESCRIPTION,
+  keywords: keywordsFor(),
   alternates: {
     canonical: 'https://ccreward.app',
   },
   openGraph: {
-    title: 'ccreward - Maximize Your Credit Card Rewards',
-    description: 'ccreward helps you compare, calculate, and maximize your credit card rewards.',
+    title: TITLE,
+    description: SHORT_DESCRIPTION,
     url: 'https://ccreward.app',
   },
   twitter: {
-    title: 'ccreward - Maximize Your Credit Card Rewards',
-    description: 'ccreward helps you compare, calculate, and maximize your credit card rewards.',
+    title: TITLE,
+    description: SHORT_DESCRIPTION,
   },
 };
 

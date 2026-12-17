@@ -11,7 +11,11 @@ const count = (cardsData) => {
     };
 };
 
-export const getCardStats = () => ({
-    IN: count(cardsIN),
-    SG: count(cardsSG),
-});
+// ALL is shown before the visitor's region is known (server HTML on `/`), so crawlers see
+// real numbers instead of placeholders. Banks in both countries count once.
+export const getCardStats = () => {
+    const IN = count(cardsIN);
+    const SG = count(cardsSG);
+    const banks = new Set([...Object.keys(cardsIN?.issuers || {}), ...Object.keys(cardsSG?.issuers || {})]).size;
+    return { IN, SG, ALL: { cards: IN.cards + SG.cards, banks } };
+};

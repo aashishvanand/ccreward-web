@@ -71,7 +71,7 @@ function generateSitemap() {
     };
 
     // ===== Static pages =====
-    addSourceUrl('/', ['src/app/page.jsx', 'src/app/HomeClient.jsx', 'src/features/landing']);
+    addSourceUrl('/', ['src/app/page.jsx', 'src/app/HomeClient.jsx', 'src/features/landing', 'src/shared/constants/seo.js']);
     addSourceUrl('/faq', ['src/app/faq']);
     addSourceUrl('/in/howto', ['src/app/[region]/howto']);
     addSourceUrl('/sg/howto', ['src/app/[region]/howto']);
@@ -81,7 +81,7 @@ function generateSitemap() {
     addSourceUrl('/security', ['src/app/security', 'src/features/legal/components/SecurityPage.jsx']);
     addSourceUrl('/tools', ['src/app/tools', 'src/features/tools']);
     for (const slug of TOOL_SLUGS) {
-        addSourceUrl(`/tools/${slug}`, ['src/app/tools', 'src/features/tools']);
+        addSourceUrl(`/tools/${slug}`, ['src/app/tools', 'src/features/tools', 'src/shared/constants/seo.js']);
     }
 
     for (const region of REGIONS) {

@@ -3,6 +3,7 @@ import Script from "next/script";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import Providers from './providers'
 import { baseJsonLd } from '../shared/constants/jsonLd';
+import { keywordsFor } from '../shared/constants/seo';
 import ErrorBoundary from '../shared/components/ErrorBoundary';
 import SkipLink from '../shared/components/layout/SkipLink';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
@@ -13,11 +14,11 @@ import { serializeJsonLd } from '@/core/utils/jsonLd';
 export const metadata = {
   metadataBase: new URL('https://ccreward.app'),
   title: {
-    default: 'ccreward - Maximize Your Credit Card Rewards',
+    default: 'Credit Card Rewards Calculator & Best Card Finder | ccreward',
     template: '%s | ccreward',
   },
-  description: 'ccreward helps you compare, calculate, and choose the best credit card rewards. Optimize your spending across HDFC, ICICI, SBI, AMEX, Axis and more.',
-  keywords: 'ccreward, Credit Card Rewards, Reward Calculator, AMEX, Axis Bank, BOB, HDFC, HSBC, ICICI, IDFC First, IndusInd, Kotak, OneCard, RBL, SBI, Scapia, Standard Chartered, Yes Bank, AU Bank, DBS, OCBC, UOB, CITI, MCC, Merchant Category Code',
+  description: 'Free credit card reward calculator for India and Singapore: compare reward points, cashback and air miles across HDFC, ICICI, SBI, Axis, AMEX, DBS, UOB and more, and find the best card for every spend.',
+  keywords: keywordsFor(),
   applicationName: 'ccreward',
   openGraph: {
     type: 'website',
