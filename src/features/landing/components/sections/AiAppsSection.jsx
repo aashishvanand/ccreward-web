@@ -2,6 +2,7 @@
 
 import { Box, Container, Typography, Button, IconButton, Tooltip } from "@mui/material";
 import SmartToyIcon from "@mui/icons-material/SmartToy";
+import Link from "next/link";
 import { AgentLogo } from "@/features/mcp/components/AgentLogos";
 
 // AI apps with a published ccreward listing, shown as icon buttons. Add an app here once its
@@ -120,6 +121,7 @@ const AiAppsSection = () => {
           </Box>
 
           <Button
+            component={Link}
             variant="text"
             href="/mcp"
             sx={{ mt: 3, textTransform: "none" }}
