@@ -315,7 +315,7 @@ const handleApiError = (error) => {
         const body = error.response.data;
         const message = body?.message || body?.error || '';
         if (typeof message === 'string' && message.toLowerCase().includes('daily limit')) {
-            throw new Error("Daily limit reached. Please use the CCReward app for more.");
+            throw new Error("Daily limit reached. Please use the ccreward app for more.");
         }
         const limit = body?.limit;
         const period = body?.period;

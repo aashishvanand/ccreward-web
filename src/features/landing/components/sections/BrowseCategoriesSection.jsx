@@ -17,7 +17,7 @@ const BrowseCategoriesSection = ({ region, categories = [] }) => {
     <Box sx={{ py: 8 }}>
       <Container maxWidth="lg">
         <Typography variant="h3" component="h2" align="center" gutterBottom sx={{ mb: 2 }}>
-          Best Cards by Category
+          Top cards by category
         </Typography>
         <Typography align="center" sx={{ color: "text.secondary", mb: 4, maxWidth: 640, mx: "auto" }}>
           See which credit cards in {countryName} earn the most where you spend.

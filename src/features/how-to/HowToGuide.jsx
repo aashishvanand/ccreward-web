@@ -314,7 +314,7 @@ const HowToGuide = ({ initialGuidesData }) => {
       animate="visible"
       exit="exit"
     >
-      <title>How to Guide - CCReward</title>
+      <title>How to Guide - ccreward</title>
       <Box
         sx={{
           display: "flex",

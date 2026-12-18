@@ -32,6 +32,11 @@ const MobileAppPromotion = ({ isAndroid }) => {
         "c6646a5d-8012-41f2-7536-faecaece9100",
       ];
 
+  // Both stores, with the visitor's own store first
+  const appStore = { label: "Download on the App Store", href: getAppStoreUrl() };
+  const playStore = { label: "Get it on Google Play", href: getPlayStoreUrl() };
+  const stores = isAndroid ? [playStore, appStore] : [appStore, playStore];
+
   return (
     <Box
       sx={{
@@ -79,7 +84,7 @@ const MobileAppPromotion = ({ isAndroid }) => {
             >
               <Image
                 src={buildCloudflareImageUrl(screenshot, "public")}
-                alt={`App Screenshot ${index + 1}`}
+                alt={`ccreward app screenshot ${index + 1} of ${screenshots.length}`}
                 fill
                 style={{ objectFit: "cover" }}
                 // Below the fold: lazy (next/image default). `priority` here
@@ -101,22 +106,25 @@ const MobileAppPromotion = ({ isAndroid }) => {
             gap: { xs: 2, sm: 3 },
           }}
         >
-          <Button
-            variant="contained"
-            size="large"
-            href={isAndroid ? getPlayStoreUrl() : getAppStoreUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            sx={{
-              height: { xs: 48, sm: 56 },
-              width: "100%",
-              maxWidth: "280px",
-              fontSize: { xs: "1rem", sm: "1.1rem" },
-              borderRadius: "28px",
-            }}
-          >
-            {isAndroid ? "Get it on Google Play" : "Download on App Store"}
-          </Button>
+          {stores.map((store, i) => (
+            <Button
+              key={store.label}
+              variant={i === 0 ? "contained" : "outlined"}
+              size="large"
+              href={store.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              sx={{
+                height: { xs: 48, sm: 56 },
+                width: "100%",
+                maxWidth: "280px",
+                fontSize: { xs: "1rem", sm: "1.1rem" },
+                borderRadius: "28px",
+              }}
+            >
+              {store.label}
+            </Button>
+          ))}
 
           <Typography
             variant="body2"
@@ -124,8 +132,7 @@ const MobileAppPromotion = ({ isAndroid }) => {
               color: "text.secondary",
               fontSize: { xs: "0.875rem", sm: "1rem" }
             }}>
-            Get the full experience with our app for{" "}
-            {isAndroid ? "Android" : "iOS"}
+            Get the full experience in the ccreward app for iPhone and Android.
           </Typography>
         </Box>
       </Container>

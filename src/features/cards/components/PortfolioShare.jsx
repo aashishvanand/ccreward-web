@@ -155,7 +155,7 @@ function PortfolioShare({ cards, ref }) {
       ctx.font = "18px 'Inter Variable', sans-serif";
       ctx.fillStyle = dark ? "#aaaaaa" : "#666666";
       ctx.fillText(
-        "Compare cards, calculate rewards, and find the perfect credit card for your spending habits.",
+        "Calculate rewards on every spend and find the Best Card for each purchase.",
         textStartX,
         textStartY + 50
       );

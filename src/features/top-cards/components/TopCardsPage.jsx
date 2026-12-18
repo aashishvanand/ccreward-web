@@ -471,7 +471,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
               {category && categoryCards.length > 0 && (
                 <>
                   <Typography variant="h5" gutterBottom sx={{ mt: 4, mb: 3 }}>
-                    {category === NEW_CATEGORY ? "Added to CCReward in the last 3 months" : `Top Cards for ${category}`}
+                    {category === NEW_CATEGORY ? "Added to ccreward in the last 3 months" : `Top Cards for ${category}`}
                   </Typography>
 
                   <Box sx={{ width: "100%" }}>
