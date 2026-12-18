@@ -22,7 +22,7 @@ const EXAMPLE_CONFIG = `{
 
 const FEATURES = [
   { icon: BoltIcon, label: "Calculate rewards for any purchase, mid-conversation" },
-  { icon: CreditCardIcon, label: "Compare cards and find the best one for a spend" },
+  { icon: CreditCardIcon, label: "Find the Best Card for a spend" },
   { icon: SearchIcon, label: "Look up merchant category codes (MCC) on the fly" },
 ];
 

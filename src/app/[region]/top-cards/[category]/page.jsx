@@ -34,7 +34,7 @@ export async function generateMetadata({ params }) {
         ? `Newly Added Credit Cards in ${countryName} - ${new Date().getFullYear()}`
         : `Best Credit Cards for ${categoryName} in ${countryName} - Top Picks ${new Date().getFullYear()}`;
     const description = isNew
-        ? `Credit cards in ${countryName} added to CCReward in the last 3 months. Compare their rewards and benefits.`
+        ? `Credit cards in ${countryName} added to ccreward in the last 3 months. Compare their rewards and benefits.`
         : `Find the best credit cards for ${categoryName} in ${countryName}. Compare top rated cards for ${categoryName} spending and maximize your rewards.`;
 
     // hreflang only when the category exists in both regions

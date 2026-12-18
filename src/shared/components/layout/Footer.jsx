@@ -167,8 +167,8 @@ function Footer() {
                 variant="body2"
                 sx={{ color: "text.secondary", maxWidth: 360, mb: 2 }}
               >
-                Compare cards, calculate rewards and find the right credit card
-                for how you spend.
+                Calculate rewards on every spend and find the Best Card for
+                each purchase.
               </Typography>
               <Box
                 sx={{ display: "flex", alignItems: "center", gap: 0.5, ml: -1 }}
