@@ -1,11 +1,11 @@
-import HowToRegionRedirect from './HowToRegionRedirect';
+import { permanentRedirect } from 'next/navigation';
 
 export const metadata = {
   robots: 'noindex',
 };
 
-// /howto has no content of its own: send visitors to the guide for the
-// region they picked (India when none is saved yet).
+// /howto has no content of its own. In-app links (the footer) point straight at the
+// visitor's region guide; this server redirect catches old and external links.
 export default function HowToRedirect() {
-  return <HowToRegionRedirect />;
+  permanentRedirect('/in/howto');
 }

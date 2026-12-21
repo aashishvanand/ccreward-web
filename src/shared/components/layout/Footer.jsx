@@ -15,6 +15,7 @@ import { m } from "framer-motion";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/core/providers/AuthContext";
+import { useRegion, REGIONS } from "@/core/providers/RegionContext";
 import { resetAnalyticsConsent } from "@/core/services/consent";
 
 // Only loaded when a signed-in user opens it
@@ -80,6 +81,7 @@ const SOCIAL_LINKS = [
 
 const EXPLORE_LINKS = [
   { href: "/tools", label: "Tools" },
+  // Region-specific: resolved in Footer to /in/howto or /sg/howto
   { href: "/howto", label: "How-to Guides" },
   { href: "/faq", label: "FAQs" },
 ];
@@ -120,6 +122,13 @@ const buttonLinkSx = {
 
 function Footer() {
   const { user } = useAuth();
+  const { region } = useRegion();
+  // Link straight to the guide for the visitor's region (India until it is known),
+  // so the footer never goes through the /howto redirect
+  const howtoRegion = REGIONS[region] ? region.toLowerCase() : "in";
+  const exploreLinks = EXPLORE_LINKS.map((link) =>
+    link.href === "/howto" ? { ...link, href: `/${howtoRegion}/howto` } : link
+  );
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   return (
@@ -203,7 +212,7 @@ function Footer() {
                 Explore
               </Typography>
               <Stack spacing={1.25}>
-                {EXPLORE_LINKS.map(({ href, label }) => (
+                {exploreLinks.map(({ href, label }) => (
                   <Link key={href} href={href} color="inherit" sx={linkSx}>
                     {label}
                   </Link>
