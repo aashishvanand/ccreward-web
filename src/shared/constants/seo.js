@@ -64,6 +64,7 @@ export const SAME_AS = [
     'https://www.instagram.com/ccrewardapp/',
     'https://github.com/aashishvanand/ccreward-web',
     'https://chatgpt.com/plugins/plugin_asdk_app_6af6b034bfdc819184116484ed9613a8',
+    'https://claude.ai/customize/plugins/id/e3345045-932e-4240-884f-df3da8307b40%40anthropic-plugin-directory',
 ];
 
 // Extra phrases per /tools/<slug> explainer page
