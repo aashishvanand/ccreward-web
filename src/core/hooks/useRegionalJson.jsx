@@ -24,16 +24,14 @@ const readCache = (key) => {
 // they share one request per URL while it is in progress.
 const inFlight = new Map();
 
-function fetchShared(url, cacheKey) {
+// Callers cache the result under their own key, so a caller that joins a shared request
+// still gets its data cached.
+function fetchShared(url) {
     if (!inFlight.has(url)) {
         const request = fetch(url)
             .then((response) => {
                 if (!response.ok) throw new Error(`Failed to load ${url}`);
                 return response.json();
-            })
-            .then((data) => {
-                setCachedJson(cacheKey, data);
-                return data;
             })
             .finally(() => inFlight.delete(url));
         inFlight.set(url, request);
@@ -88,7 +86,8 @@ export function useRegionalJson({ cachePrefix, fileName, initialData = null, ini
         let cancelled = false;
         (async () => {
             try {
-                const data = await fetchShared(`https://files.ccreward.app/${fileName}_${regionCode}.json`, cacheKey);
+                const data = await fetchShared(`https://files.ccreward.app/${fileName}_${regionCode}.json`);
+                setCachedJson(cacheKey, data);
                 if (cancelled) return;
                 setState({ data, region, fromServer: false, error: null });
             } catch (error) {
