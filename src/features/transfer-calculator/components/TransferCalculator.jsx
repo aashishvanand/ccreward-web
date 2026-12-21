@@ -43,6 +43,7 @@ import QuickCardSelector from "@/shared/components/ui/QuickCardSelector";
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import UsageRemainingBadge from "@/shared/components/ui/UsageRemainingBadge";
+import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
@@ -80,8 +81,9 @@ const TransferCalculator = () => {
   const theme = useTheme();
   const { region, isInitialized } = useRegion();
   const { user, isAuthenticated, loading, signInWithGoogle, signInWithApple } = useAuth();
-  const { remaining, limit, canUse, limitMessage } =
+  const { remaining, limit, canUse } =
     useUsageLimit(RateLimitedFeature.TRANSFERS);
+  const [limitOpen, setLimitOpen] = useState(false);
 
   const [alert, setAlert] = useState({
     open: false,
@@ -249,7 +251,7 @@ const TransferCalculator = () => {
 
     // Usage limit guard
     if (!canUse) {
-      showAlert(limitMessage, "warning");
+      setLimitOpen(true);
       return;
     }
 
@@ -276,7 +278,9 @@ const TransferCalculator = () => {
       recordCustomMetric("transfer_partners_found", result.total_partners);
     } catch (error) {
       console.error("Error calculating transfers:", error);
-      if (error.response?.data?.code === "NO_TRANSFER_CURRENCY") {
+      if (error.limitReached) {
+        setLimitOpen(true);
+      } else if (error.response?.data?.code === "NO_TRANSFER_CURRENCY") {
         showAlert(
           error.response.data.error ||
             "The selected card does not have a transferable points currency.",
@@ -516,6 +520,12 @@ const TransferCalculator = () => {
                   <UsageRemainingBadge remaining={remaining} limit={limit} />
                 </Box>
               )}
+              <LimitReachedCard
+                feature={RateLimitedFeature.TRANSFERS}
+                open={limitOpen}
+                onDismiss={() => setLimitOpen(false)}
+                sx={{ mb: 2 }}
+              />
               <Stack spacing={3}>
                 <Autocomplete
                   fullWidth

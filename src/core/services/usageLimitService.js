@@ -2,12 +2,16 @@
  * Usage Limit Service
  *
  * Client-side tracking of per-feature daily usage.
- * Storage: localStorage with date-keyed counters so a new day starts at 0 automatically.
- * Limit: read from X-Feature-Limit response header — never hardcoded.
+ * Storage: localStorage with date-keyed counters (UTC day, as the server counts) so a new
+ * day starts at 0 automatically.
+ * Limit and reset time come from the server, never from this code: GET /v4/config/limits
+ * after sign-in, the X-Feature-Limit / X-Feature-Reset headers on each limited call, and
+ * the 429 body. The last values the server sent are kept as the fallback; until one is
+ * known the limit is null and the UI shows no number.
  *
  * API interceptor calls:
- *   handleSuccessHeaders(headers)  — on every 2xx response
- *   handleLimitExceeded(headers)   — on 429 FEATURE_LIMIT_EXCEEDED
+ *   handleSuccessHeaders(headers, url)       — on every 2xx response
+ *   handleLimitExceeded(headers, body, url)  — on 429 FEATURE_LIMIT_EXCEEDED
  */
 
 // ─── Feature definitions ───────────────────────────────────────────────────────
@@ -18,13 +22,27 @@ export const RateLimitedFeature = Object.freeze({
   TRANSFERS: 'transfers',
 });
 
+// unitName: what one use is called in copy ("{left} of {limit} calculations left today")
 const FEATURE_META = {
-  [RateLimitedFeature.CALCULATOR]: { displayName: 'Calculator', iconName: 'Calculate' },
-  [RateLimitedFeature.BEST_CARD]: { displayName: 'Best Card', iconName: 'Compare' },
-  [RateLimitedFeature.TRANSFERS]: { displayName: 'Transfers', iconName: 'SwapHoriz' },
+  [RateLimitedFeature.CALCULATOR]: { displayName: 'Calculator', iconName: 'Calculate', unitName: 'calculations' },
+  [RateLimitedFeature.BEST_CARD]: { displayName: 'Best Card', iconName: 'Compare', unitName: 'Best Card searches' },
+  [RateLimitedFeature.TRANSFERS]: { displayName: 'Transfers', iconName: 'SwapHoriz', unitName: 'transfer searches' },
 };
 
-const DEFAULT_LIMIT = 10;
+// ccreward-api feature names (src/config/limits.ts FEATURE_LIMITS) for each web feature
+const BACKEND_FEATURE = {
+  [RateLimitedFeature.CALCULATOR]: 'calculateRewards',
+  [RateLimitedFeature.BEST_CARD]: 'calculateBestCard',
+  [RateLimitedFeature.TRANSFERS]: 'transfer',
+};
+
+// The API paths each feature's limit counts (path without the /v4 prefix or query)
+const FEATURE_PATHS = {
+  '/calculateRewards': RateLimitedFeature.CALCULATOR,
+  '/calculateBestCard': RateLimitedFeature.BEST_CARD,
+  '/transfer': RateLimitedFeature.TRANSFERS,
+  '/transfer/routes': RateLimitedFeature.TRANSFERS,
+};
 
 // ─── Storage helpers ───────────────────────────────────────────────────────────
 
@@ -32,6 +50,8 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
 
 const USED_KEY = (feature) => `feature_used_${feature}_${todayStr()}`;
 const LIMIT_KEY = (feature) => `feature_limit_${feature}`;
+const RESET_KEY = (feature) => `feature_reset_${feature}`;
+const UPGRADE_KEY = 'feature_upgrade_available';
 
 const ls = {
   get(key, fallback = null) {
@@ -95,55 +115,96 @@ export const increment = (feature) => {
 };
 
 export const setLimit = (feature, limit) => {
+  if (!Number.isFinite(limit) || limit < 0) return;
   ls.set(LIMIT_KEY(feature), limit);
   notify();
 };
 
+const setResetAt = (feature, resetAt) => {
+  if (!resetAt || Number.isNaN(Date.parse(resetAt))) return;
+  ls.set(RESET_KEY(feature), resetAt);
+};
+
 export const exhaust = (feature) => {
-  ls.set(USED_KEY(feature), dailyLimit(feature));
+  const limit = dailyLimit(feature);
+  // Without a known limit, record "used up" as a count no limit can exceed
+  ls.set(USED_KEY(feature), limit ?? Number.MAX_SAFE_INTEGER);
   notify();
 };
 
 // ─── Read accessors ───────────────────────────────────────────────────────────
 
+/** The daily limit the server last sent, or null if it hasn't sent one yet. */
 export const dailyLimit = (feature) => {
-  return ls.get(LIMIT_KEY(feature), DEFAULT_LIMIT);
+  const limit = ls.get(LIMIT_KEY(feature), null);
+  return Number.isFinite(limit) ? limit : null;
 };
 
 const getUsed = (feature) => {
   return ls.get(USED_KEY(feature), 0);
 };
 
+/** Uses left today, or null when the limit isn't known (then only a 429 blocks). */
 export const remainingUsage = (feature) => {
-  return Math.max(0, dailyLimit(feature) - getUsed(feature));
+  const limit = dailyLimit(feature);
+  const used = getUsed(feature);
+  if (limit === null) return used >= Number.MAX_SAFE_INTEGER ? 0 : null;
+  return Math.max(0, limit - used);
 };
 
-export const canUseFeature = (feature) => remainingUsage(feature) > 0;
+export const canUseFeature = (feature) => remainingUsage(feature) !== 0;
+
+/** When today's count resets (ISO 8601), as the server last said; null once it has passed. */
+export const resetTime = (feature) => {
+  const resetAt = ls.get(RESET_KEY(feature), null);
+  if (!resetAt || Date.parse(resetAt) <= Date.now()) return null;
+  return resetAt;
+};
+
+/** True when the server said a higher (Premium) limit is available to this account. */
+export const upgradeAvailable = () => ls.get(UPGRADE_KEY, false) === true;
 
 export const getFeatureMeta = (feature) => {
-  return FEATURE_META[feature] || { displayName: feature, iconName: 'Help' };
+  return FEATURE_META[feature] || { displayName: feature, iconName: 'Help', unitName: 'uses' };
 };
 
 // ─── API interceptor handlers ─────────────────────────────────────────────────
 
-export const handleSuccessHeaders = (headers) => {
-  if (!headers) return;
-  const featureName = headers['x-feature-name'];
-  const featureLimit = headers['x-feature-limit'];
-  if (!featureName) return;
-  const key = mapBackendFeature(featureName);
+export const handleSuccessHeaders = (headers, url) => {
+  const key = featureForPath(url) || mapBackendFeature(headers?.['x-feature-name']);
   if (!key) return;
+  // The server only exposes these headers to the browser once its CORS lists them
+  const featureLimit = headers?.['x-feature-limit'];
+  if (featureLimit != null && featureLimit !== '') setLimit(key, +featureLimit);
+  setResetAt(key, headers?.['x-feature-reset']);
   increment(key);
-  if (featureLimit != null) setLimit(key, +featureLimit);
 };
 
-export const handleLimitExceeded = (headers) => {
-  if (!headers) return;
-  const featureName = headers['x-feature-name'];
-  if (!featureName) return;
-  const key = mapBackendFeature(featureName);
+export const handleLimitExceeded = (headers, body, url) => {
+  const key = mapBackendFeature(body?.feature)
+    || featureForPath(url)
+    || mapBackendFeature(headers?.['x-feature-name']);
   if (!key) return;
+  setResetAt(key, body?.resetAt || headers?.['x-feature-reset']);
+  const featureLimit = headers?.['x-feature-limit'];
+  if (featureLimit != null && featureLimit !== '') ls.set(LIMIT_KEY(key), +featureLimit);
+  // The server names an upgrade only for free accounts
+  ls.set(UPGRADE_KEY, Boolean(body?.upgrade));
   exhaust(key);
+};
+
+/**
+ * Store the limits from GET /v4/config/limits ({ calculateRewards: n, ... } for this
+ * account's tier) and the reset time from its X-Feature-Reset header.
+ */
+export const applyServerLimits = (limits, resetAt) => {
+  if (!limits || typeof limits !== 'object') return;
+  Object.entries(BACKEND_FEATURE).forEach(([feature, backendName]) => {
+    const value = limits[backendName];
+    if (Number.isFinite(value)) ls.set(LIMIT_KEY(feature), value);
+    setResetAt(feature, resetAt);
+  });
+  notify();
 };
 
 // ─── Reset ────────────────────────────────────────────────────────────────────
@@ -153,14 +214,26 @@ export const resetUsageState = () => {
   Object.values(RateLimitedFeature).forEach((feature) => {
     ls.remove(`feature_used_${feature}_${today}`);
     ls.remove(LIMIT_KEY(feature));
+    ls.remove(RESET_KEY(feature));
   });
+  ls.remove(UPGRADE_KEY);
   notify();
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// '/v4/calculateRewards?country=in' or '/calculateRewards' -> 'calculator'
+const featureForPath = (url) => {
+  if (!url || typeof url !== 'string') return null;
+  const path = url.split('?')[0].replace(/^\/v4(?=\/)/, '');
+  return FEATURE_PATHS[path] || null;
+};
+
+/** Web feature for a ccreward-api feature name ('calculateRewards' -> 'calculator'). */
+export const mapBackendFeatureName = (backendName) => mapBackendFeature(backendName);
+
 const mapBackendFeature = (backendName) => {
-  if (!backendName) return null;
+  if (!backendName || typeof backendName !== 'string') return null;
   const lower = backendName.toLowerCase();
   if (lower.includes('reward') || lower.includes('calculator') || lower === 'calculaterewards') {
     return RateLimitedFeature.CALCULATOR;

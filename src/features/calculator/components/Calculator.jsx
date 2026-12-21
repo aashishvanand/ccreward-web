@@ -18,6 +18,7 @@ import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
 import CalculatorForm from "./CalculatorForm";
 import AddToMyCardsButton from "../../cards/components/AddToMyCardsButton";
+import { addCardErrorMessage } from "../../cards/addCardErrors";
 import QuickCardSelector from "@/shared/components/ui/QuickCardSelector";
 import { ReportMissingButton, ReportIncorrectButton } from "@/shared/components/ui/ReportButtons";
 import FeedbackButtons from "@/shared/components/ui/FeedbackButtons";
@@ -31,6 +32,9 @@ import CalculationResults from "./CalculationResults";
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import UsageRemainingBadge from "@/shared/components/ui/UsageRemainingBadge";
+import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
+import SignInGate from "@/shared/components/auth/SignInGate";
+import SignInDialog from "@/shared/components/auth/SignInDialog";
 import dynamic from "next/dynamic";
 const Confetti = dynamic(() => import("react-confetti"), { ssr: false });
 import ReferralButton from "./ReferralButton";
@@ -65,7 +69,9 @@ const pageVariants = {
 function Calculator() {
   const theme = useTheme();
   const { region, isInitialized, isLoading } = useRegion();
-  const { user, isAuthenticated, loading } = useAuth();
+  const { user, isAuthenticated, loading, signInWithGoogle, signInWithApple } = useAuth();
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [limitOpen, setLimitOpen] = useState(false);
   const [userCards, setUserCards] = useState([]);
   const [isFetchingUserData, setIsFetchingUserData] = useState(true);
   const [isCalculating, setIsCalculating] = useState(false);
@@ -82,7 +88,7 @@ function Calculator() {
     useState(false);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
 
-  const { remaining, limit, canUse, limitMessage } =
+  const { remaining, limit, canUse } =
     useUsageLimit(RateLimitedFeature.CALCULATOR);
 
   const {
@@ -167,7 +173,7 @@ function Calculator() {
         console.error("Error adding card:", error);
         setAlert({
           open: true,
-          message: error.message || "Failed to add card. Please try again.",
+          message: addCardErrorMessage(error),
           severity: "error",
         });
       }
@@ -199,13 +205,15 @@ function Calculator() {
       return;
     }
 
+    // Results need an account: ask before calling the API instead of failing with a 401
+    if (!user) {
+      setSignInOpen(true);
+      return;
+    }
+
     // Usage limit guard
     if (!canUse) {
-      setAlert({
-        open: true,
-        message: limitMessage,
-        severity: "warning",
-      });
+      setLimitOpen(true);
       return;
     }
 
@@ -293,10 +301,15 @@ function Calculator() {
     isLoadingQuestions,
     region,
     canUse,
-    limitMessage,
+    user,
   ]);
 
   const handleCalculationError = (error) => {
+    if (error.limitReached) {
+      setLimitOpen(true);
+      return;
+    }
+
     let errorMessage = "Error calculating rewards. Please try again.";
     let severity = "error";
 
@@ -368,6 +381,8 @@ function Calculator() {
 
             <ErrorAlert message={error} onClose={() => setError(null)} />
 
+            <SignInGate action="calculate your rewards" feature={RateLimitedFeature.CALCULATOR} />
+
             {!loading && !isFetchingUserData && userCards.length > 0 ? (
               <Paper elevation={2} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 2 }}>
                 <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>
@@ -391,6 +406,13 @@ function Calculator() {
                   <UsageRemainingBadge remaining={remaining} limit={limit} />
                 </Box>
               )}
+
+              <LimitReachedCard
+                feature={RateLimitedFeature.CALCULATOR}
+                open={limitOpen}
+                onDismiss={() => setLimitOpen(false)}
+                sx={{ mb: 2 }}
+              />
 
               {loading || isFetchingUserData ? (
                 <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
@@ -457,6 +479,16 @@ function Calculator() {
             </Paper>
           </Stack>
         </Container>
+        <SignInDialog
+          open={signInOpen}
+          onClose={() => setSignInOpen(false)}
+          onCancel={() => setSignInOpen(false)}
+          title="Sign in to see your rewards"
+          message="Your rewards for this spend show once you sign in. It keeps your cards in sync with the ccreward app."
+          onGoogleSignIn={() => signInWithGoogle().then(() => setSignInOpen(false), () => {})}
+          onAppleSignIn={() => signInWithApple().then(() => setSignInOpen(false), () => {})}
+        />
+
         <MissingBankCardForm
           open={missingFormOpen}
           onClose={() => setMissingFormOpen(false)}

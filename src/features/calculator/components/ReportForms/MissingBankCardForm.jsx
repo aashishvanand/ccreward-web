@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Button,
   Dialog,
@@ -20,19 +20,57 @@ import {
   IconButton,
   useTheme,
   CircularProgress,
+  Alert,
 } from "@mui/material";
-import { Close as CloseIcon, ReportProblem as ReportIcon } from "@mui/icons-material";
+import { Close as CloseIcon, ReportProblem as ReportIcon, CheckCircle as CheckCircleIcon } from "@mui/icons-material";
 import { submitFeedback } from "@/core/services/api";
+import { useAuth } from "@/core/providers/AuthContext";
+import { useRegion, REGIONS } from "@/core/providers/RegionContext";
+import SignInButtons from "@/shared/components/auth/SignInButtons";
+import CardNetworkSelector from "@/features/cards/components/CardNetworkSelector";
 
-const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
+// Our own words for a failed send, never the server's text
+const sendErrorMessage = (error) => {
+  const status = error?.response?.status;
+  if (!status && error?.message?.startsWith("Network error")) return error.message;
+  if (!status && error?.message?.startsWith("Too many requests")) return error.message;
+  return "Couldn't send your request. Please try again.";
+};
+
+/**
+ * Request a card that isn't listed (Figma: Cards / Request a card), or report a missing
+ * merchant code. Needs sign-in, like the API. Opened from "Can't find your card?" it starts
+ * on the card request, prefilled with what the user typed.
+ */
+const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, initialBank = "", initialCard = "", initialNetwork = "" }) => {
   const theme = useTheme();
+  const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
+  const { region } = useRegion();
   const [activeStep, setActiveStep] = useState(0);
   const [reportType, setReportType] = useState("");
   const [bankName, setBankName] = useState("");
   const [cardName, setCardName] = useState("");
+  const [network, setNetwork] = useState("");
   const [mcc, setMcc] = useState("");
   const [merchantName, setMerchantName] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sendError, setSendError] = useState("");
+  // The card request that was sent, for the confirmation screen
+  const [sentRequest, setSentRequest] = useState(null);
+
+  const countryName = region ? REGIONS[region.toUpperCase()] || region.toUpperCase() : null;
+
+  // Opened from "Can't find your card?": go straight to the card request, prefilled
+  useEffect(() => {
+    if (!open) return;
+    if (initialBank || initialCard) {
+      setReportType("bank_or_card");
+      setBankName(initialBank);
+      setCardName(initialCard);
+      setNetwork(initialNetwork || "");
+      setActiveStep(1);
+    }
+  }, [open, initialBank, initialCard, initialNetwork]);
 
   const handleNext = () => {
     setActiveStep((prevActiveStep) => prevActiveStep + 1);
@@ -46,23 +84,28 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
     event.preventDefault();
     setIsSubmitting(true);
 
+    setSendError("");
+
     // Reports go through the API's /v4/feedback endpoint (Turnstile + App Check
     // protected, rate limited) instead of a Google Form.
     try {
       if (reportType === "bank_or_card") {
-        await submitFeedback({ type: "missing_card", bank: bankName, cardName: cardName });
+        await submitFeedback({
+          type: "missing_card",
+          bank: bankName.trim(),
+          cardName: cardName.trim(),
+          country: region ? region.toLowerCase() : undefined,
+          network: network || undefined,
+        });
+        setSentRequest({ bank: bankName.trim(), card: cardName.trim(), country: countryName });
       } else if (reportType === "mcc") {
-        await submitFeedback({ type: "merchant", merchantName, mccCode: mcc });
+        await submitFeedback({ type: "merchant", merchantName, mccCode: mcc, country: region ? region.toLowerCase() : undefined });
+        onSubmitSuccess("Thanks, we've got your report.");
+        handleClose();
       }
-      onSubmitSuccess("Submitted successfully!");
-      clearForm();
-      onClose();
     } catch (error) {
       console.error("Error:", error);
-      onSubmitSuccess(
-        error.message || "There was an error submitting. Please try again.",
-        "error"
-      );
+      setSendError(sendErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -73,8 +116,16 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
     setReportType("");
     setBankName("");
     setCardName("");
+    setNetwork("");
     setMcc("");
     setMerchantName("");
+    setSendError("");
+    setSentRequest(null);
+  };
+
+  const handleClose = () => {
+    clearForm();
+    onClose();
   };
 
   const steps = ["Select Report Type", "Enter Details"];
@@ -96,7 +147,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
               <FormControlLabel
                 value="bank_or_card"
                 control={<Radio />}
-                label="Missing Bank or Card"
+                label="A card or bank that isn't listed"
                 sx={{ 
                   mb: 1, 
                   border: `1px solid ${theme.palette.divider}`, 
@@ -109,7 +160,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
               <FormControlLabel
                 value="mcc"
                 control={<Radio />}
-                label="Missing MCC"
+                label="A merchant code (MCC) that's missing"
                 sx={{ 
                   mb: 1, 
                   border: `1px solid ${theme.palette.divider}`, 
@@ -144,6 +195,17 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
                 variant="outlined"
                 autoComplete="off"
               />
+              {countryName && (
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                  Country: {countryName}
+                </Typography>
+              )}
+              <Box>
+                <Typography variant="subtitle2" sx={{ mb: 1, color: "text.secondary", fontWeight: 600 }}>
+                  Card network (optional)
+                </Typography>
+                <CardNetworkSelector selectedNetwork={network} onNetworkChange={setNetwork} />
+              </Box>
             </Box>
           );
         } else if (reportType === "mcc") {
@@ -188,7 +250,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
     <Dialog
       aria-labelledby="missing-bank-card-dialog-title"
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       maxWidth="sm"
       fullWidth
       slotProps={{
@@ -213,27 +275,57 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
             <ReportIcon sx={{ fontSize: 32, opacity: 0.9 }} />
             <Typography id="missing-bank-card-dialog-title" variant="h5" sx={{
               fontWeight: "bold"
-            }}>Report Missing Info</Typography>
+            }}>{reportType === "bank_or_card" ? "Request a card" : "Report missing info"}</Typography>
           </Box>
-          <IconButton onClick={onClose} aria-label="Close dialog" sx={{ color: "white", opacity: 0.8, '&:hover': { opacity: 1 } }}>
+          <IconButton onClick={handleClose} aria-label="Close dialog" sx={{ color: "white", opacity: 0.8, '&:hover': { opacity: 1 } }}>
             <CloseIcon />
           </IconButton>
         </Box>
 
         <DialogContent sx={{ p: 3, mt: 2 }}>
-          <Stepper activeStep={activeStep} sx={{ mb: 4 }}>
-            {steps.map((label) => (
-              <Step key={label}>
-                <StepLabel>{label}</StepLabel>
-              </Step>
-            ))}
-          </Stepper>
-          {getStepContent(activeStep)}
+          {sentRequest ? (
+            <Box sx={{ textAlign: "center", py: 2 }}>
+              <CheckCircleIcon color="success" sx={{ fontSize: 48, mb: 1 }} />
+              <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>Request sent</Typography>
+              <Typography sx={{ color: "text.secondary" }}>
+                We&apos;ve got your request for {[sentRequest.bank, sentRequest.card].filter(Boolean).join(" ")}
+                {sentRequest.country ? ` in ${sentRequest.country}` : ""}. Thanks for helping us add it.
+              </Typography>
+            </Box>
+          ) : !loading && !user ? (
+            <Box sx={{ textAlign: "center", py: 1 }}>
+              <Typography sx={{ mb: 2 }}>
+                Sign in to send a request. It lets us know who asked, and keeps your cards in
+                sync with the ccreward app.
+              </Typography>
+              <SignInButtons
+                onGoogleSignIn={() => signInWithGoogle().catch(() => {})}
+                onAppleSignIn={() => signInWithApple().catch(() => {})}
+              />
+            </Box>
+          ) : (
+            <>
+              <Stepper activeStep={activeStep} sx={{ mb: 4 }}>
+                {steps.map((label) => (
+                  <Step key={label}>
+                    <StepLabel>{label}</StepLabel>
+                  </Step>
+                ))}
+              </Stepper>
+              {getStepContent(activeStep)}
+              {sendError && <Alert severity="error" sx={{ mt: 2 }}>{sendError}</Alert>}
+            </>
+          )}
         </DialogContent>
 
+        {sentRequest ? (
+          <DialogActions sx={{ p: 3, pt: 0 }}>
+            <Button variant="contained" onClick={handleClose} sx={{ px: 4 }}>Done</Button>
+          </DialogActions>
+        ) : (
         <DialogActions sx={{ p: 3, pt: 0 }}>
           <Button 
-            onClick={onClose}
+            onClick={handleClose}
             sx={{ color: 'text.secondary', px: 3 }}
           >
             Cancel
@@ -246,7 +338,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
           {activeStep < steps.length - 1 ? (
             <Button 
               onClick={handleNext} 
-              disabled={!reportType}
+              disabled={!reportType || !user}
               variant="contained"
               sx={{
                 px: 4,
@@ -262,7 +354,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
             <Button
               type="submit"
               variant="contained"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !user}
               sx={{
                 px: 4,
                 py: 1,
@@ -280,6 +372,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess }) => {
             </Button>
           )}
         </DialogActions>
+        )}
       </form>
     </Dialog>
   );

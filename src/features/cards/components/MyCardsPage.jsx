@@ -1,5 +1,6 @@
 "use client";
 
+import { addCardErrorMessage } from "../addCardErrors";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Box,
@@ -408,7 +409,7 @@ function MyCardsPage() {
       user_id: user.uid,
     });
     console.error("Error adding card:", error);
-    showAlert("Failed to add card. Please try again.", "error");
+    showAlert(addCardErrorMessage(error), "error");
   }
 };
 

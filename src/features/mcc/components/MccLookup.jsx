@@ -10,9 +10,14 @@ import Header from '@/shared/components/layout/Header';
 import Footer from '@/shared/components/layout/Footer';
 import PageHeader from '@/shared/components/layout/PageHeader';
 import { fetchMCC } from '@/core/services/api';
+import { useAuth } from '@/core/providers/AuthContext';
+import SignInGate from '@/shared/components/auth/SignInGate';
+import SignInDialog from '@/shared/components/auth/SignInDialog';
 
 const MccLookup = () => {
     const theme = useTheme();
+    const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
+    const [signInOpen, setSignInOpen] = useState(false);
     const [results, setResults] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
@@ -32,6 +37,12 @@ const MccLookup = () => {
         if (!query.trim()) {
             setResults([]);
             setHasSearched(false);
+            return;
+        }
+
+        // Lookups need an account; signed out, the API refuses and the page showed "no results"
+        if (!user) {
+            if (!loading) setSignInOpen(true);
             return;
         }
 
@@ -66,6 +77,8 @@ const MccLookup = () => {
                 >
                     <MccSearch onSearch={handleSearch} initialValue={initialMcc} />
                 </PageHeader>
+
+                <SignInGate action="look up merchant codes" sx={{ mb: 3 }} />
 
                 <Box sx={{ flex: 1, mb: 6 }}>
                     <Fade in={true} timeout={800}>
@@ -138,6 +151,15 @@ const MccLookup = () => {
                     open={isReportFormOpen} 
                     onClose={() => setIsReportFormOpen(false)} 
                     onSubmitSuccess={handleReportSuccess}
+                />
+                <SignInDialog
+                    open={signInOpen}
+                    onClose={() => setSignInOpen(false)}
+                    onCancel={() => setSignInOpen(false)}
+                    title="Sign in to look up merchant codes"
+                    message="Merchant codes show once you sign in. It keeps your cards in sync with the ccreward app."
+                    onGoogleSignIn={() => signInWithGoogle().then(() => setSignInOpen(false), () => {})}
+                    onAppleSignIn={() => signInWithApple().then(() => setSignInOpen(false), () => {})}
                 />
             </Container>
             <Footer />

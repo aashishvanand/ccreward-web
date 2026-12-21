@@ -45,6 +45,9 @@ import {
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import UsageRemainingBadge from "@/shared/components/ui/UsageRemainingBadge";
+import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
+import SignInGate from "@/shared/components/auth/SignInGate";
+import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
 import { useRegion } from "@/core/providers/RegionContext";
 import { m } from "framer-motion";
@@ -109,7 +112,7 @@ const BestCardCalculator = () => {
   const { trackComponentError, trackComponentInteraction } =
     useComponentAnalytics("BestCardCalculator");
 
-  const { remaining, limit, canUse, limitMessage } =
+  const { remaining, limit, canUse } =
     useUsageLimit(RateLimitedFeature.BEST_CARD);
 
   const [userCards, setUserCards] = useState([]);
@@ -128,7 +131,9 @@ const BestCardCalculator = () => {
     severity: "info",
   });
   const [mccOptions, setMccOptions] = useState([]);
-  const { user, loading } = useAuth();
+  const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [limitOpen, setLimitOpen] = useState(false);
   const [advancedMode, setAdvancedMode] = useState(false);
   const [cardQuestions, setCardQuestions] = useState([]);
   const [additionalInputs, setAdditionalInputs] = useState({});
@@ -385,6 +390,12 @@ const BestCardCalculator = () => {
       return;
     }
 
+    // Results need an account: ask before checking the wallet or calling the API
+    if (!user) {
+      setSignInOpen(true);
+      return;
+    }
+
     if (userCards.length < 2) {
       trackFormSubmission(false, "Insufficient cards");
 
@@ -398,11 +409,7 @@ const BestCardCalculator = () => {
 
     // Usage limit guard
     if (!canUse) {
-      setAlert({
-        open: true,
-        message: limitMessage,
-        severity: "warning",
-      });
+      setLimitOpen(true);
       return;
     }
 
@@ -568,10 +575,13 @@ const BestCardCalculator = () => {
     recordCustomMetric,
     user,
     canUse,
-    limitMessage,
   ]);
 
   const handleCalculationError = (error) => {
+    if (error.limitReached) {
+      setLimitOpen(true);
+      return;
+    }
     if (error.message.includes("too many requests")) {
       setAlert({
         open: true,
@@ -709,6 +719,12 @@ const BestCardCalculator = () => {
             subtitle="Find the best card to use for your next purchase." 
           />
 
+          <SignInGate
+            action="find your Best Card"
+            feature={RateLimitedFeature.BEST_CARD}
+            sx={{ mb: 3 }}
+          />
+
           <Paper
             elevation={2}
             sx={{ p: { xs: 2, sm: 4 }, borderRadius: 2 }}
@@ -718,6 +734,12 @@ const BestCardCalculator = () => {
                 <UsageRemainingBadge remaining={remaining} limit={limit} />
               </Box>
             )}
+            <LimitReachedCard
+              feature={RateLimitedFeature.BEST_CARD}
+              open={limitOpen}
+              onDismiss={() => setLimitOpen(false)}
+              sx={{ mb: 2 }}
+            />
             <Stack spacing={3}>
               <Autocomplete
                 options={mccOptions}
@@ -987,6 +1009,15 @@ const BestCardCalculator = () => {
             {alert.message}
           </Alert>
         )}
+        <SignInDialog
+          open={signInOpen}
+          onClose={() => setSignInOpen(false)}
+          onCancel={() => setSignInOpen(false)}
+          title="Sign in to find your Best Card"
+          message="The Best Card for this spend shows once you sign in and add your cards. It keeps your cards in sync with the ccreward app."
+          onGoogleSignIn={() => signInWithGoogle().then(() => setSignInOpen(false), () => {})}
+          onAppleSignIn={() => signInWithApple().then(() => setSignInOpen(false), () => {})}
+        />
         <Footer />
       </Box>
     </m.div>

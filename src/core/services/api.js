@@ -1,5 +1,6 @@
 import { getTurnstileToken } from './turnstile';
-import { handleSuccessHeaders, handleLimitExceeded } from './usageLimitService';
+import { handleSuccessHeaders, handleLimitExceeded, applyServerLimits, getFeatureMeta, mapBackendFeatureName } from './usageLimitService';
+import { formatResetTime } from '../utils/resetTime';
 import { initAppCheck } from '@/firebase';
 import { safeSetItem } from '@/core/utils/storage';
 
@@ -209,7 +210,7 @@ const requestOnce = async (config) => {
     }
 
     if (response.ok) {
-        handleSuccessHeaders(responseHeaders);
+        handleSuccessHeaders(responseHeaders, config.url);
         return { data: body, headers: responseHeaders, status: response.status };
     }
 
@@ -263,7 +264,7 @@ const request = async (config) => {
             if (error.response?.status === 429) {
                 const code = error.response.data?.code || error.response.data?.error;
                 if (code === 'FEATURE_LIMIT_EXCEEDED') {
-                    handleLimitExceeded(error.response.headers);
+                    handleLimitExceeded(error.response.headers, error.response.data, config.url);
                 }
             }
 
@@ -313,16 +314,26 @@ const handleApiError = (error) => {
 
     if (error.response && error.response.status === 429) {
         const body = error.response.data;
-        const message = body?.message || body?.error || '';
-        if (typeof message === 'string' && message.toLowerCase().includes('daily limit')) {
-            throw new Error("Daily limit reached. Please use the ccreward app for more.");
+        // A feature's daily free limit (featureLimiter in ccreward-api): match the code, not
+        // the wording, and show the server's reset time in the visitor's own time zone
+        if (body?.code === 'FEATURE_LIMIT_EXCEEDED') {
+            const feature = mapBackendFeatureName(body.feature);
+            const unit = feature ? getFeatureMeta(feature).unitName : 'uses';
+            const resetText = formatResetTime(body.resetAt);
+            const limitError = new Error(
+                `You've used today's free ${unit}.`
+                + (resetText ? ` They reset at ${resetText}.` : '')
+                + ' Get the ccreward app or Premium for more.'
+            );
+            limitError.limitReached = { feature, resetAt: body.resetAt || null, upgrade: Boolean(body.upgrade) };
+            throw limitError;
         }
         const limit = body?.limit;
         const period = body?.period;
         if (limit && period) {
             throw new Error(`Too many requests. Limited to ${limit} per ${period}.`);
         }
-        throw new Error("You've made too many requests. Please take a coffee break and try again later.");
+        throw new Error("Too many requests right now. Please wait a minute and try again.");
     }
 
     if (error.response && error.response.status === 401) {
@@ -686,6 +697,41 @@ export const fetchCardGoals = async (bank, card, country) => {
  * Add a card to the user's portfolio.
  * POST /v4/user/cards
  */
+// This account's daily limits from the server (GET /v4/config/limits, signed in only).
+// Stored as the last-known values the limit UI reads; failures keep the old values.
+let serverLimitsPromise = null;
+export const refreshServerLimits = ({ force = false } = {}) => {
+    if (serverLimitsPromise && !force) return serverLimitsPromise;
+    serverLimitsPromise = request({ method: 'get', url: '/config/limits' })
+        .then(({ data, headers }) => {
+            applyServerLimits(data, headers?.['x-feature-reset']);
+            return data;
+        })
+        .catch((error) => {
+            serverLimitsPromise = null;
+            console.warn('Could not load limits:', error?.message);
+            return null;
+        });
+    return serverLimitsPromise;
+};
+
+/** Forget the fetched limits (sign-out), so the next account fetches its own. */
+export const clearServerLimitsCache = () => {
+    serverLimitsPromise = null;
+};
+
+// MCP credit packs and prices for a country, from the server (GET /v4/payments/packages).
+// Returns { currency, packages: [{ id, credits, amountMinor }] } or null on failure.
+export const fetchCreditPackages = async (country) => {
+    try {
+        const { data } = await request({ method: 'get', url: '/payments/packages', params: { country } });
+        return data && Array.isArray(data.packages) ? data : null;
+    } catch (error) {
+        console.warn('Could not load credit packs:', error?.message);
+        return null;
+    }
+};
+
 export const addUserCard = async (cardData) => {
     try {
         const response = await api.post('/v4/user/cards', cardData);
