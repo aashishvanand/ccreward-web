@@ -1,7 +1,6 @@
 "use client";
 
 import { Box, Container, Typography, Button, IconButton, Tooltip } from "@mui/material";
-import SmartToyIcon from "@mui/icons-material/SmartToy";
 import Link from "next/link";
 import { AgentLogo } from "@/features/mcp/components/AgentLogos";
 
@@ -32,23 +31,6 @@ const AiAppsSection = () => {
             textAlign: "center",
           }}
         >
-          <Box
-            sx={{
-              width: 64,
-              height: 64,
-              borderRadius: "50%",
-              bgcolor: "primary.main",
-              color: "primary.contrastText",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              mb: 3,
-              boxShadow: "0 8px 16px rgba(0,0,0,0.1)",
-            }}
-          >
-            <SmartToyIcon sx={{ fontSize: 32 }} />
-          </Box>
-
           <Typography
             variant="h3"
             sx={{

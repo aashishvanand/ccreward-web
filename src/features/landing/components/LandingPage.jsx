@@ -877,12 +877,11 @@ const DesktopView = ({
         <Box
           component="section"
           data-section="app-store"
-          sx={{ bgcolor: "background.paper" }}
+          sx={{ bgcolor: "background.default" }}
         >
           <AppStoreSection isMobile={isMobile} />
         </Box>
 
-        {/* Same paper band as the app-store section: both are "use ccreward in other apps" */}
         <Box
           component="section"
           data-section="ai-apps"
