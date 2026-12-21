@@ -13,6 +13,11 @@ const AI_APPS = [
     logo: "chatgpt",
     href: "https://chatgpt.com/plugins/plugin_asdk_app_6af6b034bfdc819184116484ed9613a8",
   },
+  {
+    name: "Claude",
+    logo: "claude",
+    href: "https://claude.ai/customize/plugins/id/e3345045-932e-4240-884f-df3da8307b40@anthropic-plugin-directory",
+  },
 ];
 
 const AiAppsSection = () => {
