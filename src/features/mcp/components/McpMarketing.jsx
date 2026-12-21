@@ -22,7 +22,7 @@ const EXAMPLE_CONFIG = `{
 
 const FEATURES = [
   { icon: BoltIcon, label: "Calculate rewards for any purchase, mid-conversation" },
-  { icon: CreditCardIcon, label: "Compare cards and find the best one for a spend" },
+  { icon: CreditCardIcon, label: "Find the Best Card for a spend" },
   { icon: SearchIcon, label: "Look up merchant category codes (MCC) on the fly" },
 ];
 
@@ -51,6 +51,13 @@ function McpMarketing() {
             </Stack>
           ))}
         </Stack>
+        {/* Numbers mirror ccreward-api: FEATURE_LIMITS.mcpCalls (src/config/limits.ts) and the
+            1-year expiry on purchased credits (grantCredits in src/routes/webhook.ts) */}
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          Every signed-in account gets 10 free tool calls a day (50 with ccreward Premium),
+          shared across all your AI apps. After that, calls use credits, which you can buy in
+          packs once you sign in. Credits last a year.
+        </Typography>
         <Chip label="Sign in to connect your MCP client" size="small" sx={{ mb: 2 }} />
         <SignInButtons
           onGoogleSignIn={signInWithGoogle}

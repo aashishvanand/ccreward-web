@@ -54,7 +54,8 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
   };
 
   return (
-    <Dialog 
+    <Dialog
+      aria-labelledby="card-details-dialog-title"
       open={open} 
       onClose={onClose} 
       maxWidth="sm" 
@@ -78,7 +79,7 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
       }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
           <CreditCardIcon sx={{ fontSize: 32, opacity: 0.9 }} />
-          <Typography variant="h5" sx={{
+          <Typography id="card-details-dialog-title" variant="h5" sx={{
             fontWeight: "bold"
           }}>Card Details</Typography>
         </Box>

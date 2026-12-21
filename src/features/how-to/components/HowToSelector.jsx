@@ -58,6 +58,7 @@ const HowToSelector = ({
           sx={{ minWidth: { xs: "100%", sm: 120 } }}
         >
           <Select
+            inputProps={{ "aria-label": "Platform" }}
             value={selectedPlatform}
             onChange={(e) => onPlatformChange(e.target.value)}
             sx={{
@@ -115,6 +116,7 @@ const HowToSelector = ({
           disabled={!selectedPlatform || isLoading}
         >
           <Select
+            inputProps={{ "aria-label": "Topic" }}
             value={selectedTopic}
             onChange={(e) => onTopicChange(e.target.value)}
             displayEmpty={!selectedTopic}
@@ -192,6 +194,7 @@ const HowToSelector = ({
               }}
             >
               <Select
+                inputProps={{ "aria-label": "Platform" }}
                 value={selectedPlatform}
                 onChange={(e) => onPlatformChange(e.target.value)}
                 displayEmpty
@@ -247,6 +250,7 @@ const HowToSelector = ({
               disabled={!selectedPlatform || isLoading}
             >
               <Select
+                inputProps={{ "aria-label": "Topic" }}
                 value={selectedTopic}
                 onChange={(e) => onTopicChange(e.target.value)}
                 displayEmpty

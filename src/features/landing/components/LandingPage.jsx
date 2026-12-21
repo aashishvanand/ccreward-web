@@ -11,6 +11,7 @@ import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { getUserCardsShared } from "@/core/services/userCards";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
+import { heroCandidates, HERO_CARD_COUNT } from "../heroCards";
 import { useRegion } from "@/core/providers/RegionContext";
 import Header, { MinimalHeader } from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
@@ -20,11 +21,9 @@ import FeaturesSection from "./sections/FeaturesSection";
 import BankSection from "./sections/BankSection";
 import CallToActionSection from "./sections/CallToActionSection";
 import AppStoreSection from "./sections/AppStoreSection";
-// Temporarily hidden — re-enable by restoring the import and both usages below
-// import CustomGPTSection from "./sections/CustomGPTSection";
+import AiAppsSection from "./sections/AiAppsSection";
 import TestimonialsSection from "./sections/TestimonialsSection";
 import MobileAppPromotion from "./MobileAppPromotion";
-import TopCardsSection from "./sections/TopCardsSection";
 import { tweets } from "@/shared/constants/testimonials";
 import { detectDevice } from "@/core/utils/deviceUtils";
 import TopSearchs from "./sections/TopSearchs";
@@ -71,7 +70,7 @@ const pageVariants = {
 const HERO_ROTATION_KEY = "heroCardsRotated";
 
 // Main LandingPage component that orchestrates all sections and tracking
-const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
+const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverHeroCards }) => {
   const router = useRouter();
   const {
     signInWithGoogle,
@@ -101,7 +100,9 @@ const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
   const { trackCustomEngagement } = useEngagementTracking();
   const { trackJourneyStep, trackJourneyCompletion } = useJourneyTracking();
 
-  const [cardImages, setCardImages] = useState([]);
+  // /in and /sg pass the first-render hero set from the server, so the hero images are in the
+  // initial HTML instead of waiting for hydration and the regional JSON fetch.
+  const [cardImages, setCardImages] = useState(() => serverHeroCards ?? []);
   const [alert, setAlert] = useState({
     open: false,
     message: "",
@@ -245,50 +246,9 @@ const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
         loading_time: performance.now(),
       });
 
-      // Filter cards based on region to show relevant ones
-      const regionCards = cardImagesData.filter((card) => {
-        if (region === "IN") {
-          return [
-            "HDFC",
-            "ICICI",
-            "SBI",
-            "Axis",
-            "AMEX",
-            "YESBank",
-            "SC",
-            "Kotak",
-            "IDFCFirst",
-            "HSBC",
-            "OneCard",
-            "RBL",
-            "IndusInd",
-            "IDBI",
-            "Federal",
-            "BOB",
-            "AU",
-          ].includes(card.bank);
-        } else if (region === "SG") {
-          return [
-            "DBS",
-            "POSB",
-            "UOB",
-            "OCBC",
-            "Maybank",
-            "CIMB",
-            "AMEX",
-            "Citi",
-            "HSBC",
-            "SC",
-            "BOC",
-            "Trust",
-          ].includes(card.bank);
-        }
-        return true;
-      });
-
-      const horizontalCards = regionCards.filter(
-        (card) => card.orientation === "horizontal"
-      );
+      // Filter by the region the images were fetched for (the context region), not the URL's:
+      // the header's region picker switches the data without navigating
+      const horizontalCards = heroCandidates(cardImagesData, region || sectionRegion);
 
       // LCP stability: the first hero render of a session uses a fixed,
       // deterministic set, so the images the browser starts fetching are the
@@ -299,18 +259,19 @@ const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
         rotatedThisSession = sessionStorage.getItem(HERO_ROTATION_KEY) === "1";
       } catch { /* sessionStorage blocked — the fixed set is fine */ }
 
-      const picked = rotatedThisSession
-        ? [...(horizontalCards || [])].sort(() => Math.random() - 0.5).slice(0, 3)
-        : (horizontalCards || []).slice(0, 3);
-      setCardImages(picked);
-
-      if (!rotatedThisSession) {
+      if (rotatedThisSession) {
+        setCardImages(
+          [...horizontalCards].sort(() => Math.random() - 0.5).slice(0, HERO_CARD_COUNT)
+        );
+      } else {
+        // Keep the server's set when there is one (same cards, already painted)
+        if (!serverHeroCards?.length) setCardImages(horizontalCards.slice(0, HERO_CARD_COUNT));
         try { sessionStorage.setItem(HERO_ROTATION_KEY, "1"); } catch { }
       }
 
       recordCustomMetric("hero_cards_prepared", horizontalCards.length);
     }
-  }, [cardImagesData, region, trackEvent, recordCustomMetric]);
+  }, [cardImagesData, region, sectionRegion, serverHeroCards, trackEvent, recordCustomMetric]);
 
   // Track user card checking flow
   useEffect(() => {
@@ -539,6 +500,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
 
   const commonProps = {
     cardStats,
+    pageRegion,
     visibleTweets,
     carouselProps,
     handlePrevPage,
@@ -591,6 +553,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse }) => {
 // Enhanced Mobile View with analytics
 const MobileView = ({
   sectionRegion,
+  pageRegion,
   browse,
   cardStats,
   deviceInfo,
@@ -700,36 +663,32 @@ const MobileView = ({
             />
           </Box>
 
-          {/* Temporarily hidden — re-enable with <CustomGPTSection /> */}
-          {/* <Box component="section" data-section="custom-gpt">
-            <CustomGPTSection />
-          </Box> */}
+          {/* Bands alternate paper/default after the app promo and end on
+              default, so the paper footer stays distinct. Categories +
+              trending share one band so the alternation holds when trending
+              renders nothing. */}
+          <Box
+            component="section"
+            data-section="ai-apps"
+            sx={{ bgcolor: "background.paper" }}
+          >
+            <AiAppsSection />
+          </Box>
 
-          {/* Bands alternate paper/default after the tinted intro and end
-              on default, so the paper footer stays distinct. */}
           <Box
             component="section"
             data-section="features"
-            sx={{ bgcolor: "background.paper" }}
+            sx={{ bgcolor: "background.default" }}
           >
-            <FeaturesSection cardBg="background.default" />
+            <FeaturesSection />
           </Box>
 
           <Box
             component="section"
             data-section="stats"
-            sx={{ bgcolor: "background.default" }}
+            sx={{ bgcolor: "background.paper" }}
           >
-            <StatsSection cardStats={cardStats} />
-          </Box>
-
-          <Box sx={{ bgcolor: "background.paper" }}>
-            <Box component="section" data-section="top-cards">
-              <TopCardsSection />
-            </Box>
-            <Box component="section" data-section="trending">
-              <TopSearchs />
-            </Box>
+            <StatsSection cardStats={cardStats} pageRegion={pageRegion} />
           </Box>
 
           <Box
@@ -743,15 +702,16 @@ const MobileView = ({
             />
           </Box>
 
-          <Box
-            component="section"
-            data-section="categories"
-            sx={{ bgcolor: "background.paper" }}
-          >
-            <BrowseCategoriesSection
-              region={sectionRegion}
-              categories={browse?.[sectionRegion]?.categories}
-            />
+          <Box sx={{ bgcolor: "background.paper" }}>
+            <Box component="section" data-section="categories">
+              <BrowseCategoriesSection
+                region={sectionRegion}
+                categories={browse?.[sectionRegion]?.categories}
+              />
+            </Box>
+            <Box component="section" data-section="trending">
+              <TopSearchs region={pageRegion?.toUpperCase()} />
+            </Box>
           </Box>
 
           <Box
@@ -796,6 +756,7 @@ const MobileView = ({
 // Enhanced Desktop View with analytics
 const DesktopView = ({
   sectionRegion,
+  pageRegion,
   browse,
   cardStats,
   cardImages,
@@ -864,7 +825,7 @@ const DesktopView = ({
         </Box>
 
         {/* Bands alternate default/paper top to bottom (the hero has its own
-            tint, the CTA is primary). Top cards + trending share one band so
+            tint, the CTA is primary). Categories + trending share one band so
             the alternation holds when trending renders nothing. */}
         <Box
           component="section"
@@ -879,39 +840,30 @@ const DesktopView = ({
           data-section="stats"
           sx={{ bgcolor: "background.paper" }}
         >
-          <StatsSection cardStats={cardStats} />
-        </Box>
-
-        <Box sx={{ bgcolor: "background.default" }}>
-          <Box component="section" data-section="top-cards">
-            <TopCardsSection />
-          </Box>
-          <Box component="section" data-section="trending">
-            <TopSearchs />
-          </Box>
+          <StatsSection cardStats={cardStats} pageRegion={pageRegion} />
         </Box>
 
         <Box
           component="section"
           data-section="banks"
-          sx={{ bgcolor: "background.paper" }}
+          sx={{ bgcolor: "background.default" }}
         >
           <BankSection
             region={sectionRegion}
             banksWithoutLogo={browse?.[sectionRegion]?.banksWithoutLogo}
-            tileBg="background.default"
           />
         </Box>
 
-        <Box
-          component="section"
-          data-section="categories"
-          sx={{ bgcolor: "background.default" }}
-        >
-          <BrowseCategoriesSection
-            region={sectionRegion}
-            categories={browse?.[sectionRegion]?.categories}
-          />
+        <Box sx={{ bgcolor: "background.paper" }}>
+          <Box component="section" data-section="categories">
+            <BrowseCategoriesSection
+              region={sectionRegion}
+              categories={browse?.[sectionRegion]?.categories}
+            />
+          </Box>
+          <Box component="section" data-section="trending">
+            <TopSearchs region={pageRegion?.toUpperCase()} />
+          </Box>
         </Box>
 
         <Box component="section" data-section="cta">
@@ -925,19 +877,18 @@ const DesktopView = ({
         <Box
           component="section"
           data-section="app-store"
-          sx={{ bgcolor: "background.paper" }}
+          sx={{ bgcolor: "background.default" }}
         >
           <AppStoreSection isMobile={isMobile} />
         </Box>
 
-        {/* Temporarily hidden — re-enable with <CustomGPTSection theme={theme} /> */}
-        {/* <Box
+        <Box
           component="section"
-          data-section="custom-gpt"
-          sx={{ bgcolor: "background.default" }}
+          data-section="ai-apps"
+          sx={{ bgcolor: "background.paper" }}
         >
-          <CustomGPTSection theme={theme} />
-        </Box> */}
+          <AiAppsSection />
+        </Box>
 
         <Box
           component="section"

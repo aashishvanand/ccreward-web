@@ -1,3 +1,5 @@
+import { APP_STORE_URL, PLAY_STORE_URL } from "@/core/utils/deviceUtils";
+
 export const pageMetadata = {
   faq: {
     title: "Frequently Asked Questions",
@@ -72,7 +74,7 @@ export const commonMetadata = {
   appInfo: {
     name: "ccreward",
     iosAppId: "6736835206",
-    playStoreUrl: "https://play.google.com/store/apps/details?id=app.ccreward",
-    iosAppUrl: "https://apps.apple.com/in/app/ccreward/id6736835206"
+    playStoreUrl: PLAY_STORE_URL,
+    iosAppUrl: APP_STORE_URL
   }
 };

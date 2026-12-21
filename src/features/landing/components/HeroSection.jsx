@@ -157,9 +157,9 @@ const HeroSection = ({
                 textWrap: "pretty",
               }}
             >
-              <Em>Compare</Em> cards, <Em>calculate</Em> rewards on every
-              spend, and <Em underline>find the perfect card</Em> for the way
-              you shop.
+              <Em>Calculate</Em> rewards on every spend, see{" "}
+              <Em>top cards</Em> by category, and find the{" "}
+              <Em underline>Best Card</Em> for each purchase.
             </Typography>
 
             {!loading && !user ? (

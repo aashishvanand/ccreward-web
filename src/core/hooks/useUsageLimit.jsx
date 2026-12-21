@@ -29,7 +29,7 @@ export default function useUsageLimit(feature) {
   );
 
   const canUse = remaining > 0;
-  const limitMessage = `Daily free limit reached (${limit}/day). Download the CCReward app for more.`;
+  const limitMessage = `Daily free limit reached (${limit}/day). Download the ccreward app for more.`;
 
   return {
     remaining,

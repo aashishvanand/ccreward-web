@@ -1,7 +1,10 @@
 import vinext from "vinext";
 import rsc from "@vitejs/plugin-rsc";
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { staticAssetsAdapter } from "@vinext/cloudflare/cache/static-assets-adapter";
 import { defineConfig, type Plugin } from "vite";
+import fs from "node:fs";
+import path from "node:path";
 
 /**
  * Vendor chunk groups for the CLIENT build: MUI, Emotion, framer-motion and
@@ -26,12 +29,12 @@ const CLIENT_VENDOR_CHUNK_GROUPS = [
   // Remaining @firebase/* infra (component, util, logger, installations…) and
   // the `firebase` meta-package re-export stubs.
   { name: "firebase-common", test: /[\\/]node_modules[\\/](?:@firebase|firebase)[\\/]/ },
-  // framer-motion v14 runs on motion-dom / motion-utils
+  // framer-motion runs on motion-dom / motion-utils
   { name: "framer-motion", test: /[\\/]node_modules[\\/](?:framer-motion|motion-dom|motion-utils)[\\/]/ },
   // Emotion CSS-in-JS runtime
   { name: "emotion-vendor", test: /[\\/]node_modules[\\/]@emotion[\\/]/ },
-  // MUI components and icons
-  { name: "mui-vendor", test: /[\\/]node_modules[\\/]@mui[\\/]/ },
+  // No MUI group: one group pulls every MUI module any page uses into a single chunk (447 KB)
+  // that every page downloads. Without it, rolldown splits MUI by what each page imports.
 ];
 
 const clientVendorChunks = (): Plugin => ({
@@ -51,13 +54,45 @@ const clientVendorChunks = (): Plugin => ({
     const groups = [...(existing.groups ?? [])];
     groups.push(...CLIENT_VENDOR_CHUNK_GROUPS);
 
-    return { ...output, [key]: { ...existing, groups } } as typeof output;
+    // rolldown ignores the root manualChunks (meant for the server build) here and warns about
+    // it on every build; drop it from the client output.
+    const { manualChunks: _ignored, ...rest } = output as typeof output & { manualChunks?: unknown };
+    return { ...rest, [key]: { ...existing, groups } } as typeof output;
   },
 });
 
+/**
+ * staticAssetsAdapter copies prerender output from dist/server/prerendered-routes into
+ * dist/client/_vinext/static-cache, which is what the Worker serves. The server copy is
+ * then dead weight, and wrangler (no_bundle) attaches every *.html under dist/server as a
+ * Text module: ~88 MB for 681 pages, over the 64 MiB Worker size limit. Delete it once
+ * the static-assets copy is written. CDN warmup reads vinext-prerender.json, which stays.
+ */
+const staticAssetsAdapterWithoutServerCopy = () => {
+  const adapter = staticAssetsAdapter();
+  return {
+    ...adapter,
+    output: {
+      ...adapter.output,
+      finalizePrerenderOutput(ctx: Parameters<typeof adapter.output.finalizePrerenderOutput>[0]) {
+        adapter.output.finalizePrerenderOutput(ctx);
+        fs.rmSync(path.join(ctx.root, "dist", "server", "prerendered-routes"), { recursive: true, force: true });
+      },
+    },
+  };
+};
+
 export default defineConfig({
   plugins: [
-    vinext({ rsc: false }),
+    vinext({
+      rsc: false,
+      // Public pages are rendered once at build time and served from Workers Static Assets
+      // (read-only; each deploy replaces it). Card data only changes on deploy, and bots made
+      // ~74% of the Worker's CPU re-rendering the same HTML. Per-user pages opt out with
+      // `export const dynamic = "force-dynamic"`.
+      prerender: { routes: "*" },
+      cache: { cdn: staticAssetsAdapterWithoutServerCopy() },
+    }),
     rsc({
       entries: {
         rsc: "virtual:vinext-rsc-entry",

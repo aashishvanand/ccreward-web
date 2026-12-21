@@ -20,6 +20,25 @@ const readCache = (key) => {
     }
 };
 
+// Several components on one page (landing hero + trending, card lists) use the same file:
+// they share one request per URL while it is in progress.
+const inFlight = new Map();
+
+// Callers cache the result under their own key, so a caller that joins a shared request
+// still gets its data cached.
+function fetchShared(url) {
+    if (!inFlight.has(url)) {
+        const request = fetch(url)
+            .then((response) => {
+                if (!response.ok) throw new Error(`Failed to load ${url}`);
+                return response.json();
+            })
+            .finally(() => inFlight.delete(url));
+        inFlight.set(url, request);
+    }
+    return inFlight.get(url);
+}
+
 /**
  * Region-specific JSON from files.ccreward.app with a localStorage cache.
  *
@@ -29,9 +48,13 @@ const readCache = (key) => {
  *   when it's older than a day, without clearing what's on screen.
  * - Data for a different region is never shown: on a region change the old
  *   data is dropped and the new region's data loads.
+ * - `region` pins the data to one region (e.g. the /sg or /in route) instead of
+ *   following the visitor's selected region.
  */
-export function useRegionalJson({ cachePrefix, fileName, initialData = null, initialRegion = null }) {
-    const { region, isInitialized } = useRegion();
+export function useRegionalJson({ cachePrefix, fileName, initialData = null, initialRegion = null, region: regionOverride = null }) {
+    const context = useRegion();
+    const region = regionOverride ? regionOverride.toUpperCase() : context.region;
+    const isInitialized = regionOverride ? true : context.isInitialized;
     const [state, setState] = useState(() => ({
         data: hasData(initialData) ? initialData : null,
         // Without an explicit region, server data is assumed to match the first region seen
@@ -63,12 +86,10 @@ export function useRegionalJson({ cachePrefix, fileName, initialData = null, ini
         let cancelled = false;
         (async () => {
             try {
-                const response = await fetch(`https://files.ccreward.app/${fileName}_${regionCode}.json`);
-                if (!response.ok) throw new Error(`Failed to load ${fileName} for region ${region}`);
-                const data = await response.json();
+                const data = await fetchShared(`https://files.ccreward.app/${fileName}_${regionCode}.json`);
+                setCachedJson(cacheKey, data);
                 if (cancelled) return;
                 setState({ data, region, fromServer: false, error: null });
-                setCachedJson(cacheKey, data);
             } catch (error) {
                 if (cancelled) return;
                 console.error(`Error loading ${fileName} for region:`, region, error);

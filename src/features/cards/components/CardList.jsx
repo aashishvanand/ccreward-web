@@ -303,9 +303,26 @@ const CardList = ({ cards = [], onDeleteCard, onUpdateCard }) => {
                       }}
                     >
                       <Box sx={{ width: "100%", borderRadius: 1, overflow: "hidden" }}>
-                        <m.div
+                        <Box
+                          component={m.div}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`View ${card.bank} ${card.cardName} details`}
                           onClick={() => handleCardClick(card)}
-                          style={{ cursor: "pointer" }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              handleCardClick(card);
+                            }
+                          }}
+                          sx={{
+                            cursor: "pointer",
+                            borderRadius: 1,
+                            "&:focus-visible": {
+                              outline: (theme) => `2px solid ${theme.palette.primary.main}`,
+                              outlineOffset: -2, // inside: the parent clips overflow
+                            },
+                          }}
                         >
                           <Paper
                             elevation={0}
@@ -419,7 +436,7 @@ const CardList = ({ cards = [], onDeleteCard, onUpdateCard }) => {
                               </Stack>
                             </Box>
                           </Paper>
-                        </m.div>
+                        </Box>
                       </Box>
                     </m.div>
                   );

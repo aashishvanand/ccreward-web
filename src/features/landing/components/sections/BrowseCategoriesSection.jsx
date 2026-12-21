@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Box, Container, Typography, Chip } from "@mui/material";
+import { Box, Container, Typography, Chip, Button } from "@mui/material";
 import { categoryPath } from "@/core/utils/slug";
 
 /**
@@ -17,7 +17,7 @@ const BrowseCategoriesSection = ({ region, categories = [] }) => {
     <Box sx={{ py: 8 }}>
       <Container maxWidth="lg">
         <Typography variant="h3" component="h2" align="center" gutterBottom sx={{ mb: 2 }}>
-          Best Cards by Category
+          Top cards by category
         </Typography>
         <Typography align="center" sx={{ color: "text.secondary", mb: 4, maxWidth: 640, mx: "auto" }}>
           See which credit cards in {countryName} earn the most where you spend.
@@ -34,6 +34,11 @@ const BrowseCategoriesSection = ({ region, categories = [] }) => {
               sx={{ fontWeight: 500, fontSize: "0.95rem", py: 2.25, px: 0.5 }}
             />
           ))}
+        </Box>
+        <Box sx={{ textAlign: "center", mt: 5 }}>
+          <Button component={Link} href={`/${code}/top-cards`} variant="contained" size="large" sx={{ px: 4, py: 1.5 }}>
+            Explore top cards in {countryName}
+          </Button>
         </Box>
       </Container>
     </Box>

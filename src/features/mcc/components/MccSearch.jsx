@@ -47,6 +47,7 @@ const MccSearch = ({ onSearch, initialValue = '', placeholder = "Search by merch
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             slotProps={{
+                htmlInput: { "aria-label": "Search merchants for their MCC" },
                 input: {
                     startAdornment: (
                         <InputAdornment position="start">

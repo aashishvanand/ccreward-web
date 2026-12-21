@@ -45,6 +45,7 @@ const CurrencyAmountField = ({
     <Box sx={{ display: "flex", gap: 0, alignItems: "flex-start" }}>
       {/* Currency selector — ~20% width */}
       <Select
+        inputProps={{ "aria-label": "Currency" }}
         value={currency}
         onChange={(e) => onCurrencyChange(e.target.value)}
         disabled={disabled}

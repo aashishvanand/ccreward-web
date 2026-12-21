@@ -4,6 +4,7 @@ import { Button } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useRegion } from "@/core/providers/RegionContext";
 import { setCachedJson } from '@/core/utils/storage';
+import { toSafeHttpsUrl } from '@/core/utils/safeUrl';
 
 // Use a prefix for the cache key to make it dynamic
 const CACHE_KEY_PREFIX = "referralData_";
@@ -44,7 +45,8 @@ const ReferralButton = ({
               (item) =>
                 item.bank === bank && item.cardName === cardName && item.link
             );
-            setReferralLink(cardReferral?.link || null);
+            // Remote data: only https links are opened.
+            setReferralLink(toSafeHttpsUrl(cardReferral?.link));
             setIsLoading(false);
             return;
           }
@@ -71,7 +73,8 @@ const ReferralButton = ({
           (item) =>
             item.bank === bank && item.cardName === cardName && item.link
         );
-        setReferralLink(cardReferral?.link || null);
+        // Remote data: only https links are opened.
+        setReferralLink(toSafeHttpsUrl(cardReferral?.link));
       } catch (error) {
         console.error('Error fetching referral data for region:', region, error);
       } finally {

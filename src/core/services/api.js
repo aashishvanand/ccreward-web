@@ -7,13 +7,14 @@ import { safeSetItem } from '@/core/utils/storage';
  * Firebase App Check token (Turnstile-backed custom provider) for the API, so it can
  * tell the genuine site from scripts. The SDK caches and refreshes it. Never throws:
  * without a token the request goes out without the header and the server decides.
+ * forceRefresh skips the SDK's cached token (used for the retry after a 403 APP_CHECK_FAILED).
  */
-const getAppCheckHeaderToken = async () => {
+const getAppCheckHeaderToken = async (forceRefresh = false) => {
     try {
         const appCheck = await initAppCheck();
         if (!appCheck) return null;
         const { getToken } = await import('firebase/app-check');
-        const { token } = await getToken(appCheck, false);
+        const { token } = await getToken(appCheck, forceRefresh);
         return token;
     } catch {
         return null;
@@ -44,11 +45,9 @@ const MAX_RETRIES = 3;
  * caches and refreshes the token itself: getIdToken(user) returns the cached
  * token and only hits the network when it's about to expire.
  */
-const getToken = async () => {
-    const { getAuth, getIdToken } = await getAuthModule();
-    const user = getAuth().currentUser;
-    if (!user) return null;
-    return getIdToken(user);
+const getCurrentUser = async () => {
+    const { getAuth } = await getAuthModule();
+    return getAuth().currentUser;
 };
 
 /** Error carrying the parts of an HTTP response that the app reads. */
@@ -110,13 +109,54 @@ const requestOnce = async (config) => {
         params = { ...params, country: countryCode };
     }
 
-    // Auth, App Check and Turnstile (POST only) are independent, so fetch them together.
-    // App Check and Turnstile are non-blocking: without them the request still goes out.
-    const [authToken, appCheckToken, turnstileToken] = await Promise.all([
-        config.headers?.Authorization ? null : getToken(),
-        getAppCheckHeaderToken(),
+    // ccreward-api checks App Check only on authenticated requests (authMiddleware, see
+    // ccreward-api docs/architecture.md), so signed-out calls skip it: no Turnstile run or
+    // /appCheckToken round trip before a public bank/card/MCC request on a cold start.
+    // For authenticated calls, the ID token, App Check and Turnstile (POST only) are fetched
+    // together; App Check and Turnstile never block: without them the request still goes out.
+    const callerAuth = Boolean(config.headers?.Authorization);
+    const user = callerAuth ? null : await getCurrentUser();
+    const authenticated = callerAuth || Boolean(user);
+    const { getIdToken } = user ? await getAuthModule() : {};
+
+    // One controller per request: the timeout aborts it, and an external
+    // config.signal is bridged in so callers can cancel too. Armed before token
+    // acquisition so a stalled /appCheckToken or Turnstile run can't hang the request.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, TIMEOUT_MS);
+    if (config.signal) {
+        if (config.signal.aborted) controller.abort();
+        else config.signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+
+    // Stops only this request's wait: an in-flight SDK refresh keeps running in the
+    // background (promises can't be cancelled) and its cached result serves the next call.
+    const abortedWhileAcquiring = new Promise((_, reject) => {
+        const onAbort = () => reject(timedOut
+            ? new ApiError('Request timed out', { isTimeout: true })
+            : new ApiError('Request cancelled', { cancelled: true }));
+        if (controller.signal.aborted) onAbort();
+        else controller.signal.addEventListener('abort', onAbort, { once: true });
+    });
+    abortedWhileAcquiring.catch(() => {}); // unobserved once the tokens win the race
+    const tokensPromise = Promise.all([
+        user ? getIdToken(user) : null,
+        authenticated ? getAppCheckHeaderToken(Boolean(config._forceAppCheckRefresh)) : null,
         isPost ? getTurnstileToken().catch(() => null) : null,
     ]);
+    tokensPromise.catch(() => {}); // unobserved if the abort wins the race
+
+    let authToken, appCheckToken, turnstileToken;
+    try {
+        [authToken, appCheckToken, turnstileToken] = await Promise.race([tokensPromise, abortedWhileAcquiring]);
+    } catch (error) {
+        clearTimeout(timer);
+        throw error;
+    }
 
     const url = buildUrl(config.url, params);
 
@@ -130,19 +170,6 @@ const requestOnce = async (config) => {
 
     const hasBody = config.data !== undefined && config.data !== null;
     if (hasBody) headers['Content-Type'] = 'application/json';
-
-    // One controller per request: the timeout aborts it, and an external
-    // config.signal is bridged in so callers can cancel too.
-    const controller = new AbortController();
-    let timedOut = false;
-    const timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-    }, TIMEOUT_MS);
-    if (config.signal) {
-        if (config.signal.aborted) controller.abort();
-        else config.signal.addEventListener('abort', () => controller.abort(), { once: true });
-    }
 
     // The timeout stays armed until the body has been read, so a server that
     // sends headers and then stalls mid-body still hits the timeout path.
@@ -213,12 +240,24 @@ const request = async (config) => {
         } catch (error) {
             if (error.cancelled) throw error;
 
+            // The forced App Check refresh is for the first attempt after an APP_CHECK_FAILED
+            // only; network/timeout retries reuse the token the SDK has now cached.
+            if (config._forceAppCheckRefresh) config = { ...config, _forceAppCheckRefresh: false };
+
             // A rejected Turnstile token (expired or already used): retry once.
             // requestOnce fetches a fresh token for the repeat.
             const errorCode = error.response?.data?.code;
             if (error.response?.status === 403 && errorCode === 'TURNSTILE_FAILED'
                 && !config._turnstileRetried) {
                 return request({ ...config, _turnstileRetried: true });
+            }
+
+            // App Check rejected (usually no token: Turnstile or /appCheckToken failed on a
+            // cold start, so the first signed-in call went out without the header). Retry once
+            // with a freshly minted token; the server rejected it before doing any work.
+            if (error.response?.status === 403 && errorCode === 'APP_CHECK_FAILED'
+                && !config._appCheckRetried) {
+                return request({ ...config, _appCheckRetried: true, _forceAppCheckRefresh: true });
             }
 
             if (error.response?.status === 429) {
@@ -276,7 +315,7 @@ const handleApiError = (error) => {
         const body = error.response.data;
         const message = body?.message || body?.error || '';
         if (typeof message === 'string' && message.toLowerCase().includes('daily limit')) {
-            throw new Error("Daily limit reached. Please use the CCReward app for more.");
+            throw new Error("Daily limit reached. Please use the ccreward app for more.");
         }
         const limit = body?.limit;
         const period = body?.period;
@@ -346,6 +385,9 @@ const getCountryCode = () => {
     return region.toLowerCase();
 };
 
+// Requests in progress, by cache key (see fetchWithCache)
+const inFlight = new Map();
+
 // Generic fetch with cache helper
 const fetchWithCache = async (key, apiCall) => {
     // Check if region is initialized
@@ -359,16 +401,23 @@ const fetchWithCache = async (key, apiCall) => {
         return cachedData;
     }
 
-    try {
-        const data = await apiCall();
-        setToCache(key, data);
-        return data;
-    } catch (error) {
-        if (error.message === 'Region not initialized') {
-            return [];
+    // Components that mount together (calculator, landing) ask for the same key at once:
+    // share one request per key instead of sending duplicates.
+    if (inFlight.has(key)) return inFlight.get(key);
+    const request = (async () => {
+        try {
+            const data = await apiCall();
+            setToCache(key, data);
+            return data;
+        } catch (error) {
+            if (error.message === 'Region not initialized') {
+                return [];
+            }
+            return handleApiError(error);
         }
-        return handleApiError(error);
-    }
+    })().finally(() => inFlight.delete(key));
+    inFlight.set(key, request);
+    return request;
 };
 
 // Helper function for making authenticated requests

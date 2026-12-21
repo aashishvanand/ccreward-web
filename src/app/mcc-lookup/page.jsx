@@ -1,5 +1,8 @@
-import dynamic from 'next/dynamic';
+import nextDynamic from 'next/dynamic';
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
+
+// Per-user (signed-in state, query parameters): rendered per request, never prerendered.
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'MCC Lookup',
@@ -24,7 +27,7 @@ export const metadata = {
   },
 };
 
-const MccLookup = dynamic(() => import('@/features/mcc/components/MccLookup'));
+const MccLookup = nextDynamic(() => import('@/features/mcc/components/MccLookup'));
 
 export default function MccLookupPage() {
   return (

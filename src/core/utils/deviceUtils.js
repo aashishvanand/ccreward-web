@@ -30,7 +30,11 @@ export const detectDevice = () => {
     };
 };
 
-export const getAppStoreUrl = () =>
-    "https://apps.apple.com/in/app/ccreward/id6736835206";
-export const getPlayStoreUrl = () =>
+// Single source for the store links. The App Store link has no country code,
+// so Apple opens the visitor's own storefront (India, Singapore, ...).
+export const APP_STORE_URL = "https://apps.apple.com/app/ccreward/id6736835206";
+export const PLAY_STORE_URL =
     "https://play.google.com/store/apps/details?id=app.ccreward";
+
+export const getAppStoreUrl = () => APP_STORE_URL;
+export const getPlayStoreUrl = () => PLAY_STORE_URL;

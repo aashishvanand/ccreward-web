@@ -48,7 +48,8 @@ function SecretRevealDialog({ open, onClose, apiKey }) {
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
       <DialogTitle>Your MCP API key</DialogTitle>
-      <DialogContent>
+      {/* Mask the whole reveal from Clarity recordings: key, config and prompts. */}
+      <DialogContent data-clarity-mask="true">
         <Alert severity="warning" sx={{ mb: 2 }}>
           This key is shown only once. Copy it or download the config now — you
           won&apos;t be able to view it again (you can always rotate it for a new one).
@@ -59,7 +60,7 @@ function SecretRevealDialog({ open, onClose, apiKey }) {
             <Typography variant="caption" color="text.secondary">
               API Key
             </Typography>
-            <CodeBlock code={apiKey} language="text" />
+            <CodeBlock code={apiKey} language="text" sensitive />
           </div>
 
           <Button

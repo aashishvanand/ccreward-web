@@ -10,7 +10,7 @@
     "directory": "./dist/client",
     "binding": "ASSETS",
     "not_found_handling": "none",
-    "run_worker_first": ["/robots.txt"]
+    "run_worker_first": ["/robots.txt", "/_vinext/static-cache/*"]
   },
   "images": {
     "binding": "IMAGES"
@@ -19,7 +19,7 @@
     "logs": {
       "enabled": true,
       "head_sampling_rate": 1,
-      "invocation_logs": true,
+      "invocation_logs": false,
       "persist": true
     }
   },

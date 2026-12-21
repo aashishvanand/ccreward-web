@@ -1,5 +1,8 @@
-import dynamic from 'next/dynamic';
+import nextDynamic from 'next/dynamic';
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
+
+// Per-user (signed-in state, query parameters): rendered per request, never prerendered.
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Points Transfer Calculator',
@@ -18,7 +21,7 @@ export const metadata = {
   },
 };
 
-const TransferCalculator = dynamic(() => import('@/features/transfer-calculator/components/TransferCalculator'));
+const TransferCalculator = nextDynamic(() => import('@/features/transfer-calculator/components/TransferCalculator'));
 
 export default function TransferCalculatorPage() {
   return (

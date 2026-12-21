@@ -115,8 +115,19 @@ export default function CardNetworkSelector({ selectedNetwork, onNetworkChange }
                                     animate={isSelected ? "selected" : "visible"}
                                 >
                                     <Box
+                                        component="button"
+                                        type="button"
+                                        aria-label={item.network}
+                                        aria-pressed={isSelected}
                                         onClick={() => handleNetworkClick(item.network)}
                                         sx={{
+                                            p: 0,
+                                            font: "inherit",
+                                            color: "inherit",
+                                            "&:focus-visible": {
+                                                outline: `2px solid ${theme.palette.primary.main}`,
+                                                outlineOffset: 3,
+                                            },
                                             width: 80,
                                             height: 80,
                                             display: "flex",
@@ -144,8 +155,7 @@ export default function CardNetworkSelector({ selectedNetwork, onNetworkChange }
                                                 // w=200 (~22 KB) instead of the ~113 KB
                                                 // public variant: the icons render at 80px.
                                                 src={buildCloudflareImageUrl(item.id, "w=200")}
-                                                alt={item.network}
-                                                title={item.network}
+                                                alt=""  // the button carries the name
                                                 width={200}
                                                 height={200}
                                                 style={{ maxWidth: '65%', maxHeight: '65%', objectFit: 'contain' }}
@@ -159,7 +169,7 @@ export default function CardNetworkSelector({ selectedNetwork, onNetworkChange }
                                     </Box>
                                 </m.div>
                                 {isSelected && (
-                                    <Box sx={{
+                                    <Box aria-hidden="true" sx={{
                                         position: 'absolute', top: -5, right: -5, width: 24, height: 24, borderRadius: '50%',
                                         backgroundColor: theme.palette.primary.main, display: 'flex', alignItems: 'center',
                                         justifyContent: 'center', color: 'white', fontSize: '12px', fontWeight: 'bold'

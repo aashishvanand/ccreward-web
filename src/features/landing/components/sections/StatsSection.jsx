@@ -5,22 +5,23 @@ import { Box, Container, Typography, Grid } from "@mui/material";
 import Counter from "./Counter";
 import { useRegion } from "@/core/providers/RegionContext";
 
-// Shown only if the server didn't pass counts
-const FALLBACK_STATS = {
-  IN: { cards: 300, banks: 20 },
-  SG: { cards: 200, banks: 13 },
-};
-
 // cardStats: { IN: { cards, banks }, SG: { cards, banks } }, computed on the server
-const StatsSection = ({ cardStats }) => {
-  const { region, isInitialized } = useRegion();
+// pageRegion ('in' | 'sg') is set on /in and /sg, so their server HTML shows that country
+const StatsSection = ({ cardStats, pageRegion }) => {
+  const { region: detectedRegion, isInitialized } = useRegion();
+  const region = detectedRegion || pageRegion?.toUpperCase() || null;
   const [hasAnimated, setHasAnimated] = useState(false);
   const sectionRef = useRef(null);
   const observerRef = useRef(null);
   const prevRegionRef = useRef(region);
 
   const isLoading = !isInitialized || !region;
-  const stats = (region && (cardStats?.[region] || FALLBACK_STATS[region])) || { cards: 0, banks: 0 };
+  // Before the region is known (or for an unsupported one), show both countries together
+  // No counts from the server: hide the numbers rather than show typed-in ones
+  const stats = (region && cardStats?.[region]) ||
+    cardStats?.ALL ||
+    { cards: 0, banks: 0 };
+  const hasStats = stats.cards > 0 && stats.banks > 0;
 
   const roundToNearestFifty = (num) => Math.floor(num / 50) * 50;
   const roundToNearestTen = (num) => Math.floor(num / 10) * 10;
@@ -66,17 +67,17 @@ const StatsSection = ({ cardStats }) => {
   }, [hasAnimated, isLoading]);
 
   const getRegionSpecificTitle = () => {
-    if (!region) return "Loading...";
+    if (!region) return "Credit Cards from India & Singapore";
     return region === 'SG' 
       ? "Singapore Credit Card Coverage" 
       : "Comprehensive Credit Card Coverage";
   };
 
   const getRegionSpecificDescription = () => {
-    if (!region) return "Loading credit card data...";
+    if (!region) return "Reward rules for credit cards from major banks in India and Singapore, so you can see what every spend earns before you pay";
     return region === 'SG' 
-      ? "With support for credit cards across major banks in Singapore, optimize your credit card rewards easily"
-      : "With support for hundreds of credit cards across major banks in India, it's never been easier to optimize your credit card rewards";
+      ? "Reward rules for credit cards from major banks in Singapore, so you can see what every spend earns before you pay"
+      : "Reward rules for credit cards from major banks in India, so you can see what every spend earns before you pay";
   };
 
   return (
@@ -110,6 +111,7 @@ const StatsSection = ({ cardStats }) => {
           {getRegionSpecificDescription()}
         </Typography>
 
+        {hasStats && (
         <Grid container spacing={4} sx={{
           justifyContent: "center"
         }}>
@@ -179,6 +181,7 @@ const StatsSection = ({ cardStats }) => {
             </Box>
           </Grid>
         </Grid>
+        )}
       </Container>
     </Box>
   );

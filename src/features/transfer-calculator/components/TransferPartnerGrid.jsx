@@ -217,7 +217,7 @@ const TransferPartnerGrid = () => {
                         {bankInfo ? (
                              <Box sx={{ position: 'relative', width: 40, height: 40 }}>
                                  <Image 
-                                    src={buildCloudflareImageUrl(bankInfo.id, "public")} 
+                                    src={buildCloudflareImageUrl(bankInfo.id, "w=200")} 
                                     alt={bankName}
                                     fill
                                     unoptimized
@@ -270,7 +270,7 @@ const TransferPartnerGrid = () => {
                     >
                       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                           {logoSrc ? (
-                              <Image src={buildCloudflareImageUrl(logoSrc, "public")} alt={partner.name} width={24} height={24} unoptimized style={{objectFit: 'contain'}} />
+                              <Image src={buildCloudflareImageUrl(logoSrc, "w=200")} alt={partner.name} width={24} height={24} unoptimized style={{objectFit: 'contain'}} />
                           ) : (
                                type === "airline" ? <FlightIcon fontSize="small" color="action"/> : <HotelIcon fontSize="small"  color="action"/>
                           )}

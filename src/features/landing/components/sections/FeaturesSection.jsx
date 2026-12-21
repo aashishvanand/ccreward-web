@@ -18,8 +18,8 @@ import {
 const features = [
   {
     icon: <SearchIcon />,
-    title: "Compare Top Cards",
-    description: "Compare cards from leading banks.",
+    title: "Top cards by category",
+    description: "See which cards earn the most where you spend.",
   },
   {
     icon: <CalculateIcon />,

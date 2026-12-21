@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import ToolExplainerPage from '@/features/tools/components/ToolExplainerPage';
 import { TOOL_PAGES, getToolPage } from '@/features/tools/toolPages';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
+import { TOOL_KEYWORDS } from '@/shared/constants/seo';
 
 export const dynamicParams = false;
 
@@ -18,6 +19,7 @@ export async function generateMetadata({ params }) {
     return {
         title: tool.title,
         description: tool.description,
+        keywords: (TOOL_KEYWORDS[tool.slug] || []).join(', ') || undefined,
         alternates: { canonical: url },
         openGraph: { title: tool.title, description: tool.description, url, type: 'website' },
         twitter: { card: 'summary_large_image', title: tool.title, description: tool.description },

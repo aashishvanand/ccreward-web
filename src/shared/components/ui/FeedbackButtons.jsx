@@ -151,7 +151,7 @@ const FeedbackButtons = ({ calculationId }) => {
               size="small"
               helperText={`${feedbackText.length}/500`}
               slotProps={{
-                htmlInput: { maxLength: 500 }
+                htmlInput: { maxLength: 500, "aria-label": "What was incorrect? (optional)" }
               }}
             />
             <Stack direction="row" spacing={1} sx={{
