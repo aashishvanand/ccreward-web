@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Box, Container, Typography, Chip } from "@mui/material";
+import { Box, Container, Typography, Chip, Button } from "@mui/material";
 import { categoryPath } from "@/core/utils/slug";
 
 /**
@@ -34,6 +34,11 @@ const BrowseCategoriesSection = ({ region, categories = [] }) => {
               sx={{ fontWeight: 500, fontSize: "0.95rem", py: 2.25, px: 0.5 }}
             />
           ))}
+        </Box>
+        <Box sx={{ textAlign: "center", mt: 5 }}>
+          <Button component={Link} href={`/${code}/top-cards`} variant="contained" size="large" sx={{ px: 4, py: 1.5 }}>
+            Explore top cards in {countryName}
+          </Button>
         </Box>
       </Container>
     </Box>

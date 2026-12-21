@@ -24,7 +24,6 @@ import AppStoreSection from "./sections/AppStoreSection";
 import AiAppsSection from "./sections/AiAppsSection";
 import TestimonialsSection from "./sections/TestimonialsSection";
 import MobileAppPromotion from "./MobileAppPromotion";
-import TopCardsSection from "./sections/TopCardsSection";
 import { tweets } from "@/shared/constants/testimonials";
 import { detectDevice } from "@/core/utils/deviceUtils";
 import TopSearchs from "./sections/TopSearchs";
@@ -664,35 +663,32 @@ const MobileView = ({
             />
           </Box>
 
-          <Box component="section" data-section="ai-apps">
+          {/* Bands alternate paper/default after the app promo and end on
+              default, so the paper footer stays distinct. Categories +
+              trending share one band so the alternation holds when trending
+              renders nothing. */}
+          <Box
+            component="section"
+            data-section="ai-apps"
+            sx={{ bgcolor: "background.paper" }}
+          >
             <AiAppsSection />
           </Box>
 
-          {/* Bands alternate paper/default after the tinted intro and end
-              on default, so the paper footer stays distinct. */}
           <Box
             component="section"
             data-section="features"
-            sx={{ bgcolor: "background.paper" }}
+            sx={{ bgcolor: "background.default" }}
           >
-            <FeaturesSection cardBg="background.default" />
+            <FeaturesSection />
           </Box>
 
           <Box
             component="section"
             data-section="stats"
-            sx={{ bgcolor: "background.default" }}
+            sx={{ bgcolor: "background.paper" }}
           >
             <StatsSection cardStats={cardStats} pageRegion={pageRegion} />
-          </Box>
-
-          <Box sx={{ bgcolor: "background.paper" }}>
-            <Box component="section" data-section="top-cards">
-              <TopCardsSection />
-            </Box>
-            <Box component="section" data-section="trending">
-              <TopSearchs />
-            </Box>
           </Box>
 
           <Box
@@ -706,15 +702,16 @@ const MobileView = ({
             />
           </Box>
 
-          <Box
-            component="section"
-            data-section="categories"
-            sx={{ bgcolor: "background.paper" }}
-          >
-            <BrowseCategoriesSection
-              region={sectionRegion}
-              categories={browse?.[sectionRegion]?.categories}
-            />
+          <Box sx={{ bgcolor: "background.paper" }}>
+            <Box component="section" data-section="categories">
+              <BrowseCategoriesSection
+                region={sectionRegion}
+                categories={browse?.[sectionRegion]?.categories}
+              />
+            </Box>
+            <Box component="section" data-section="trending">
+              <TopSearchs />
+            </Box>
           </Box>
 
           <Box
@@ -828,7 +825,7 @@ const DesktopView = ({
         </Box>
 
         {/* Bands alternate default/paper top to bottom (the hero has its own
-            tint, the CTA is primary). Top cards + trending share one band so
+            tint, the CTA is primary). Categories + trending share one band so
             the alternation holds when trending renders nothing. */}
         <Box
           component="section"
@@ -846,36 +843,27 @@ const DesktopView = ({
           <StatsSection cardStats={cardStats} pageRegion={pageRegion} />
         </Box>
 
-        <Box sx={{ bgcolor: "background.default" }}>
-          <Box component="section" data-section="top-cards">
-            <TopCardsSection />
-          </Box>
-          <Box component="section" data-section="trending">
-            <TopSearchs />
-          </Box>
-        </Box>
-
         <Box
           component="section"
           data-section="banks"
-          sx={{ bgcolor: "background.paper" }}
+          sx={{ bgcolor: "background.default" }}
         >
           <BankSection
             region={sectionRegion}
             banksWithoutLogo={browse?.[sectionRegion]?.banksWithoutLogo}
-            tileBg="background.default"
           />
         </Box>
 
-        <Box
-          component="section"
-          data-section="categories"
-          sx={{ bgcolor: "background.default" }}
-        >
-          <BrowseCategoriesSection
-            region={sectionRegion}
-            categories={browse?.[sectionRegion]?.categories}
-          />
+        <Box sx={{ bgcolor: "background.paper" }}>
+          <Box component="section" data-section="categories">
+            <BrowseCategoriesSection
+              region={sectionRegion}
+              categories={browse?.[sectionRegion]?.categories}
+            />
+          </Box>
+          <Box component="section" data-section="trending">
+            <TopSearchs />
+          </Box>
         </Box>
 
         <Box component="section" data-section="cta">
