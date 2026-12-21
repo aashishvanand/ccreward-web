@@ -267,7 +267,7 @@ async function setupCoreWebVitals() {
                 metric_name: 'largest_contentful_paint',
                 value: Math.round(metric.value),
                 rating: toRating(metric.rating),
-                lcp_element: metric.attribution.element,
+                lcp_element: metric.attribution.target,
                 lcp_resource_load_delay: Math.round(metric.attribution.resourceLoadDelay),
                 lcp_render_delay: Math.round(metric.attribution.elementRenderDelay),
             });
