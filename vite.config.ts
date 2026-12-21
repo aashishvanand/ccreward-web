@@ -29,7 +29,7 @@ const CLIENT_VENDOR_CHUNK_GROUPS = [
   // Remaining @firebase/* infra (component, util, logger, installations…) and
   // the `firebase` meta-package re-export stubs.
   { name: "firebase-common", test: /[\\/]node_modules[\\/](?:@firebase|firebase)[\\/]/ },
-  // framer-motion v14 runs on motion-dom / motion-utils
+  // framer-motion runs on motion-dom / motion-utils
   { name: "framer-motion", test: /[\\/]node_modules[\\/](?:framer-motion|motion-dom|motion-utils)[\\/]/ },
   // Emotion CSS-in-JS runtime
   { name: "emotion-vendor", test: /[\\/]node_modules[\\/]@emotion[\\/]/ },
