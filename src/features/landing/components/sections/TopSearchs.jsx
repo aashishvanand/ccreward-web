@@ -18,9 +18,14 @@ import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { useRegion } from "@/core/providers/RegionContext";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 
-const TopSearchs = () => {
-  // Get the current region from the context
-  const { region, isInitialized } = useRegion();
+/**
+ * Trending cards. `region` (the /sg or /in route's region) takes precedence over
+ * the visitor's selected region, so the band matches the rest of the page.
+ */
+const TopSearchs = ({ region: regionProp = null }) => {
+  const context = useRegion();
+  const region = regionProp || context.region;
+  const isInitialized = regionProp ? true : context.isInitialized;
   const [statsData, setStatsData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -28,7 +33,7 @@ const TopSearchs = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const sliderRef = useRef(null);
-  const { cardImagesData } = useCardImagesData();
+  const { cardImagesData } = useCardImagesData(null, null, regionProp);
 
   useEffect(() => {
     // Don't fetch if region is not initialized or not available

@@ -50,9 +50,13 @@ function fetchShared(url, cacheKey) {
  *   when it's older than a day, without clearing what's on screen.
  * - Data for a different region is never shown: on a region change the old
  *   data is dropped and the new region's data loads.
+ * - `region` pins the data to one region (e.g. the /sg or /in route) instead of
+ *   following the visitor's selected region.
  */
-export function useRegionalJson({ cachePrefix, fileName, initialData = null, initialRegion = null }) {
-    const { region, isInitialized } = useRegion();
+export function useRegionalJson({ cachePrefix, fileName, initialData = null, initialRegion = null, region: regionOverride = null }) {
+    const context = useRegion();
+    const region = regionOverride ? regionOverride.toUpperCase() : context.region;
+    const isInitialized = regionOverride ? true : context.isInitialized;
     const [state, setState] = useState(() => ({
         data: hasData(initialData) ? initialData : null,
         // Without an explicit region, server data is assumed to match the first region seen

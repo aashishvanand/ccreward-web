@@ -710,7 +710,7 @@ const MobileView = ({
               />
             </Box>
             <Box component="section" data-section="trending">
-              <TopSearchs />
+              <TopSearchs region={pageRegion?.toUpperCase()} />
             </Box>
           </Box>
 
@@ -862,7 +862,7 @@ const DesktopView = ({
             />
           </Box>
           <Box component="section" data-section="trending">
-            <TopSearchs />
+            <TopSearchs region={pageRegion?.toUpperCase()} />
           </Box>
         </Box>
 
