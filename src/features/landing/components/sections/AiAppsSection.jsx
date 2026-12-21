@@ -1,8 +1,6 @@
 "use client";
 
 import { Box, Container, Typography, Button, IconButton, Tooltip } from "@mui/material";
-import ChatBubbleRoundedIcon from "@mui/icons-material/ChatBubbleRounded";
-import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import Link from "next/link";
 import { AgentLogo } from "@/features/mcp/components/AgentLogos";
 
@@ -33,40 +31,6 @@ const AiAppsSection = () => {
             textAlign: "center",
           }}
         >
-          {/* A chat bubble with an AI sparkle, on the heading's gradient */}
-          <Box
-            aria-hidden
-            sx={{
-              position: "relative",
-              width: 72,
-              height: 72,
-              borderRadius: "22px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              mb: 3,
-              color: "common.white",
-              transform: "rotate(-6deg)",
-              "&": (theme) => ({
-                backgroundImage: `linear-gradient(135deg, ${theme.vars.palette.success.main} 0%, ${theme.vars.palette.primary.main} 100%)`,
-                boxShadow: `0 12px 28px rgba(${theme.vars.palette.primary.mainChannel} / 0.35)`,
-              }),
-            }}
-          >
-            <ChatBubbleRoundedIcon sx={{ fontSize: 42, transform: "rotate(6deg)" }} />
-            <AutoAwesomeRoundedIcon
-              sx={{
-                position: "absolute",
-                fontSize: 20,
-                color: "primary.main",
-                // Centred on the bubble's body, which sits above its tail
-                top: "50%",
-                left: "50%",
-                transform: "translate(-50%, -62%) rotate(6deg)",
-              }}
-            />
-          </Box>
-
           <Typography
             variant="h3"
             sx={{
