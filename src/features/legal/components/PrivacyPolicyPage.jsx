@@ -524,8 +524,8 @@ const PrivacyPolicyPage = () => {
               <ul>
                 <li>
                   iOS: Apple App Store{" "}
-                  <a href="https://apps.apple.com/in/app/ccreward/id6736835206">
-                    https://apps.apple.com/in/app/ccreward/id6736835206
+                  <a href="https://apps.apple.com/app/ccreward/id6736835206">
+                    https://apps.apple.com/app/ccreward/id6736835206
                   </a>
                 </li>
                 <li>

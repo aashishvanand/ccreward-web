@@ -1,4 +1,5 @@
 import { SAME_AS } from './seo';
+import { APP_STORE_URL, PLAY_STORE_URL } from '../../core/utils/deviceUtils';
 
 export const baseJsonLd = {
     "@context": "https://schema.org",
@@ -57,7 +58,7 @@ export const appsJsonLd = {
         "operatingSystem": "iOS",
         "applicationCategory": "FinanceApplication",
         "description": "ccreward helps you calculate and maximize your credit card rewards. Compare cards from major banks in India and Singapore.",
-        "downloadUrl": "https://apps.apple.com/in/app/ccreward/id6736835206"
+        "downloadUrl": APP_STORE_URL
       },
       {
         "@type": "SoftwareApplication",
@@ -65,7 +66,7 @@ export const appsJsonLd = {
         "operatingSystem": "Android",
         "applicationCategory": "FinanceApplication",
         "description": "ccreward helps you calculate and maximize your credit card rewards. Compare cards from major banks in India and Singapore.",
-        "downloadUrl": "https://play.google.com/store/apps/details?id=app.ccreward"
+        "downloadUrl": PLAY_STORE_URL
       }
     ]
   };

@@ -143,7 +143,7 @@ function Header() {
     nextTheme === "dark" ? DarkModeIcon : nextTheme === "system" ? BrightnessAutoIcon : LightModeIcon;
   const nextThemeLabel = nextTheme === "system" ? "system theme" : `${nextTheme} mode`;
 
-  // Get the appropriate CCReward icon based on theme and region
+  // Get the appropriate ccreward icon based on theme and region
   const ccrewardIconId = useMemo(() => {
     const currency = REGION_CURRENCY_MAP[region] || "dollar"; // Default to dollar if region not found
     return CCREWARD_ICONS[resolvedMode]?.[currency] || CCREWARD_ICONS.light.dollar; // Fallback to light dollar
@@ -297,10 +297,10 @@ function Header() {
         ]
       : []),
     {
-      label: "Best Cards",
+      label: "Best Card",
       path: "/best-card",
       icon: StarsIcon,
-      description: "Top recommendations",
+      description: "Best card for a spend",
     },
     {
       label: "MCP",
@@ -595,7 +595,7 @@ function Header() {
                 mr: 3,
               }}
             >
-              {/* Dynamic CCReward Icon */}
+              {/* Dynamic ccreward Icon */}
               <Box
                 component="img"
                 src={ccrewardIconUrl}

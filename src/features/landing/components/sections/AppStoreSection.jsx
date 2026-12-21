@@ -4,6 +4,7 @@ import { Box, Container, Typography } from "@mui/material";
 import Image from "next/image";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 import { useAppTheme } from "@/core/providers/ThemeRegistry";
+import { APP_STORE_URL, PLAY_STORE_URL } from "@/core/utils/deviceUtils";
 
 const AppStoreSection = ({ isMobile }) => {
   // The App Store badge is a white image; the dark-mode variant is inverted
@@ -51,7 +52,7 @@ const AppStoreSection = ({ isMobile }) => {
             }}
           >
             <AppStoreButton
-              href="https://apps.apple.com/in/app/ccreward/id6736835206"
+              href={APP_STORE_URL}
               imageId={
                 resolvedMode === "dark"
                   ? "d6909a96-9073-4189-84ea-54475d93ac00"
@@ -60,7 +61,7 @@ const AppStoreSection = ({ isMobile }) => {
               alt="Download on the App Store"
             />
             <AppStoreButton
-              href="https://play.google.com/store/apps/details?id=app.ccreward"
+              href={PLAY_STORE_URL}
               imageId="9a793092-57c3-41e6-15d3-9801d75ae900"
               alt="Get it on Google Play"
             />
