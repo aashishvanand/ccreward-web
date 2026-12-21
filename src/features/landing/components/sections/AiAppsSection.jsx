@@ -16,7 +16,7 @@ const AI_APPS = [
   {
     name: "Claude",
     logo: "claude",
-    href: "https://claude.ai/customize/plugins/id/e3345045-932e-4240-884f-df3da8307b40%40anthropic-plugin-directory",
+    href: "https://claude.ai/customize/plugins/id/e3345045-932e-4240-884f-df3da8307b40@anthropic-plugin-directory",
   },
 ];
 
