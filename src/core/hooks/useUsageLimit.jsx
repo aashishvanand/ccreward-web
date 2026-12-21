@@ -32,7 +32,11 @@ export default function useUsageLimit(feature) {
 
   // Fetch this account's limits once per sign-in
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      // Signed out: sign-out clears the stored limits, so the next sign-in fetches again
+      limitsFetchedFor = null;
+      return;
+    }
     const force = limitsFetchedFor !== user.uid;
     limitsFetchedFor = user.uid;
     refreshServerLimits({ force });

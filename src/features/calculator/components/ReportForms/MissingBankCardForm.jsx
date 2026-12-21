@@ -99,7 +99,12 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, initialBank = "",
         });
         setSentRequest({ bank: bankName.trim(), card: cardName.trim(), country: countryName });
       } else if (reportType === "mcc") {
-        await submitFeedback({ type: "merchant", merchantName, mccCode: mcc, country: region ? region.toLowerCase() : undefined });
+        await submitFeedback({
+          type: "merchant",
+          merchantName: merchantName.trim(),
+          mccCode: String(mcc).trim(),
+          country: region ? region.toLowerCase() : undefined,
+        });
         onSubmitSuccess("Thanks, we've got your report.");
         handleClose();
       }

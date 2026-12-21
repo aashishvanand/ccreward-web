@@ -702,17 +702,21 @@ export const fetchCardGoals = async (bank, card, country) => {
 let serverLimitsPromise = null;
 export const refreshServerLimits = ({ force = false } = {}) => {
     if (serverLimitsPromise && !force) return serverLimitsPromise;
-    serverLimitsPromise = request({ method: 'get', url: '/config/limits' })
+    const thisRequest = request({ method: 'get', url: '/config/limits' })
         .then(({ data, headers }) => {
-            applyServerLimits(data, headers?.['x-feature-reset']);
+            // An older request finishing late must not overwrite a newer account's limits
+            if (serverLimitsPromise === thisRequest) {
+                applyServerLimits(data, headers?.['x-feature-reset']);
+            }
             return data;
         })
         .catch((error) => {
-            serverLimitsPromise = null;
+            if (serverLimitsPromise === thisRequest) serverLimitsPromise = null;
             console.warn('Could not load limits:', error?.message);
             return null;
         });
-    return serverLimitsPromise;
+    serverLimitsPromise = thisRequest;
+    return thisRequest;
 };
 
 /** Forget the fetched limits (sign-out), so the next account fetches its own. */
