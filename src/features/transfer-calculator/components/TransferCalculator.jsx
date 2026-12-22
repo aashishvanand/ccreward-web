@@ -146,8 +146,8 @@ const TransferCalculator = () => {
     const pointsParam = params.get("points");
 
     if (pointsParam && !points) {
-      const parsed = parseInt(pointsParam, 10);
-      if (!isNaN(parsed) && parsed > 0) {
+      const parsed = Number(pointsParam);
+      if (Number.isSafeInteger(parsed) && parsed > 0) {
         setPoints(parsed.toString());
       }
     }
@@ -229,11 +229,18 @@ const TransferCalculator = () => {
   };
 
   const handlePointsChange = (event) => {
-    const value = Math.max(1, Number(event.target.value));
-    setPoints(value.toString());
+    setPoints(event.target.value);
   };
 
+  const amount = Number(points);
+  const invalidPoints = points !== "" && (!Number.isSafeInteger(amount) || amount < 1);
+
   const handleCalculate = async () => {
+    if (invalidPoints) {
+      showAlert("Enter a positive whole number of points.", "error");
+      return;
+    }
+
     if (!selectedBank || !selectedCard || !points || !region) {
       showAlert(
         "Please select a bank, card, and enter points amount.",
@@ -258,7 +265,7 @@ const TransferCalculator = () => {
     trackButtonClick("calculate_transfers", {
       bank: selectedBank,
       card: selectedCard,
-      points: Number(points),
+      points: amount,
       region,
     });
 
@@ -266,13 +273,13 @@ const TransferCalculator = () => {
       const result = await calculateTransferPartners({
         bank: selectedBank,
         card: selectedCard,
-        points: Number(points),
+        points: amount,
         // Also return other programs and partners reachable via another program
         include_indirect: true,
       });
       setCalculationResult(result);
       trackFormSubmission(true);
-      trackConversion("transfer_calculation", Number(points));
+      trackConversion("transfer_calculation", amount);
       recordCustomMetric("transfer_partners_found", result.total_partners);
     } catch (error) {
       console.error("Error calculating transfers:", error);
@@ -580,6 +587,11 @@ const TransferCalculator = () => {
                   type="number"
                   value={points}
                   onChange={handlePointsChange}
+                  onBlur={() => {
+                    if (points && !invalidPoints) setPoints(String(amount));
+                  }}
+                  error={invalidPoints}
+                  helperText={invalidPoints ? "Enter a positive whole number of points." : undefined}
                   required
                   slotProps={{
                     input: {
