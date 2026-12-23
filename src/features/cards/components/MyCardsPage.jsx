@@ -279,7 +279,7 @@ function MyCardsPage() {
       bank: updatedCard.bank,
       cardName: updatedCard.cardName,
       country,
-      ...(updatedCard.network !== undefined && { network: updatedCard.network }),
+      ...(updatedCard.network && { network: updatedCard.network }),
       ...(updatedCard.lastFourDigits !== undefined && { lastFourDigits: updatedCard.lastFourDigits }),
       ...(updatedCard.billingDate !== undefined && { billingDate: updatedCard.billingDate }),
       ...(updatedCard.limit !== undefined && { limit: updatedCard.limit }),
