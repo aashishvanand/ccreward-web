@@ -70,14 +70,15 @@ const REGION_CURRENCY_MAP = {
   // Add more regions as needed
 };
 
-// Header bar colour, derived from the theme. One value serves both schemes:
-// light's primary.main and dark's primary.dark are both #2563EB (dark's
-// brighter primary.main would drop white text below 4.5:1 contrast).
+// Header bar colour, derived from the theme: light's primary.main and dark's
+// primary.dark are both #2563EB (dark's brighter primary.main would drop white text
+// below 4.5:1 contrast). Opaque, and nav items are shaded darker rather than faded,
+// so the text keeps that contrast.
 const getHeaderSx = (theme) => ({
-  backdropFilter: "blur(20px)",
-  backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.9)`,
+  backgroundColor: theme.vars.palette.primary.main,
   color: theme.vars.palette.primary.contrastText,
   borderBottom: "1px solid rgba(255, 255, 255, 0.1)",
+  ...theme.applyStyles("dark", { backgroundColor: theme.vars.palette.primary.dark }),
 });
 
 const headerVariants = {
@@ -341,9 +342,8 @@ function Header() {
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
               sx={{
-                backgroundColor: active ? "rgba(255, 255, 255, 0.15)" : "transparent",
-                color: active ? "inherit" : "rgba(255, 255, 255, 0.8)",
-                "&:hover": { backgroundColor: "rgba(255, 255, 255, 0.1)", color: "inherit" },
+                backgroundColor: active ? "rgba(0, 0, 0, 0.25)" : "transparent",
+                "&:hover": { backgroundColor: "rgba(0, 0, 0, 0.15)" },
               }}
             >
               {icon}
@@ -373,14 +373,10 @@ function Header() {
               borderRadius: 2,
               textTransform: "none",
               fontWeight: active ? 600 : 400,
-              backgroundColor: active
-                ? "rgba(255, 255, 255, 0.1)"
-                : "transparent",
-              color: active ? "inherit" : "rgba(255, 255, 255, 0.8)",
-              transition: "background-color 0.3s ease-in-out, color 0.3s ease-in-out, transform 0.3s ease-in-out",
+              backgroundColor: active ? "rgba(0, 0, 0, 0.25)" : "transparent",
+              transition: "background-color 0.3s ease-in-out, transform 0.3s ease-in-out",
               "&:hover": {
-                backgroundColor: "rgba(255, 255, 255, 0.1)",
-                color: "inherit",
+                backgroundColor: "rgba(0, 0, 0, 0.15)",
                 transform: "translateY(-1px)",
               },
             }}
@@ -704,7 +700,7 @@ function Header() {
                       color: "inherit",
                       "&:hover": {
                         borderColor: "white",
-                        backgroundColor: "rgba(255, 255, 255, 0.1)",
+                        backgroundColor: "rgba(0, 0, 0, 0.15)",
                       },
                     }}
                   >

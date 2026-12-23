@@ -127,6 +127,7 @@ const TopSearchs = ({ region: regionProp = null }) => {
         </Typography>
         <Typography
           variant="h6"
+          component="p"
           sx={{
             color: "text.secondary",
             mb: 3
@@ -223,6 +224,7 @@ const TopSearchs = ({ region: regionProp = null }) => {
                 <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
                   <Typography
                     variant="h6"
+                    component="p"
                     sx={{
                       fontSize: "1.2rem",
                       fontWeight: 600,
@@ -273,6 +275,7 @@ const TopSearchs = ({ region: regionProp = null }) => {
                   <Box sx={{ flex: 1 }}>
                     <Typography
                       variant="subtitle1"
+                      component="h3"
                       sx={{ fontWeight: 600, lineHeight: 1.2 }}
                     >
                       {card.bank}

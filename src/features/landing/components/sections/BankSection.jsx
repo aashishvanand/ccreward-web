@@ -37,7 +37,7 @@ const BankSection = ({ region: regionProp, banksWithoutLogo = [], tileBg = "back
   return (
     <Box sx={{ py: 8 }}>
       <Container maxWidth="lg">
-        <Typography variant="h3" align="center" gutterBottom sx={{ mb: 6 }}>
+        <Typography variant="h3" component="h2" align="center" gutterBottom sx={{ mb: 6 }}>
           Supported Banks{regionName ? ` ${regionName}` : ""}
         </Typography>
         <Grid
@@ -116,7 +116,7 @@ const BankSection = ({ region: regionProp, banksWithoutLogo = [], tileBg = "back
                       </Box>
                     )}
                   </Box>
-                  <Typography variant="subtitle2" align="center" sx={{ lineHeight: 1.3 }}>
+                  <Typography variant="subtitle2" component="span" align="center" sx={{ lineHeight: 1.3 }}>
                     {bankDisplayName(bank.bank)}
                   </Typography>
                 </Card>
