@@ -20,6 +20,7 @@ import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import TopCardsGrid from "../../top-cards/components/TopCardsGrid";
 import { useAuth } from "@/core/providers/AuthContext";
+import { blockedSignInMessage } from "@/core/utils/authErrors";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { m } from "framer-motion";
@@ -278,11 +279,14 @@ const BankPage = ({ bank, cards }) => {
         sign_in_duration: Math.round(signInDuration),
       });
 
-      setAlert({
-        open: true,
-        message: "Failed to sign in. Please try again.",
-        severity: "error",
-      });
+      // AuthProvider already shows why a blocked sign-in was refused
+      if (!blockedSignInMessage(error)) {
+        setAlert({
+          open: true,
+          message: "Failed to sign in. Please try again.",
+          severity: "error",
+        });
+      }
     }
   };
 
