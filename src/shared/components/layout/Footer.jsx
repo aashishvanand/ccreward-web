@@ -84,6 +84,7 @@ const EXPLORE_LINKS = [
   // Region-specific: resolved in Footer to /in/howto or /sg/howto
   { href: "/howto", label: "How-to Guides" },
   { href: "/faq", label: "FAQs" },
+  { href: "/support", label: "Support" },
 ];
 
 const LEGAL_LINKS = [
