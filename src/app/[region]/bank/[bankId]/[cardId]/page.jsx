@@ -1,3 +1,4 @@
+import { regionName } from '@/core/config/regions';
 import CardClient from './CardClient';
 import cardsIN from '@/data/cards_in.json';
 import cardsSG from '@/data/cards_sg.json';
@@ -16,8 +17,8 @@ export const dynamicParams = false;
 const BASE_URL = 'https://ccreward.app';
 
 const REGION_DATA = {
-  in: { cards: cardsIN, categories: categoriesIN, summaries: summaryIN, countryName: 'India' },
-  sg: { cards: cardsSG, categories: categoriesSG, summaries: summarySG, countryName: 'Singapore' },
+  in: { cards: cardsIN, categories: categoriesIN, summaries: summaryIN },
+  sg: { cards: cardsSG, categories: categoriesSG, summaries: summarySG },
 };
 
 export async function generateStaticParams() {
@@ -44,7 +45,7 @@ function resolveCard(params) {
   const cardName = findBySlug(regionData.cards.issuers[bankKey].cards, cardId);
   if (!cardName) return null;
 
-  return { region, bankKey, cardName, ...regionData };
+  return { region, bankKey, cardName, countryName: regionName(region), ...regionData };
 }
 
 export async function generateMetadata({ params }) {

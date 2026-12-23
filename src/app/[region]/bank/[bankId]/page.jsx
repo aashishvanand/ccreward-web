@@ -1,3 +1,4 @@
+import { regionName } from '@/core/config/regions';
 import BankClient from './BankClient';
 import cardsIN from '@/data/cards_in.json';
 import cardsSG from '@/data/cards_sg.json';
@@ -8,17 +9,18 @@ import { bankDisplayName } from '@/core/utils/bankNames';
 
 export const dynamicParams = false;
 
+const CARDS = { in: cardsIN, sg: cardsSG };
+
 export async function generateStaticParams() {
-  return [
-    ...Object.keys(cardsIN.issuers).map(bank => ({ region: 'in', bankId: slugify(bank) })),
-    ...Object.keys(cardsSG.issuers).map(bank => ({ region: 'sg', bankId: slugify(bank) })),
-  ];
+  return Object.entries(CARDS).flatMap(([region, { issuers }]) =>
+    Object.keys(issuers).map(bank => ({ region, bankId: slugify(bank) }))
+  );
 }
 
 export async function generateMetadata({ params }) {
   const { region, bankId } = await params;
-  const cardsData = region === 'sg' ? cardsSG : cardsIN;
-  const countryName = region === 'sg' ? 'Singapore' : 'India';
+  const cardsData = CARDS[region];
+  const countryName = regionName(region);
 
   const bank = findBySlug(Object.keys(cardsData.issuers), bankId);
   if (!bank) return {};
@@ -49,14 +51,10 @@ export async function generateMetadata({ params }) {
   };
 }
 
-function getCardsData(region) {
-  return region === 'sg' ? cardsSG : cardsIN;
-}
-
 export default async function BankPage({ params }) {
   const { region, bankId } = await params;
-  const cardsData = getCardsData(region);
-  const countryName = region === 'sg' ? 'Singapore' : 'India';
+  const cardsData = CARDS[region];
+  const countryName = regionName(region);
 
   const bank = findBySlug(Object.keys(cardsData.issuers), bankId);
   if (!bank) {

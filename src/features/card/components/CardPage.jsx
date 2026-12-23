@@ -52,6 +52,7 @@ import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { fetchCardDetails, fetchCardGoals } from "@/core/services/api";
 import { getFirebaseAuth } from "@/firebase";
 import TiltCard from "@/shared/components/ui/TiltCard";
+import { formatRegionMoney } from "@/core/config/regions";
 import Footer from "@/shared/components/layout/Footer";
 import Header from "@/shared/components/layout/Header";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
@@ -63,11 +64,7 @@ import SignInDialog from "@/shared/components/auth/SignInDialog";
 const formatCurrency = (amount, country) => {
   if (amount === "NA" || amount === undefined || amount === null) return "N/A";
   if (amount === 0) return "FREE";
-  return new Intl.NumberFormat(country === "in" ? "en-IN" : "en-SG", {
-    style: "currency",
-    currency: country === "in" ? "INR" : "SGD",
-    maximumFractionDigits: 0,
-  }).format(amount);
+  return formatRegionMoney(amount, country);
 };
 
 const isAccessAvailable = (access) => {

@@ -18,30 +18,26 @@ import {
   alpha,
 } from "@mui/material";
 import { LocationOn, VpnKey } from "@mui/icons-material";
+import { REGION_CODES, REGION_CONFIG } from "@/core/config/regions";
+
+const regions = REGION_CODES.map((code) => ({
+  code,
+  name: REGION_CONFIG[code].name,
+  flag: REGION_CONFIG[code].flag,
+  description: `Access ${REGION_CONFIG[code].adjective} credit cards and rewards`,
+}));
+
+// "India and Singapore"
+const regionNames = new Intl.ListFormat("en").format(regions.map(({ name }) => name));
 
 const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
   const [selectedRegion, setSelectedRegion] = useState(null);
   const [showVpnNotice, setShowVpnNotice] = useState(false);
   const theme = useTheme();
 
-  const regions = [
-    {
-      code: "IN",
-      name: "India",
-      flag: "🇮🇳",
-      description: "Access Indian credit cards and rewards",
-    },
-    {
-      code: "SG",
-      name: "Singapore",
-      flag: "🇸🇬",
-      description: "Access Singapore credit cards and rewards",
-    },
-  ];
-
   useEffect(() => {
-    // Show VPN notice if detected country is not IN or SG
-    if (detectedCountry && !["IN", "SG"].includes(detectedCountry)) {
+    // Show the notice when the detected country isn't supported
+    if (detectedCountry && !REGION_CODES.includes(detectedCountry)) {
       setShowVpnNotice(true);
     }
   }, [detectedCountry]);
@@ -60,7 +56,7 @@ const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
 
   const getNoticeMessage = () => {
     if (detectedCountry) {
-      return `We detected you're browsing from ${detectedCountry}. Since ccreward currently supports India and Singapore, please select the region most relevant to you.`;
+      return `We detected you're browsing from ${detectedCountry}. Since ccreward currently supports ${regionNames}, please select the region most relevant to you.`;
     }
     return "We couldn't detect your location. Please select your region to continue.";
   };

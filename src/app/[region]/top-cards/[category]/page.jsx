@@ -1,3 +1,4 @@
+import { REGION_SLUGS, regionAlternates, regionName } from '@/core/config/regions';
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import TopCardsPage from '@/features/top-cards/components/TopCardsPage';
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }) {
     const categoryName = resolveCategory(region, category);
     if (!categoryName) return {};
 
-    const countryName = region === 'sg' ? 'Singapore' : 'India';
+    const countryName = regionName(region);
 
     const isNew = categoryName === 'Newly Added';
     const title = isNew
@@ -39,12 +40,9 @@ export async function generateMetadata({ params }) {
         ? `Credit cards in ${countryName} added to ccreward in the last 3 months. Compare their rewards and benefits.`
         : `Find the best credit cards for ${categoryName} in ${countryName}. Compare top rated cards for ${categoryName} spending and maximize your rewards.`;
 
-    // hreflang only when the category exists in both regions
-    const alternateLanguages = resolveCategory('in', category) && resolveCategory('sg', category)
-        ? {
-            'en-IN': `${commonMetadata.baseUrl}${categoryPath('in', categoryName)}`,
-            'en-SG': `${commonMetadata.baseUrl}${categoryPath('sg', categoryName)}`,
-        }
+    // hreflang only when the category exists in every region
+    const alternateLanguages = REGION_SLUGS.every((slug) => resolveCategory(slug, category))
+        ? regionAlternates((slug) => categoryPath(slug, categoryName), commonMetadata.baseUrl)
         : null;
 
     return generateMetadataHelper({
@@ -63,7 +61,7 @@ export default async function TopCardsCategory({ params }) {
         notFound();
     }
 
-    const countryName = region === 'sg' ? 'Singapore' : 'India';
+    const countryName = regionName(region);
     const { categories, images } = getData(region);
 
     return (

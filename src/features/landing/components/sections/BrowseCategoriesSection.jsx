@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Box, Container, Typography, Chip, Button } from "@mui/material";
 import { categoryPath } from "@/core/utils/slug";
+import { REGION_CONFIG } from "@/core/config/regions";
 
 /**
  * Links to every "best cards for <category>" page for the region.
@@ -10,8 +11,9 @@ import { categoryPath } from "@/core/utils/slug";
  */
 const BrowseCategoriesSection = ({ region, categories = [] }) => {
   if (!categories.length) return null;
-  const code = region === "SG" ? "sg" : "in";
-  const countryName = region === "SG" ? "Singapore" : "India";
+  const supported = REGION_CONFIG[region] ? region : "IN";
+  const code = supported.toLowerCase();
+  const countryName = REGION_CONFIG[supported].name;
 
   return (
     <Box sx={{ py: 8 }}>

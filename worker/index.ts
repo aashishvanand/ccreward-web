@@ -9,6 +9,7 @@ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } fr
 import type { ImageConfig } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { slugify, safeDecode } from "../src/core/utils/slug.js";
+import { REGION_SLUGS } from "../src/core/config/regions.js";
 import cardsIN from "../src/data/cards_in.json";
 import cardsSG from "../src/data/cards_sg.json";
 import categoriesIN from "../src/data/cardCategories_in.json";
@@ -43,10 +44,11 @@ interface Env {
 //   "/sg/bank/sc/simply-cash"           -> "/sg/bank/sc/simplycash"          (renamed: same words, different spacing)
 // Only redirects to pages that exist: anything else falls through to a real 404,
 // since a 301 to a 404 is reported as a 404 anyway and wastes a crawl.
-const REGIONS = ["in", "sg"] as const;
-type Region = (typeof REGIONS)[number];
+// A new region also needs its data in SLUG_INDEX below
+type Region = "in" | "sg";
+const REGIONS = REGION_SLUGS as Region[];
 
-const SLUG_ROUTE = /^\/(in|sg)\/(bank|top-cards)\/(.+?)\/?$/;
+const SLUG_ROUTE = new RegExp(`^/(${REGIONS.join("|")})/(bank|top-cards)/(.+?)/?$`);
 const HASH_SUFFIX = /:[a-z0-9]{4,8}(?::\d+)?$/i;
 
 // "simply-cash" and "simplycash" name the same card

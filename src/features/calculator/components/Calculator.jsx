@@ -145,9 +145,9 @@ function Calculator() {
   }, [user, loading]);
 
   const handleAddCard = useCallback(async () => {
-    if (user) {
+    if (user && region) {
       try {
-        const country = localStorage.getItem('app-region')?.toLowerCase() || 'in';
+        const country = region.toLowerCase();
         const apiPayload = {
           bank: selectedBank,
           cardName: selectedCard,
@@ -172,7 +172,7 @@ function Calculator() {
         });
       }
     }
-  }, [user, selectedBank, selectedCard]);
+  }, [user, region, selectedBank, selectedCard]);
 
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     handleBankChange(bank);

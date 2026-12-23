@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
+import { REGION_SLUGS } from '../src/core/config/regions.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,29 +29,21 @@ const API_BASE_URL = `${BASE_URL}/v4/static/`;
 const DATA_DIR = path.join(__dirname, '../src/data');
 const API_KEY = process.env.STATIC_DATA_API_KEY;
 
-const FILES_TO_FETCH = [
-    'banks_in.json',
-    'banks_sg.json',
-    'bankImages_in.json',
-    'bankImages_sg.json',
-    'cardCategories_in.json',
-    'cardCategories_sg.json',
-    'cardImages_in.json',
-    'cardImages_sg.json',
-    'cards_in.json',
-    'cards_sg.json',
-    'transfer_airline_in.json',
-    'transfer_airline_sg.json',
-    'transfer_hotel_in.json',
-    'transfer_hotel_sg.json'
-];
+const forEachRegion = (names) => names.flatMap((name) => REGION_SLUGS.map((region) => `${name}_${region}.json`));
+
+const FILES_TO_FETCH = forEachRegion([
+    'banks',
+    'bankImages',
+    'cardCategories',
+    'cardImages',
+    'cards',
+    'transfer_airline',
+    'transfer_hotel',
+]);
 
 // Fetched if available; when the API doesn't serve them (yet), an empty list is written so the
 // pages that import them still build and simply leave that content out.
-const OPTIONAL_FILES = [
-    'cardSummary_in.json',
-    'cardSummary_sg.json',
-];
+const OPTIONAL_FILES = forEachRegion(['cardSummary']);
 
 if (!API_KEY) {
     console.warn('⚠️ STATIC_DATA_API_KEY is not set. Skipping data fetch.');

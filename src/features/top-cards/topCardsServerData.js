@@ -22,5 +22,5 @@ export const TOP_CARDS_DATA = {
 };
 
 export function getTopCardsData(region = 'in') {
-    return region?.toLowerCase() === 'sg' ? TOP_CARDS_DATA.sg : TOP_CARDS_DATA.in;
+    return TOP_CARDS_DATA[region?.toLowerCase()] ?? TOP_CARDS_DATA.in;
 }

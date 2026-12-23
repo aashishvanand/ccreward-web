@@ -1,3 +1,4 @@
+import { regionName, regionStaticParams, regionAlternates } from '@/core/config/regions';
 import { Suspense } from 'react';
 import TopCardsPage from '@/features/top-cards/components/TopCardsPage';
 import { generateMetadata as generateMetadataHelper, pageMetadata, commonMetadata } from '@/shared/components/seo';
@@ -10,16 +11,11 @@ import { getTopCardsData as getData } from '@/features/top-cards/topCardsServerD
 // Unknown regions (/us/howto, /IN/top-cards) are 404s, not duplicate pages
 export const dynamicParams = false;
 
-export async function generateStaticParams() {
-    return [
-        { region: 'in' },
-        { region: 'sg' },
-    ];
-}
+export const generateStaticParams = regionStaticParams;
 
 export async function generateMetadata({ params }) {
     const { region } = await params;
-    const countryName = region === 'sg' ? 'Singapore' : 'India';
+    const countryName = regionName(region);
 
     let title = `Top Credit Cards in ${countryName} - Compare Best Rewards Cards`;
     let description = `Discover and compare the best credit cards in ${countryName}. Find cards with the highest rewards, cashback, and benefits for your spending habits.`;
@@ -29,17 +25,14 @@ export async function generateMetadata({ params }) {
         title,
         description,
         path: `/${region}/top-cards`,
-        alternateLanguages: {
-            'en-IN': `${commonMetadata.baseUrl}/in/top-cards`,
-            'en-SG': `${commonMetadata.baseUrl}/sg/top-cards`,
-        },
+        alternateLanguages: regionAlternates((slug) => `/${slug}/top-cards`, commonMetadata.baseUrl),
     });
 }
 
 export default async function TopCards({ params }) {
     const { region } = await params;
 
-    const countryName = region === 'sg' ? 'Singapore' : 'India';
+    const countryName = regionName(region);
     const { categories, images } = getData(region);
 
     return (

@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { bankPath, cardPath, categoryPath } from '../src/core/utils/slug.js';
+import { REGION_SLUGS as REGIONS } from '../src/core/config/regions.js';
 import { TOOL_SLUGS } from '../src/features/tools/toolSlugs.js';
 
 const BASE_URL = 'https://ccreward.app';
@@ -19,8 +20,6 @@ const SITEMAP_PATH = path.join(ROOT_DIR, 'public/sitemap.xml');
 // so <lastmod> only moves when a page's content actually changes, not on every
 // build (Google ignores lastmod values that are consistently inaccurate).
 const LASTMOD_PATH = path.join(__dirname, 'sitemap-lastmod.json');
-
-const REGIONS = ['in', 'sg'];
 
 function readJson(filePath) {
     try {
@@ -73,8 +72,9 @@ function generateSitemap() {
     // ===== Static pages =====
     addSourceUrl('/', ['src/app/page.jsx', 'src/app/HomeClient.jsx', 'src/features/landing', 'src/shared/constants/seo.js']);
     addSourceUrl('/faq', ['src/app/faq']);
-    addSourceUrl('/in/howto', ['src/app/[region]/howto']);
-    addSourceUrl('/sg/howto', ['src/app/[region]/howto']);
+    for (const region of REGIONS) {
+        addSourceUrl(`/${region}/howto`, ['src/app/[region]/howto']);
+    }
     addSourceUrl('/privacy', ['src/app/privacy']);
     addSourceUrl('/terms', ['src/app/terms']);
     addSourceUrl('/accessibility', ['src/app/accessibility']);
