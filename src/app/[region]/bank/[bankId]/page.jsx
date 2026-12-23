@@ -4,6 +4,7 @@ import cardsSG from '@/data/cards_sg.json';
 import { notFound } from 'next/navigation';
 import { slugify, findBySlug, bankPath, cardPath } from '@/core/utils/slug';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
+import { bankDisplayName } from '@/core/utils/bankNames';
 
 export const dynamicParams = false;
 
@@ -23,8 +24,9 @@ export async function generateMetadata({ params }) {
   if (!bank) return {};
   const cards = cardsData.issuers[bank].cards || [];
 
-  const title = `${bank} Credit Cards - Best ${bank} Cards of ${new Date().getFullYear()}`;
-  const description = `Compare all ${cards.length} ${bank} credit cards in ${countryName}. Find the best ${bank} card for your spending, calculate rewards, check lounge access and maximize your benefits with ccreward.`;
+  const bankName = bankDisplayName(bank);
+  const title = `${bankName} Credit Cards in ${countryName} - Best ${bankName} Cards of ${new Date().getFullYear()}`;
+  const description = `Compare all ${cards.length} ${bankName} credit cards in ${countryName}. Find the best ${bankName} card for your spending, calculate rewards, check lounge access and maximize your benefits with ccreward.`;
   const url = `https://ccreward.app${bankPath(region, bank)}`;
 
   return {
@@ -62,11 +64,12 @@ export default async function BankPage({ params }) {
   }
   const cards = cardsData.issuers[bank].cards || [];
 
+  const bankName = bankDisplayName(bank);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    "name": `${bank} Credit Cards in ${countryName}`,
-    "description": `Compare and find the best ${bank} credit cards in ${countryName}. ${cards.length} cards available.`,
+    "name": `${bankName} Credit Cards in ${countryName}`,
+    "description": `Compare and find the best ${bankName} credit cards in ${countryName}. ${cards.length} cards available.`,
     "url": `https://ccreward.app${bankPath(region, bank)}`,
     "mainEntity": {
       "@type": "ItemList",
@@ -75,7 +78,7 @@ export default async function BankPage({ params }) {
         "@type": "ListItem",
         "position": index + 1,
         "url": `https://ccreward.app${cardPath(region, bank, card)}`,
-        "name": `${bank} ${card}`
+        "name": `${bankName} ${card}`
       }))
     }
   };
