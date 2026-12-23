@@ -1,5 +1,6 @@
 import { getTurnstileToken } from './turnstile';
-import { handleSuccessHeaders, handleLimitExceeded } from './usageLimitService';
+import { handleSuccessHeaders, handleLimitExceeded, applyServerLimits, getFeatureMeta, mapBackendFeatureName } from './usageLimitService';
+import { formatResetTime } from '../utils/resetTime';
 import { initAppCheck } from '@/firebase';
 import { safeSetItem } from '@/core/utils/storage';
 
@@ -209,7 +210,7 @@ const requestOnce = async (config) => {
     }
 
     if (response.ok) {
-        handleSuccessHeaders(responseHeaders);
+        handleSuccessHeaders(responseHeaders, config.url);
         return { data: body, headers: responseHeaders, status: response.status };
     }
 
@@ -263,7 +264,7 @@ const request = async (config) => {
             if (error.response?.status === 429) {
                 const code = error.response.data?.code || error.response.data?.error;
                 if (code === 'FEATURE_LIMIT_EXCEEDED') {
-                    handleLimitExceeded(error.response.headers);
+                    handleLimitExceeded(error.response.headers, error.response.data, config.url);
                 }
             }
 
@@ -286,12 +287,20 @@ export const api = {
     delete: (url, config = {}) => request({ ...config, method: 'delete', url, data: config.data }),
 };
 
+// An error with our own words. It keeps what kind of failure it was (status, isNetwork,
+// isTimeout) but not the response, so the server's text is never shown by mistake.
+const friendlyError = (message, error) => Object.assign(new Error(message), {
+    status: error.response?.status,
+    isNetwork: Boolean(error.isNetwork),
+    isTimeout: Boolean(error.isTimeout),
+});
+
 // Handle API errors
 const handleApiError = (error) => {
     console.error("API Error:", error.response ? error.response.data : error.message);
 
     if (error.code === 'ECONNABORTED') {
-        throw new Error("Request timed out. Please check your internet connection and try again.");
+        throw friendlyError("Request timed out. Please check your internet connection and try again.", error);
     }
 
     // Currency-specific errors from v4 API
@@ -299,7 +308,7 @@ const handleApiError = (error) => {
         const body = error.response.data;
         const code = body?.code || body?.error;
         if (code === 'UNSUPPORTED_CURRENCY') {
-            throw new Error("Unsupported currency. Please select a valid currency and try again.");
+            throw friendlyError("Unsupported currency. Please select a valid currency and try again.", error);
         }
     }
 
@@ -307,30 +316,41 @@ const handleApiError = (error) => {
         const body = error.response.data;
         const code = body?.code || body?.error;
         if (code === 'EXCHANGE_RATES_UNAVAILABLE') {
-            throw new Error("Exchange rates are temporarily unavailable. Please try again later or use your local currency.");
+            throw friendlyError("Exchange rates are temporarily unavailable. Please try again later or use your local currency.", error);
         }
     }
 
     if (error.response && error.response.status === 429) {
         const body = error.response.data;
-        const message = body?.message || body?.error || '';
-        if (typeof message === 'string' && message.toLowerCase().includes('daily limit')) {
-            throw new Error("Daily limit reached. Please use the ccreward app for more.");
+        // A feature's daily free limit (featureLimiter in ccreward-api): match the code, not
+        // the wording, and show the server's reset time in the visitor's own time zone
+        if ((body?.code || body?.error) === 'FEATURE_LIMIT_EXCEEDED') {
+            const feature = mapBackendFeatureName(body.feature);
+            const unit = feature ? getFeatureMeta(feature).unitName : 'uses';
+            const resetText = formatResetTime(body.resetAt);
+            const limitError = friendlyError(
+                `You've used today's free ${unit}.`
+                + (resetText ? ` They reset at ${resetText}.` : '')
+                + ' Get the ccreward app or Premium for more.',
+                error
+            );
+            limitError.limitReached = { feature, resetAt: body.resetAt || null, upgrade: Boolean(body.upgrade) };
+            throw limitError;
         }
         const limit = body?.limit;
         const period = body?.period;
         if (limit && period) {
-            throw new Error(`Too many requests. Limited to ${limit} per ${period}.`);
+            throw friendlyError(`Too many requests. Limited to ${limit} per ${period}.`, error);
         }
-        throw new Error("You've made too many requests. Please take a coffee break and try again later.");
+        throw friendlyError("Too many requests right now. Please wait a minute and try again.", error);
     }
 
     if (error.response && error.response.status === 401) {
-        throw new Error("Please sign in first, then try again.");
+        throw friendlyError("Please sign in first, then try again.", error);
     }
 
     if (!error.response && error.request) {
-        throw new Error("Network error. Please check your internet connection.");
+        throw friendlyError("Network error. Please check your internet connection.", error);
     }
 
     throw error;
@@ -683,6 +703,45 @@ export const fetchCardGoals = async (bank, card, country) => {
 // Only the authenticated user can access their own cards. The country a card belongs to is also
 // sent as ?country=, so the query can't follow a region picked in another tab.
 
+// This account's daily limits from the server (GET /v4/config/limits, signed in only).
+// Stored as the last-known values the limit UI reads; failures keep the old values.
+let serverLimitsPromise = null;
+export const refreshServerLimits = ({ force = false } = {}) => {
+    if (serverLimitsPromise && !force) return serverLimitsPromise;
+    const thisRequest = request({ method: 'get', url: '/config/limits' })
+        .then(({ data, headers }) => {
+            // An older request finishing late must not overwrite a newer account's limits
+            if (serverLimitsPromise === thisRequest) {
+                applyServerLimits(data, headers?.['x-feature-reset']);
+            }
+            return data;
+        })
+        .catch((error) => {
+            if (serverLimitsPromise === thisRequest) serverLimitsPromise = null;
+            console.warn('Could not load limits:', error?.message);
+            return null;
+        });
+    serverLimitsPromise = thisRequest;
+    return thisRequest;
+};
+
+/** Forget the fetched limits (sign-out): a request still in flight then stores nothing. */
+export const clearServerLimitsCache = () => {
+    serverLimitsPromise = null;
+};
+
+// MCP credit packs and prices for a country, from the server (GET /v4/payments/packages).
+// Returns { currency, packages: [{ id, credits, amountMinor }] } or null on failure.
+export const fetchCreditPackages = async (country) => {
+    try {
+        const { data } = await request({ method: 'get', url: '/payments/packages', params: { country } });
+        return data && Array.isArray(data.packages) ? data : null;
+    } catch (error) {
+        console.warn('Could not load credit packs:', error?.message);
+        return null;
+    }
+};
+
 /**
  * Add a card to the user's portfolio.
  * POST /v4/user/cards
@@ -749,7 +808,7 @@ export const getUserCards = async (country) => {
 // feedback schema accepts are copied through, and empty values are dropped.
 const FEEDBACK_FIELDS = [
     'vote', 'userFeedback', 'calculationId', 'calculationPayload',
-    'merchantName', 'mccCode', 'country', 'bin', 'bank', 'cardName', 'feedback',
+    'merchantName', 'mccCode', 'country', 'bin', 'bank', 'cardName', 'network', 'feedback',
 ];
 
 export const submitFeedback = async (payload = {}) => {

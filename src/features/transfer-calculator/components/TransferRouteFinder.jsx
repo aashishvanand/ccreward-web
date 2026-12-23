@@ -27,6 +27,7 @@ import { useRegion } from "@/core/providers/RegionContext";
 import { fetchTransferPrograms, findTransferRoutes } from "@/core/services/api";
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
+import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
 import { useAnalytics } from "@/core/hooks/useAnalytics";
 
 const CATEGORY_LABELS = { airline: "Airlines", hotel: "Hotels", other: "Other Programs" };
@@ -113,7 +114,8 @@ const RouteCard = ({ route }) => {
 const TransferRouteFinder = () => {
   const { region, isInitialized } = useRegion();
   const { isAuthenticated } = useAuth();
-  const { canUse, limitMessage } = useUsageLimit(RateLimitedFeature.TRANSFERS);
+  const { canUse } = useUsageLimit(RateLimitedFeature.TRANSFERS);
+  const [limitOpen, setLimitOpen] = useState(false);
   const { trackButtonClick } = useAnalytics();
 
   const [programs, setPrograms] = useState([]);
@@ -139,7 +141,7 @@ const TransferRouteFinder = () => {
   const handleSearch = async () => {
     if (!target) return;
     if (!canUse) {
-      setError(limitMessage);
+      setLimitOpen(true);
       return;
     }
 
@@ -155,7 +157,8 @@ const TransferRouteFinder = () => {
       });
       setResult(data);
     } catch (err) {
-      setError(err.message || "Could not find transfer routes. Please try again.");
+      if (err.limitReached || err.response?.data?.code === "FEATURE_LIMIT_EXCEEDED") setLimitOpen(true);
+      else setError(err.message || "Could not find transfer routes. Please try again.");
     } finally {
       setIsSearching(false);
     }
@@ -245,6 +248,11 @@ const TransferRouteFinder = () => {
         )}
 
         {error && <Alert severity="error">{error}</Alert>}
+        <LimitReachedCard
+          feature={RateLimitedFeature.TRANSFERS}
+          open={limitOpen}
+          onDismiss={() => setLimitOpen(false)}
+        />
 
         {result && (
           <Stack spacing={2}>
