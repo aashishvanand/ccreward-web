@@ -232,7 +232,7 @@ const TransferCalculator = () => {
     setPoints(event.target.value);
   };
 
-  const amount = Number(points);
+  const amount = /^\d+$/.test(points.trim()) ? Number(points) : NaN;
   const invalidPoints = points !== "" && (!Number.isSafeInteger(amount) || amount < 1);
 
   const handleCalculate = async () => {
@@ -584,7 +584,9 @@ const TransferCalculator = () => {
                 <TextField
                   fullWidth
                   label="Points to Transfer"
-                  type="number"
+                  // Not type="number": browsers report malformed drafts ("1e", "-") as "",
+                  // which hides them from validation and from the clear button.
+                  type="text"
                   value={points}
                   onChange={handlePointsChange}
                   onBlur={() => {
@@ -611,8 +613,7 @@ const TransferCalculator = () => {
                         </InputAdornment>
                       ),
                       inputProps: {
-                        min: 1,
-                        step: 1,
+                        inputMode: "numeric",
                       },
                     }
                   }}
