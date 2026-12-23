@@ -79,6 +79,7 @@ function generateSitemap() {
     addSourceUrl('/terms', ['src/app/terms']);
     addSourceUrl('/accessibility', ['src/app/accessibility']);
     addSourceUrl('/security', ['src/app/security', 'src/features/legal/components/SecurityPage.jsx']);
+    addSourceUrl('/support', ['src/app/support', 'src/features/support']);
     addSourceUrl('/mcp', ['src/app/mcp', 'src/features/mcp']);
     addSourceUrl('/tools', ['src/app/tools', 'src/features/tools']);
     for (const slug of TOOL_SLUGS) {
