@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getCurrencySymbol } from "@/core/utils/currency";
+import { REGION_SLUGS } from "@/core/config/regions";
 import {
   School as SchoolIcon,
   FiberNew as FiberNewIcon,
@@ -108,7 +109,8 @@ const TopCardsGrid = ({
   // Card links follow the page's region (/sg/... lists SG cards). The context
   // region is null during the server render, which used to emit /in/ links
   // for Singapore cards that crawlers then followed into 404s.
-  const pathRegion = usePathname()?.match(/^\/(in|sg)(?:\/|$)/)?.[1];
+  const pathSegment = usePathname()?.split("/")[1];
+  const pathRegion = REGION_SLUGS.includes(pathSegment) ? pathSegment : null;
   const linkRegion = pathRegion || region?.toLowerCase() || 'in';
   const [referralData, setReferralData] = useState({});
   const cols = isMobile ? 2 : isTablet ? 3 : 4;
