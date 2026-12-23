@@ -16,7 +16,7 @@ export default defineConfig((ctx) => {
 			return {
 				worker: {
 					name: "ccreward-web-dev",
-					compatibilityDate: "2026-03-06",
+					compatibilityDate: "2026-12-15",
 					compatibilityFlags: [
 						"nodejs_compat",
 					],
@@ -50,7 +50,7 @@ export default defineConfig((ctx) => {
 			return {
 				worker: {
 					name: "ccreward-web-prod",
-					compatibilityDate: "2026-03-06",
+					compatibilityDate: "2026-12-15",
 					compatibilityFlags: [
 						"nodejs_compat",
 					],
@@ -84,7 +84,7 @@ export default defineConfig((ctx) => {
 			return {
 				worker: {
 					name: "ccreward-web",
-					compatibilityDate: "2026-03-06",
+					compatibilityDate: "2026-12-15",
 					compatibilityFlags: [
 						"nodejs_compat",
 					],
