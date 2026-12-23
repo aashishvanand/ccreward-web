@@ -76,6 +76,13 @@ const pageVariants = {
   },
 };
 
+// Whole numbers from 1 up, digits only: Number() alone also reads "0x10" and "1e3".
+// NaN for anything else.
+const parsePoints = (text) => {
+  const value = /^\d+$/.test(text.trim()) ? Number(text) : NaN;
+  return Number.isSafeInteger(value) && value > 0 ? value : NaN;
+};
+
 const TransferCalculator = () => {
   const theme = useTheme();
   const { region, isInitialized } = useRegion();
@@ -146,8 +153,8 @@ const TransferCalculator = () => {
     const pointsParam = params.get("points");
 
     if (pointsParam && !points) {
-      const parsed = Number(pointsParam);
-      if (Number.isSafeInteger(parsed) && parsed > 0) {
+      const parsed = parsePoints(pointsParam);
+      if (!Number.isNaN(parsed)) {
         setPoints(parsed.toString());
       }
     }
@@ -232,8 +239,8 @@ const TransferCalculator = () => {
     setPoints(event.target.value);
   };
 
-  const amount = /^\d+$/.test(points.trim()) ? Number(points) : NaN;
-  const invalidPoints = points !== "" && (!Number.isSafeInteger(amount) || amount < 1);
+  const amount = parsePoints(points);
+  const invalidPoints = points !== "" && Number.isNaN(amount);
 
   const handleCalculate = async () => {
     if (invalidPoints) {
