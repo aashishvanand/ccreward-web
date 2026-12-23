@@ -152,7 +152,8 @@ const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
                 cursor: 'pointer',
                 border: 2,
                 borderColor: selectedRegion === region.code ? 'primary.main' : 'divider',
-                backgroundColor: (t) => selectedRegion === region.code ? alpha(t.palette.primary.main, 0.12) : t.palette.background.paper,
+                // the 'background.paper' path follows the active colour scheme; t.palette is always the light one
+                backgroundColor: selectedRegion === region.code ? (t) => alpha(t.palette.primary.main, 0.12) : 'background.paper',
                 transition: 'transform 0.3s ease-in-out, border-color 0.3s ease-in-out, box-shadow 0.3s ease-in-out, background-color 0.3s ease-in-out',
                 transform: selectedRegion === region.code ? 'scale(1.02)' : 'scale(1)',
                 boxShadow: selectedRegion === region.code ? 4 : 1,
