@@ -324,14 +324,15 @@ const handleApiError = (error) => {
         const body = error.response.data;
         // A feature's daily free limit (featureLimiter in ccreward-api): match the code, not
         // the wording, and show the server's reset time in the visitor's own time zone
-        if (body?.code === 'FEATURE_LIMIT_EXCEEDED') {
+        if ((body?.code || body?.error) === 'FEATURE_LIMIT_EXCEEDED') {
             const feature = mapBackendFeatureName(body.feature);
             const unit = feature ? getFeatureMeta(feature).unitName : 'uses';
             const resetText = formatResetTime(body.resetAt);
-            const limitError = new Error(
+            const limitError = friendlyError(
                 `You've used today's free ${unit}.`
                 + (resetText ? ` They reset at ${resetText}.` : '')
-                + ' Get the ccreward app or Premium for more.'
+                + ' Get the ccreward app or Premium for more.',
+                error
             );
             limitError.limitReached = { feature, resetAt: body.resetAt || null, upgrade: Boolean(body.upgrade) };
             throw limitError;
@@ -800,7 +801,7 @@ export const getUserCards = async () => {
 // feedback schema accepts are copied through, and empty values are dropped.
 const FEEDBACK_FIELDS = [
     'vote', 'userFeedback', 'calculationId', 'calculationPayload',
-    'merchantName', 'mccCode', 'country', 'bin', 'bank', 'cardName', 'feedback',
+    'merchantName', 'mccCode', 'country', 'bin', 'bank', 'cardName', 'network', 'feedback',
 ];
 
 export const submitFeedback = async (payload = {}) => {

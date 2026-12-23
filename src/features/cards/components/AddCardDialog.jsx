@@ -63,6 +63,8 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
         network: "",
       });
       setCards([]);
+      setBankInput("");
+      setCardInput("");
       fetchBankList();
     }
   }, [open, isInitialized, region]);
@@ -101,6 +103,7 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
 
   const handleBankChange = (event, newValue) => {
     setNewCard({ ...newCard, bank: newValue, cardName: "" });
+    setCardInput("");
     if (newValue) {
       fetchCardList(newValue);
     } else {
@@ -119,6 +122,12 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
   // Messages from this form's own checks, shown as written
   const showFormMessage = (message) => {
     setSnackbar({ open: true, message, severity: "warning" });
+  };
+
+  // Leaving a field empties text that isn't in the list (reason "blur"), and clicking
+  // "Request it" leaves the field, so keep what was typed for the request
+  const keepTyped = (setTyped) => (event, value, reason) => {
+    if (reason !== "blur") setTyped(value);
   };
 
   const handleRetry = () => {
@@ -192,7 +201,7 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
             <Autocomplete
               value={newCard.bank}
               onChange={handleBankChange}
-              onInputChange={(event, value) => setBankInput(value)}
+              onInputChange={keepTyped(setBankInput)}
               options={banks}
               disabled={isLoading}
               disableClearable
@@ -212,7 +221,7 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
             <Autocomplete
               value={newCard.cardName}
               onChange={handleCardChange}
-              onInputChange={(event, value) => setCardInput(value)}
+              onInputChange={keepTyped(setCardInput)}
               options={cards}
               disabled={!newCard.bank || isLoading}
               disableClearable
@@ -277,8 +286,9 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
       <MissingBankCardForm
         open={requestOpen}
         onClose={() => setRequestOpen(false)}
-        initialBank={newCard.bank || bankInput}
-        initialCard={newCard.cardName || cardInput}
+        startOnCard
+        initialBank={bankInput || newCard.bank}
+        initialCard={cardInput || newCard.cardName}
         initialNetwork={newCard.network}
         onSubmitSuccess={(message, severity) =>
           setSnackbar({ open: true, message, severity: severity || "success" })

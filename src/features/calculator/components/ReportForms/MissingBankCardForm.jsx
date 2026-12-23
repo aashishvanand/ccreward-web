@@ -29,20 +29,21 @@ import { useRegion, REGIONS } from "@/core/providers/RegionContext";
 import SignInButtons from "@/shared/components/auth/SignInButtons";
 import CardNetworkSelector from "@/features/cards/components/CardNetworkSelector";
 
-// Our own words for a failed send, never the server's text
+// Our own words for a failed send, never the server's text. api.js has already written
+// the message for these cases (see friendlyError).
 const sendErrorMessage = (error) => {
-  const status = error?.response?.status;
-  if (!status && error?.message?.startsWith("Network error")) return error.message;
-  if (!status && error?.message?.startsWith("Too many requests")) return error.message;
+  if (error?.isNetwork || error?.isTimeout || error?.status === 401 || error?.status === 429) {
+    return error.message;
+  }
   return "Couldn't send your request. Please try again.";
 };
 
 /**
  * Request a card that isn't listed (Figma: Cards / Request a card), or report a missing
  * merchant code. Needs sign-in, like the API. Opened from "Can't find your card?" it starts
- * on the card request, prefilled with what the user typed.
+ * on the card request (startOnCard), prefilled with what the user typed.
  */
-const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, initialBank = "", initialCard = "", initialNetwork = "" }) => {
+const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = false, initialBank = "", initialCard = "", initialNetwork = "" }) => {
   const theme = useTheme();
   const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
   const { region } = useRegion();
@@ -63,14 +64,16 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, initialBank = "",
   // Opened from "Can't find your card?": go straight to the card request, prefilled
   useEffect(() => {
     if (!open) return;
-    if (initialBank || initialCard) {
+    // A request that finished after the form was closed must not show its confirmation now
+    setSentRequest(null);
+    if (startOnCard) {
       setReportType("bank_or_card");
       setBankName(initialBank);
       setCardName(initialCard);
       setNetwork(initialNetwork || "");
       setActiveStep(1);
     }
-  }, [open, initialBank, initialCard, initialNetwork]);
+  }, [open, startOnCard, initialBank, initialCard, initialNetwork]);
 
   const handleNext = () => {
     setActiveStep((prevActiveStep) => prevActiveStep + 1);

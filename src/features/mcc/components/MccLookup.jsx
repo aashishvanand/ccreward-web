@@ -32,8 +32,12 @@ const MccLookup = () => {
         setInitialMcc(new URLSearchParams(window.location.search).get('mcc') || '');
     }, []);
 
+    // A search made before sign-in finished, run once there is an account
+    const [pendingQuery, setPendingQuery] = useState('');
+
     const handleSearch = async (query) => {
         setSearchQuery(query);
+        setPendingQuery('');
         if (!query.trim()) {
             setResults([]);
             setHasSearched(false);
@@ -42,6 +46,7 @@ const MccLookup = () => {
 
         // Lookups need an account; signed out, the API refuses and the page showed "no results"
         if (!user) {
+            setPendingQuery(query);
             if (!loading) setSignInOpen(true);
             return;
         }
@@ -60,6 +65,11 @@ const MccLookup = () => {
             setIsLoading(false);
         }
     };
+
+    useEffect(() => {
+        if (user && pendingQuery) handleSearch(pendingQuery);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, pendingQuery]);
 
     const handleReportSuccess = (message, severity) => {
         // You might want to show a snackbar here

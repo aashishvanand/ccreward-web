@@ -80,6 +80,8 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
       setPackages(toPanelPackages(cached));
       setPacksState("ready");
     } else {
+      // Never leave another country's prices on screen
+      setPackages([]);
       setPacksState("loading");
     }
     fetchCreditPackages(region.toLowerCase()).then((data) => {
@@ -220,6 +222,12 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
       {packsState === "error" && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           Credit packs couldn&apos;t load right now. Please refresh the page to try again.
+        </Alert>
+      )}
+
+      {packsState === "ready" && packages.length === 0 && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Credit packs aren&apos;t available in your country yet.
         </Alert>
       )}
 
