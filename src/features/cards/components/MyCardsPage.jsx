@@ -126,7 +126,7 @@ function MyCardsPage() {
     try {
       setIsLoading(true);
       const currentRegion = region;
-      const fetchedCards = await getUserCards();
+      const fetchedCards = await getUserCards(currentRegion?.toLowerCase());
       const fetchDuration = performance.now() - startTime;
       setCards(fetchedCards);
       regionRef.current = currentRegion;

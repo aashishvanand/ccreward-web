@@ -680,7 +680,8 @@ export const fetchCardGoals = async (bank, card, country) => {
 
 // ─── User Cards (v4) ────────────────────────────────────────────────
 // All /v4/user/cards endpoints require Firebase JWT (set by the request core).
-// Only the authenticated user can access their own cards.
+// Only the authenticated user can access their own cards. The country a card belongs to is also
+// sent as ?country=, so the query can't follow a region picked in another tab.
 
 /**
  * Add a card to the user's portfolio.
@@ -688,7 +689,7 @@ export const fetchCardGoals = async (bank, card, country) => {
  */
 export const addUserCard = async (cardData) => {
     try {
-        const response = await api.post('/v4/user/cards', cardData);
+        const response = await api.post('/v4/user/cards', cardData, { params: { country: cardData.country } });
         return response.data;
     } catch (error) {
         return handleApiError(error);
@@ -702,7 +703,7 @@ export const addUserCard = async (cardData) => {
  */
 export const updateUserCard = async (cardData) => {
     try {
-        const response = await api.patch('/v4/user/cards', cardData);
+        const response = await api.patch('/v4/user/cards', cardData, { params: { country: cardData.country } });
         return response.data;
     } catch (error) {
         return handleApiError(error);
@@ -717,6 +718,7 @@ export const deleteUserCard = async ({ bank, cardName, country }) => {
     try {
         const response = await api.delete('/v4/user/cards', {
             data: { bank, cardName, country },
+            params: { country },
         });
         return response.data;
     } catch (error) {
@@ -726,15 +728,15 @@ export const deleteUserCard = async ({ bank, cardName, country }) => {
 
 /**
  * Get all cards for the authenticated user.
- * GET /v4/user/cards — the request core already appends the
- * user's current region as `?country=`, so no country needs to be passed here.
+ * GET /v4/user/cards?country= — pass the region on screen; without one the request
+ * core uses the saved region.
  * Returns a flat array (unwrapped from the `{ cards, count }` envelope), with
  * a synthesized `id` (`${bank}_${cardName}`) added to each card so existing
  * UI code that keyed off Firestore's document-key `id` keeps working.
  */
-export const getUserCards = async () => {
+export const getUserCards = async (country) => {
     try {
-        const response = await api.get('/v4/user/cards');
+        const response = await api.get('/v4/user/cards', { params: { country } });
         const cards = response.data?.cards ?? [];
         return cards.map((card) => ({ ...card, id: `${card.bank}_${card.cardName}` }));
     } catch (error) {

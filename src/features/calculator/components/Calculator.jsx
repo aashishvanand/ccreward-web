@@ -121,7 +121,7 @@ function Calculator() {
       if (user) {
         setIsFetchingUserData(true);
         try {
-          const fetchedCards = await getUserCards();
+          const fetchedCards = await getUserCards(region?.toLowerCase());
           setUserCards(fetchedCards);
           setError(null);
         } catch (err) {
