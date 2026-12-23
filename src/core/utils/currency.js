@@ -1,3 +1,5 @@
+import { REGION_CONFIG } from '../config/regions';
+
 // Supported currencies for the v4 API
 export const SUPPORTED_CURRENCIES = [
     'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'THB', 'MYR', 'INR', 'SGD',
@@ -34,10 +36,9 @@ const CURRENCY_NAMES = {
 };
 
 // Map region codes to their native currency
-const REGION_NATIVE_CURRENCY = {
-    IN: 'INR',
-    SG: 'SGD',
-};
+const REGION_NATIVE_CURRENCY = Object.fromEntries(
+    Object.entries(REGION_CONFIG).map(([code, { currency }]) => [code, currency])
+);
 
 /**
  * Get the currency symbol for a region code or currency code.

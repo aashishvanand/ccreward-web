@@ -10,6 +10,7 @@ import { useAuth } from "@/core/providers/AuthContext";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { getUserCardsShared } from "@/core/services/userCards";
+import { blockedSignInMessage } from "@/core/utils/authErrors";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { heroCandidates, HERO_CARD_COUNT } from "../heroCards";
 import { useRegion } from "@/core/providers/RegionContext";
@@ -410,7 +411,8 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
             "Pop-up was blocked by your browser. Please enable pop-ups and try again.",
           severity: "warning",
         });
-      } else {
+      } else if (!blockedSignInMessage(error)) {
+        // AuthProvider already shows why a blocked sign-in was refused
         setAlert({
           open: true,
           message: "Failed to sign in. Please try again.",
@@ -604,7 +606,7 @@ const MobileView = ({
       <Box sx={{ position: "relative", zIndex: 10 }}>
         <MinimalHeader />
         <Box
-          component="main"
+          component="main" id="main"
           sx={{
             flexGrow: 1,
             bgcolor: "background.default",
@@ -810,7 +812,7 @@ const DesktopView = ({
       <Box className="relative z-10">
         <Header />
 
-        <Box component="main">
+        <Box component="main" id="main">
         <Box component="section" data-section="hero">
           <HeroSection
             cardImages={cardImages}

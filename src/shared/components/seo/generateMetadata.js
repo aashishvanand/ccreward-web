@@ -1,11 +1,9 @@
-import { baseJsonLd } from "../../constants/jsonLd";
 import { commonMetadata } from "./metadataConfig";
 
 export function generateMetadata({
     title = commonMetadata.defaultTitle,
     description = commonMetadata.defaultDescription,
     path = "",
-    additionalJsonLd = null,
     alternateLanguages = null,
 }) {
     const url = `${commonMetadata.baseUrl}${path}`;
@@ -49,7 +47,6 @@ export function generateMetadata({
         },
         itunes: {
             appId: commonMetadata.appInfo.iosAppId,
-            appArgument: "myapp://",
         },
         verification: {
             other: {
@@ -57,14 +54,6 @@ export function generateMetadata({
             },
         }
     };
-
-    // Add JSON-LD if provided
-    if (additionalJsonLd) {
-        metadata.jsonLd = {
-            ...baseJsonLd,
-            "@graph": [...baseJsonLd["@graph"], ...additionalJsonLd],
-        };
-    }
 
     return metadata;
 }

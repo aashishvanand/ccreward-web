@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bankPath, cardPath, categoryPath } from '../src/core/utils/slug.js';
+import { REGION_SLUGS, regionName } from '../src/core/config/regions.js';
 import { bankDisplayName } from '../src/core/utils/bankNames.js';
 
 const BASE_URL = 'https://ccreward.app';
@@ -15,7 +16,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '../src/data');
 const OUT = path.join(__dirname, '../public/llms.txt');
 
-const COUNTRIES = { in: 'India', sg: 'Singapore' };
+const COUNTRIES = Object.fromEntries(REGION_SLUGS.map((slug) => [slug, regionName(slug)]));
 const TOP_PICKS = 3; // cards listed per category
 // Picked by date added, not ranked by reward value, so not listed under the rankings
 const NOT_RANKED = new Set(['Newly Added']);

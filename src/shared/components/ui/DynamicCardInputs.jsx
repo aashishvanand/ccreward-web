@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import {
   FormControl,
   FormLabel,
+  InputLabel,
   RadioGroup,
   FormControlLabel,
   Radio,
@@ -18,6 +19,26 @@ import {
 import InfoIcon from "@mui/icons-material/Info";
 import { deepEqual } from "@/core/utils/functions";
 
+// The legend must be the fieldset's first child to name the group. Floating it opts out of the
+// browser's special legend layout, so the help button can sit next to it.
+const fieldsetSx = {
+  mt: 2,
+  width: "100%",
+  flexDirection: "row",
+  flexWrap: "wrap",
+  alignItems: "center",
+  "& > legend": { float: "left" },
+};
+
+const HelpTooltip = ({ input }) =>
+  input.helperText ? (
+    <Tooltip title={input.helperText}>
+      <IconButton size="small" aria-label={`Info: ${input.label}`} sx={{ minWidth: 44, minHeight: 44 }}>
+        <InfoIcon fontSize="small" />
+      </IconButton>
+    </Tooltip>
+  ) : null;
+
 const DynamicCardInputs = ({
   cardConfig,
   onChange,
@@ -27,6 +48,8 @@ const DynamicCardInputs = ({
   const dynamicInputs = Array.isArray(cardConfig)
     ? cardConfig
     : cardConfig?.questions || [];
+  // Several cards can ask the same question on one page (Best Card)
+  const idPrefix = useId();
   const prevInputsRef = useRef(dynamicInputs);
 
   useEffect(() => {
@@ -81,30 +104,16 @@ const DynamicCardInputs = ({
           <FormControl
             key={input.name}
             component="fieldset"
-            sx={{ mt: 2, width: "100%" }}
-            slots={{ root: "fieldset" }}
+            sx={fieldsetSx}
           >
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-              }}
-            >
-              <FormLabel component="legend">{input.label}</FormLabel>
-              {input.helperText && (
-                <Tooltip title={input.helperText}>
-                  <IconButton size="small" aria-label={`Info: ${input.label}`} sx={{ minWidth: 44, minHeight: 44 }}>
-                    <InfoIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
-            </Box>
+            <FormLabel component="legend">{input.label}</FormLabel>
+            <HelpTooltip input={input} />
             <RadioGroup
-              aria-label={input.name}
               name={input.name}
               value={String(currentInputs[input.name] ?? input.value)}
               onChange={(e) => handleInputChange(input.name, e.target.value)}
               row
+              sx={{ flexBasis: "100%" }}
             >
               {input.options.map((option, optionIndex) => (
                 <FormControlLabel
@@ -119,62 +128,41 @@ const DynamicCardInputs = ({
         );
       case "select":
         return (
-          <FormControl key={input.name} fullWidth sx={{ mt: 2 }}>
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-              }}
-            >
-              <FormLabel component="legend">{input.label}</FormLabel>
-              {input.helperText && (
-                <Tooltip title={input.helperText}>
-                  <IconButton size="small" aria-label={`Info: ${input.label}`} sx={{ minWidth: 44, minHeight: 44 }}>
-                    <InfoIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
-            </Box>
-            <Select
-              value={currentInputs[input.name] ?? input.value}
-              onChange={(e) => handleInputChange(input.name, e.target.value)}
-              displayEmpty
-            >
-              <MenuItem value="">
-                <em>None</em>
-              </MenuItem>
-              {input.options.map((option, optionIndex) => (
-                <MenuItem key={optionIndex} value={option.value}>
-                  {option.label}
+          <Box key={input.name} sx={{ mt: 2, display: "flex", alignItems: "center" }}>
+            <FormControl fullWidth>
+              {/* shrink: displayEmpty always shows a value ("None") */}
+              <InputLabel id={`${idPrefix}${input.name}`} shrink>{input.label}</InputLabel>
+              <Select
+                labelId={`${idPrefix}${input.name}`}
+                label={input.label}
+                notched
+                value={currentInputs[input.name] ?? input.value ?? ""}
+                onChange={(e) => handleInputChange(input.name, e.target.value)}
+                displayEmpty
+              >
+                <MenuItem value="">
+                  <em>None</em>
                 </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+                {input.options.map((option, optionIndex) => (
+                  <MenuItem key={optionIndex} value={option.value}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <HelpTooltip input={input} />
+          </Box>
         );
       case "checkbox":
         return (
           <FormControl
             key={input.name}
             component="fieldset"
-            sx={{ mt: 2, width: "100%" }}
-            slots={{ root: "fieldset" }}
+            sx={fieldsetSx}
           >
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-              }}
-            >
-              <FormLabel component="legend">{input.label}</FormLabel>
-              {input.helperText && (
-                <Tooltip title={input.helperText}>
-                  <IconButton size="small" aria-label={`Info: ${input.label}`} sx={{ minWidth: 44, minHeight: 44 }}>
-                    <InfoIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
-            </Box>
-            <FormGroup>
+            <FormLabel component="legend">{input.label}</FormLabel>
+            <HelpTooltip input={input} />
+            <FormGroup sx={{ flexBasis: "100%" }}>
               {input.options.map((option, optionIndex) => (
                 <FormControlLabel
                   key={optionIndex}

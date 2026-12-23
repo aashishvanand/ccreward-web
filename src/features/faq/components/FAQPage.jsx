@@ -252,7 +252,7 @@ const FAQPage = () => {
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
         <Header />
-        <Container component="main" sx={{ py: 8, flexGrow: 1 }}>
+        <Container component="main" id="main" sx={{ py: 8, flexGrow: 1 }}>
           <Typography
             variant="h4"
             component="h1"

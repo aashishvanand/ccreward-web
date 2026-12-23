@@ -473,6 +473,7 @@ const TransferCalculator = () => {
         {/* --- MODIFICATION START --- */}
         {loading ? (
           <Box
+            component="main" id="main"
             sx={{
               display: "flex",
               justifyContent: "center",
@@ -485,7 +486,7 @@ const TransferCalculator = () => {
           </Box>
         ) : (
           <Container
-            component="main"
+            component="main" id="main"
             maxWidth="md"
             sx={{ mt: 4, mb: 4, flexGrow: 1 }}
           >

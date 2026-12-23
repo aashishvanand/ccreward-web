@@ -1,3 +1,4 @@
+import { regionName, regionStaticParams, regionAlternates } from '@/core/config/regions';
 import HomeClient from '../HomeClient';
 import { getLandingBrowseData } from '@/features/landing/landingBrowseData';
 import { getCardStats } from '@/core/utils/cardStats';
@@ -15,17 +16,12 @@ const HERO_CARDS = {
 // Only allow valid region values
 export const dynamicParams = false;
 
-export async function generateStaticParams() {
-    return [
-        { region: 'in' },
-        { region: 'sg' },
-    ];
-}
+export const generateStaticParams = regionStaticParams;
 
 export async function generateMetadata({ params }) {
     const resolvedParams = await params;
     const { region } = resolvedParams;
-    const countryName = region === 'sg' ? 'Singapore' : 'India';
+    const countryName = regionName(region);
     const { cards, banks } = getCardStats()[region.toUpperCase()];
     const cardCount = `${Math.floor(cards / 50) * 50}+`;
     const bankCount = `${Math.floor(banks / 5) * 5}+`;
@@ -40,10 +36,7 @@ export async function generateMetadata({ params }) {
         keywords: keywordsFor(region),
         alternates: {
             canonical: `https://ccreward.app/${region}`,
-            languages: {
-                'en-IN': 'https://ccreward.app/in',
-                'en-SG': 'https://ccreward.app/sg',
-            },
+            languages: regionAlternates((slug) => `/${slug}`),
         },
         openGraph: {
             title,
