@@ -684,14 +684,14 @@ function MyCardsPage() {
           <SpeedDialAction
             key="add"
             icon={<AddIcon />}
-            tooltipTitle="Add New Card"
+            slotProps={{ tooltip: { title: "Add New Card" } }}
             onClick={handleOpenAddDialog}
           />
           {cards.length > 0 && (
             <SpeedDialAction
               key="share"
               icon={<ShareIcon />}
-              tooltipTitle="Share Collection"
+              slotProps={{ tooltip: { title: "Share Collection" } }}
               onClick={handleOpenShareDialog}
             />
           )}

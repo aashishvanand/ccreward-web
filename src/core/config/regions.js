@@ -6,8 +6,8 @@
  * (search for "cards_sg.json", "cardImages_sg.json", "transfer_airline_sg.json" and friends).
  */
 export const REGION_CONFIG = {
-  IN: { name: 'India', flag: '🇮🇳', adjective: 'Indian', currency: 'INR', locale: 'en-IN' },
-  SG: { name: 'Singapore', flag: '🇸🇬', adjective: 'Singapore', currency: 'SGD', locale: 'en-SG' },
+  IN: { name: 'India', flag: '🇮🇳', adjective: 'Indian', currency: 'INR', locale: 'en-IN', exampleBanks: 'HDFC, ICICI, SBI, Axis, AMEX' },
+  SG: { name: 'Singapore', flag: '🇸🇬', adjective: 'Singapore', currency: 'SGD', locale: 'en-SG', exampleBanks: 'DBS, OCBC, UOB, Citi, HSBC' },
 };
 
 /** Region codes as used in the app ("IN") and in URLs, data files and the API ("in"). */

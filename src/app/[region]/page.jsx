@@ -1,4 +1,4 @@
-import { regionName, regionStaticParams, regionAlternates } from '@/core/config/regions';
+import { getRegionConfig, regionName, regionStaticParams, regionAlternates } from '@/core/config/regions';
 import HomeClient from '../HomeClient';
 import { getLandingBrowseData } from '@/features/landing/landingBrowseData';
 import { getCardStats } from '@/core/utils/cardStats';
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }) {
     const { cards, banks } = getCardStats()[region.toUpperCase()];
     const cardCount = `${Math.floor(cards / 50) * 50}+`;
     const bankCount = `${Math.floor(banks / 5) * 5}+`;
-    const examples = region === 'sg' ? 'DBS, OCBC, UOB, Citi, HSBC' : 'HDFC, ICICI, SBI, Axis, AMEX';
+    const examples = getRegionConfig(region).exampleBanks;
 
     const title = `Credit Card Reward Calculator ${countryName} - Compare ${cardCount} Cards`;
     const description = `Calculate reward points, cashback and miles on ${cardCount} credit cards from ${bankCount} banks in ${countryName}, including ${examples}. Find the best card for every merchant by MCC, with caps and exclusions applied.`;
