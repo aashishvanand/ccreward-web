@@ -14,6 +14,7 @@ import {
   MenuItem,
   ListItemIcon,
   ListItemText,
+  ListSubheader,
   Tooltip,
   Badge,
   Avatar,
@@ -41,7 +42,7 @@ import Link from "@/shared/components/NextLink";
 import { useRouter, usePathname } from "next/navigation";
 import { m } from "framer-motion";
 import { useAuth } from "@/core/providers/AuthContext";
-import SignInButtons from "@/shared/components/auth/SignInButtons";
+import { GoogleIcon, AppleIcon } from "@/shared/components/auth/SignInButtons";
 import { useAppTheme } from "@/core/providers/ThemeRegistry";
 import { useRegion } from "@/core/providers/RegionContext";
 import { getUserCardsShared } from "@/core/services/userCards";
@@ -392,10 +393,15 @@ function Header() {
   };
 
   const renderAccountSummary = () => (
-    <Box sx={{ px: 2, py: 1.5, display: "flex", alignItems: "center" }}>
+    <ListSubheader
+      role="presentation"
+      disableSticky
+      sx={{ px: 2, py: 1.5, display: "flex", alignItems: "center", lineHeight: "normal", color: "text.primary", bgcolor: "transparent" }}
+    >
       <Avatar
         src={user?.photoURL}
-        alt={user?.displayName || "User"}
+        alt=""
+        aria-hidden="true"
         sx={{ width: 40, height: 40, mr: 1.5 }}
       >
         {user?.displayName?.charAt(0) || <PersonIcon />}
@@ -408,8 +414,54 @@ function Header() {
           {user?.email}
         </Typography>
       </Box>
-    </Box>
+    </ListSubheader>
   );
+
+  // Menus only move focus between menu items (Tab closes them), so every action in a menu
+  // is a MenuItem and a direct child of the list
+  const renderSignInItems = () => [
+    <MenuItem key="google" onClick={handleGoogleLogin} sx={{ py: 1.5, px: 2 }}>
+      <ListItemIcon aria-hidden="true"><GoogleIcon /></ListItemIcon>
+      <ListItemText primary="Sign in with Google" />
+    </MenuItem>,
+    <MenuItem key="apple" onClick={handleAppleLogin} sx={{ py: 1.5, px: 2 }}>
+      <ListItemIcon aria-hidden="true" sx={{ color: "text.primary" }}><AppleIcon /></ListItemIcon>
+      <ListItemText primary="Sign in with Apple" />
+    </MenuItem>,
+  ];
+
+  const renderAccountItems = () => [
+    <MenuItem key="logout" onClick={handleLogout} sx={{ py: 1.5, px: 2 }}>
+      <ListItemIcon>
+        <LogoutIcon fontSize="small" />
+      </ListItemIcon>
+      <ListItemText primary="Logout" />
+    </MenuItem>,
+    <Divider key="danger-divider" component="li" />,
+    <ListSubheader
+      key="danger-label"
+      role="presentation"
+      disableSticky
+      sx={{ px: 2, pt: 1, lineHeight: 1.5, fontSize: "0.75rem", fontWeight: 600, color: "error.main", bgcolor: "transparent" }}
+    >
+      DANGER ZONE
+    </ListSubheader>,
+    <MenuItem
+      key="delete-account"
+      onClick={handleDeleteAccount}
+      sx={{
+        py: 1.5,
+        px: 2,
+        color: "error.main",
+        "&:hover": { backgroundColor: `rgba(${theme.vars.palette.error.mainChannel} / 0.04)` },
+      }}
+    >
+      <ListItemIcon>
+        <DeleteIcon fontSize="small" color="error" />
+      </ListItemIcon>
+      <ListItemText primary="Delete Account" />
+    </MenuItem>,
+  ];
 
   const renderMobileMenu = () => {
     return (
@@ -473,51 +525,18 @@ function Header() {
               </MenuItem>
             );
           })}
-        <Box sx={{ borderTop: 1, borderColor: "divider", mt: 1, pt: 1 }}>
-          <MenuItem onClick={toggleTheme} sx={{ py: 1.5, px: 2 }}>
-            <ListItemIcon>
-              <NextThemeIcon />
-            </ListItemIcon>
-            <ListItemText primary={`Switch to ${nextThemeLabel}`} />
-          </MenuItem>
-
-          {!isAuthenticated() && (
-            <Box sx={{ px: 2, py: 1 }}>
-              <SignInButtons
-                onGoogleSignIn={handleGoogleLogin}
-                onAppleSignIn={handleAppleLogin}
-                fullWidth
-                size="medium"
-              />
-            </Box>
-          )}
-        </Box>
-
-        {isAuthenticated() && (
-          <Box sx={{ borderTop: 1, borderColor: "divider", mt: 1, pt: 1 }}>
-            {renderAccountSummary()}
-            <MenuItem onClick={handleLogout} sx={{ py: 1.5, px: 2 }}>
-              <ListItemIcon>
-                <LogoutIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText primary="Logout" />
-            </MenuItem>
-            <MenuItem
-              onClick={handleDeleteAccount}
-              sx={{
-                py: 1.5,
-                px: 2,
-                color: "error.main",
-                "&:hover": { backgroundColor: `rgba(${theme.vars.palette.error.mainChannel} / 0.04)` },
-              }}
-            >
-              <ListItemIcon>
-                <DeleteIcon fontSize="small" color="error" />
-              </ListItemIcon>
-              <ListItemText primary="Delete Account" />
-            </MenuItem>
-          </Box>
-        )}
+        <Divider component="li" />
+        <MenuItem onClick={toggleTheme} sx={{ py: 1.5, px: 2 }}>
+          <ListItemIcon>
+            <NextThemeIcon />
+          </ListItemIcon>
+          <ListItemText primary={`Switch to ${nextThemeLabel}`} />
+        </MenuItem>
+        <Divider component="li" />
+        {isAuthenticated() ? [
+          <React.Fragment key="account">{renderAccountSummary()}</React.Fragment>,
+          ...renderAccountItems(),
+        ] : renderSignInItems()}
       </Menu>
     );
   };
@@ -543,33 +562,8 @@ function Header() {
         anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
       >
         {isAuthenticated() && renderAccountSummary()}
-        <Divider />
-        <MenuItem onClick={handleLogout} sx={{ py: 1.5, px: 2 }}>
-          <ListItemIcon>
-            <LogoutIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Logout" />
-        </MenuItem>
-        <Divider />
-        <Box sx={{ px: 2, py: 1 }}>
-             <Typography variant="caption" color="error" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-                DANGER ZONE
-            </Typography>
-             <MenuItem 
-                onClick={handleDeleteAccount} 
-                sx={{ 
-                    py: 1, 
-                    px: 0, 
-                    color: 'error.main',
-                    '&:hover': { backgroundColor: `rgba(${theme.vars.palette.error.mainChannel} / 0.04)` }
-                }}
-            >
-              <ListItemIcon sx={{ minWidth: 36 }}>
-                <DeleteIcon fontSize="small" color="error" />
-              </ListItemIcon>
-              <ListItemText primary="Delete Account" />
-            </MenuItem>
-        </Box>
+        <Divider component="li" />
+        {renderAccountItems()}
       </Menu>
     );
   };
@@ -668,6 +662,8 @@ function Header() {
                   <IconButton
                     onClick={handleMenuOpen}
                     aria-label="Account settings"
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(anchorEl)}
                     sx={{
                       ml: 1,
                       p: 0,
@@ -699,6 +695,8 @@ function Header() {
                     color="inherit"
                     startIcon={<LoginIcon />}
                     onClick={handleSignInMenuOpen}
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(signInAnchorEl)}
                     sx={{
                       ml: 1,
                       whiteSpace: "nowrap",
@@ -722,7 +720,6 @@ function Header() {
                           mt: 1.5,
                           borderRadius: 2,
                           minWidth: 260,
-                          p: 1.5,
                           boxShadow: "0 8px 32px rgba(0, 0, 0, 0.12)",
                           backdropFilter: "blur(10px)",
                         }
@@ -731,12 +728,7 @@ function Header() {
                     transformOrigin={{ horizontal: "right", vertical: "top" }}
                     anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
                   >
-                    <SignInButtons
-                      onGoogleSignIn={handleGoogleLogin}
-                      onAppleSignIn={handleAppleLogin}
-                      fullWidth
-                      size="medium"
-                    />
+                    {renderSignInItems()}
                   </Menu>
                 </>
               )}
