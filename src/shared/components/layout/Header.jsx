@@ -390,6 +390,7 @@ function Header() {
 
   const renderAccountSummary = () => (
     <ListSubheader
+      key="account"
       role="presentation"
       disableSticky
       sx={{ px: 2, py: 1.5, display: "flex", alignItems: "center", lineHeight: "normal", color: "text.primary", bgcolor: "transparent" }}
@@ -530,7 +531,7 @@ function Header() {
         </MenuItem>
         <Divider component="li" />
         {isAuthenticated() ? [
-          <React.Fragment key="account">{renderAccountSummary()}</React.Fragment>,
+          renderAccountSummary(),
           ...renderAccountItems(),
         ] : renderSignInItems()}
       </Menu>
