@@ -33,6 +33,7 @@ const AiAppsSection = () => {
         >
           <Typography
             variant="h3"
+            component="h2"
             sx={{
               mb: 2,
               fontWeight: "bold",

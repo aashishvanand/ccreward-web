@@ -473,6 +473,7 @@ const TransferCalculator = () => {
         {/* --- MODIFICATION START --- */}
         {loading ? (
           <Box
+            component="main" id="main"
             sx={{
               display: "flex",
               justifyContent: "center",

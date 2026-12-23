@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import {
   FormControl,
   FormLabel,
@@ -48,6 +48,8 @@ const DynamicCardInputs = ({
   const dynamicInputs = Array.isArray(cardConfig)
     ? cardConfig
     : cardConfig?.questions || [];
+  // Several cards can ask the same question on one page (Best Card)
+  const idPrefix = useId();
   const prevInputsRef = useRef(dynamicInputs);
 
   useEffect(() => {
@@ -129,9 +131,9 @@ const DynamicCardInputs = ({
           <Box key={input.name} sx={{ mt: 2, display: "flex", alignItems: "center" }}>
             <FormControl fullWidth>
               {/* shrink: displayEmpty always shows a value ("None") */}
-              <InputLabel id={`card-input-${input.name}`} shrink>{input.label}</InputLabel>
+              <InputLabel id={`${idPrefix}${input.name}`} shrink>{input.label}</InputLabel>
               <Select
-                labelId={`card-input-${input.name}`}
+                labelId={`${idPrefix}${input.name}`}
                 label={input.label}
                 notched
                 value={currentInputs[input.name] ?? input.value ?? ""}
