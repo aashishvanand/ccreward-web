@@ -725,6 +725,11 @@ export const refreshServerLimits = ({ force = false } = {}) => {
     return thisRequest;
 };
 
+/** Forget the fetched limits (sign-out): a request still in flight then stores nothing. */
+export const clearServerLimitsCache = () => {
+    serverLimitsPromise = null;
+};
+
 // MCP credit packs and prices for a country, from the server (GET /v4/payments/packages).
 // Returns { currency, packages: [{ id, credits, amountMinor }] } or null on failure.
 export const fetchCreditPackages = async (country) => {

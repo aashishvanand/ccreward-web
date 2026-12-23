@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import {
   Button,
   Dialog,
@@ -62,6 +62,9 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
   const [sentRequest, setSentRequest] = useState(null);
 
   const countryName = region ? REGIONS[region.toUpperCase()] || region.toUpperCase() : null;
+  // Bumped on every close, so a send that finishes after the form was closed (and maybe
+  // reopened for another request) changes nothing
+  const sessionRef = useRef(0);
 
   // While this dialog asks for sign-in, it shows why one was refused (see SignInDialog)
   const needsSignIn = !loading && !user;
@@ -91,6 +94,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    const session = sessionRef.current;
     setIsSubmitting(true);
 
     setSendError("");
@@ -106,6 +110,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
           country: region ? region.toLowerCase() : undefined,
           network: network || undefined,
         });
+        if (session !== sessionRef.current) return;
         setSentRequest({ bank: bankName.trim(), card: cardName.trim(), country: countryName });
       } else if (reportType === "mcc") {
         await submitFeedback({
@@ -114,14 +119,15 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
           mccCode: String(mcc).trim(),
           country: region ? region.toLowerCase() : undefined,
         });
+        if (session !== sessionRef.current) return;
         onSubmitSuccess("Thanks, we've got your report.");
         handleClose();
       }
     } catch (error) {
       console.error("Error:", error);
-      setSendError(sendErrorMessage(error));
+      if (session === sessionRef.current) setSendError(sendErrorMessage(error));
     } finally {
-      setIsSubmitting(false);
+      if (session === sessionRef.current) setIsSubmitting(false);
     }
   };
 
@@ -138,6 +144,8 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
   };
 
   const handleClose = () => {
+    sessionRef.current += 1;
+    setIsSubmitting(false);
     clearForm();
     onClose();
   };

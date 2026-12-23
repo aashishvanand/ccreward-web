@@ -185,7 +185,12 @@ export const handleLimitExceeded = (headers, body, url) => {
     || featureForPath(url)
     || mapBackendFeature(headers?.['x-feature-name']);
   if (!key) return;
-  setResetAt(key, body?.resetAt || headers?.['x-feature-reset']);
+  const resetAt = body?.resetAt || headers?.['x-feature-reset'];
+  // A refusal for a day that has already reset (it arrived after the reset) must not
+  // block the new day
+  const resetMs = resetAt ? Date.parse(resetAt) : NaN;
+  if (Number.isFinite(resetMs) && resetMs <= Date.now()) return;
+  setResetAt(key, resetAt);
   const featureLimit = headers?.['x-feature-limit'];
   if (featureLimit != null && featureLimit !== '') ls.set(LIMIT_KEY(key), +featureLimit);
   // The server names an upgrade only for free accounts

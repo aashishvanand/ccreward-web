@@ -9,7 +9,8 @@ import {
   upgradeAvailable,
   getFeatureMeta,
 } from '@/core/services/usageLimitService';
-import { refreshServerLimits } from '@/core/services/api';
+import { refreshServerLimits, clearServerLimitsCache } from '@/core/services/api';
+import { useRegion } from '@/core/providers/RegionContext';
 import { useAuth } from '@/core/providers/AuthContext';
 import { formatResetTime } from '@/core/utils/resetTime';
 
@@ -28,19 +29,24 @@ let limitsFetchedFor = null;
  */
 export default function useUsageLimit(feature) {
   const { user } = useAuth();
+  const { isInitialized: regionReady } = useRegion();
   const meta = getFeatureMeta(feature);
 
-  // Fetch this account's limits once per sign-in
+  // Fetch this account's limits once per sign-in, once the region is known (every API
+  // call needs it)
   useEffect(() => {
     if (!user?.uid) {
-      // Signed out: sign-out clears the stored limits, so the next sign-in fetches again
+      // Signed out: sign-out clears the stored limits, so the next sign-in fetches again,
+      // and a fetch still in flight for the old account is dropped
+      if (limitsFetchedFor !== null) clearServerLimitsCache();
       limitsFetchedFor = null;
       return;
     }
+    if (!regionReady) return;
     const force = limitsFetchedFor !== user.uid;
     limitsFetchedFor = user.uid;
     refreshServerLimits({ force });
-  }, [user?.uid]);
+  }, [user?.uid, regionReady]);
 
   const remaining = useSyncExternalStore(subscribe, () => remainingUsage(feature), () => null);
   const limit = useSyncExternalStore(subscribe, () => dailyLimit(feature), () => null);

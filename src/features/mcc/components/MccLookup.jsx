@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Box, Container, Typography, Button, Paper, Fade, useTheme } from '@mui/material';
 import { Flag, Search } from '@mui/icons-material';
 import MccSearch from './MccSearch';
@@ -34,6 +34,9 @@ const MccLookup = () => {
 
     // A search made before sign-in finished, run once there is an account
     const [pendingQuery, setPendingQuery] = useState('');
+    // The search box debounces and may call an older handleSearch; read the current state
+    const authRef = useRef({ user, loading });
+    authRef.current = { user, loading };
 
     const handleSearch = async (query) => {
         setSearchQuery(query);
@@ -45,9 +48,9 @@ const MccLookup = () => {
         }
 
         // Lookups need an account; signed out, the API refuses and the page showed "no results"
-        if (!user) {
+        if (!authRef.current.user) {
             setPendingQuery(query);
-            if (!loading) setSignInOpen(true);
+            if (!authRef.current.loading) setSignInOpen(true);
             return;
         }
 
