@@ -52,6 +52,7 @@ const AiAppsSection = () => {
 
           <Typography
             variant="h6"
+            component="p"
             sx={{
               mb: 3,
               fontWeight: 500,
