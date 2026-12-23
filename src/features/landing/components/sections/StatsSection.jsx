@@ -85,6 +85,7 @@ const StatsSection = ({ cardStats, pageRegion }) => {
       <Container maxWidth="lg">
         <Typography
           variant="h3"
+          component="h2"
           align="center"
           sx={{
             mb: 6,
@@ -98,6 +99,7 @@ const StatsSection = ({ cardStats, pageRegion }) => {
 
         <Typography
           variant="h5"
+          component="p"
           align="center"
           sx={{
             mb: 6,
@@ -119,6 +121,7 @@ const StatsSection = ({ cardStats, pageRegion }) => {
             <Box sx={{ textAlign: "center" }}>
               <Typography
                 variant="h2"
+                component="p"
                 sx={{
                   fontWeight: 800,
                   fontSize: { xs: "3.5rem", sm: "4.5rem", md: "5rem" },
@@ -138,6 +141,7 @@ const StatsSection = ({ cardStats, pageRegion }) => {
               </Typography>
               <Typography
                 variant="h6"
+                component="p"
                 sx={{
                   color: "text.secondary",
                   fontSize: { xs: "1rem", sm: "1.25rem" },
@@ -152,6 +156,7 @@ const StatsSection = ({ cardStats, pageRegion }) => {
             <Box sx={{ textAlign: "center" }}>
               <Typography
                 variant="h2"
+                component="p"
                 sx={{
                   fontWeight: 800,
                   fontSize: { xs: "3.5rem", sm: "4.5rem", md: "5rem" },
@@ -171,6 +176,7 @@ const StatsSection = ({ cardStats, pageRegion }) => {
               </Typography>
               <Typography
                 variant="h6"
+                component="p"
                 sx={{
                   color: "text.secondary",
                   fontSize: { xs: "1rem", sm: "1.25rem" },

@@ -1,3 +1,5 @@
+import { formatRegionMoney } from "@/core/config/regions";
+
 // Public card facts (fees, lounges, ...) for signed-out card pages, built on the server from
 // cardSummary_<region>.json (ccreward-api scripts/generate_card_summary.ts). Reward rates and
 // the calculator stay behind sign-in.
@@ -16,11 +18,7 @@ const PERIODS = [
 
 function formatMoney(amount, region) {
   if (amount === 0) return "Free";
-  return new Intl.NumberFormat(region === "sg" ? "en-SG" : "en-IN", {
-    style: "currency",
-    currency: region === "sg" ? "SGD" : "INR",
-    maximumFractionDigits: 0,
-  }).format(amount);
+  return formatRegionMoney(amount, region);
 }
 
 // { quarterly: 2 } -> "2 a quarter"; 999 -> "Unlimited"; { annual: 0 } -> "None"

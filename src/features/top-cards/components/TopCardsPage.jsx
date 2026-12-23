@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
+import { blockedSignInMessage } from "@/core/utils/authErrors";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
@@ -351,11 +352,14 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
           : "none",
       });
 
-      setAlert({
-        open: true,
-        message: "Failed to sign in. Please try again.",
-        severity: "error",
-      });
+      // AuthProvider already shows why a blocked sign-in was refused
+      if (!blockedSignInMessage(error)) {
+        setAlert({
+          open: true,
+          message: "Failed to sign in. Please try again.",
+          severity: "error",
+        });
+      }
     }
   };
 
@@ -407,7 +411,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
         <Header />
-        <Container component="main" sx={{ py: 4, flexGrow: 1 }}>
+        <Container component="main" id="main" sx={{ py: 4, flexGrow: 1 }}>
           <Alert severity="error">
             Error loading categories. Please try again later.
           </Alert>
@@ -429,7 +433,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
       >
         <Header />
 
-        <Container component="main" sx={{ py: 4, flexGrow: 1 }}>
+        <Container component="main" id="main" sx={{ py: 4, flexGrow: 1 }}>
           <Typography
             variant="h4"
             component="h1"

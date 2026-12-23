@@ -1,25 +1,21 @@
+import { regionName, regionStaticParams, regionAlternates } from '@/core/config/regions';
 import HowToClient from './HowToClient';
 
-export async function generateStaticParams() {
-  return [
-    { region: 'in' },
-    { region: 'sg' },
-  ];
-}
+// Unknown regions (/us/howto, /IN/top-cards) are 404s, not duplicate pages
+export const dynamicParams = false;
+
+export const generateStaticParams = regionStaticParams;
 
 export async function generateMetadata({ params }) {
   const { region } = await params;
-  const countryName = region === 'sg' ? 'Singapore' : 'India';
+  const countryName = regionName(region);
 
   return {
     title: `How To Guide - ${countryName}`,
     description: `Comprehensive guides for using the ccreward app in ${countryName}. Step-by-step tutorials for iOS, Android, and web.`,
     alternates: {
       canonical: `https://ccreward.app/${region}/howto`,
-      languages: {
-        'en-IN': 'https://ccreward.app/in/howto',
-        'en-SG': 'https://ccreward.app/sg/howto',
-      },
+      languages: regionAlternates((slug) => `/${slug}/howto`),
     },
   };
 }
@@ -54,8 +50,7 @@ async function fetchGuides(region) {
 
 export default async function HowToPage({ params }) {
   const { region } = await params;
-  const validRegion = ['in', 'sg'].includes(region) ? region : 'in';
-  const guidesData = await fetchGuides(validRegion);
+  const guidesData = await fetchGuides(region);
 
   return <HowToClient initialGuidesData={guidesData} />;
 }

@@ -115,7 +115,7 @@ const PrivacyPolicyPage = () => {
       >
         <Header />
         <Container
-          component="main"
+          component="main" id="main"
           sx={{ mt: 4, mb: 4, flexGrow: 1 }}
           slots={{ root: "main" }}
         >

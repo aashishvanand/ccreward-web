@@ -127,7 +127,7 @@ function Calculator() {
       if (user) {
         setIsFetchingUserData(true);
         try {
-          const fetchedCards = await getUserCards();
+          const fetchedCards = await getUserCards(region?.toLowerCase());
           setUserCards(fetchedCards);
           setError(null);
         } catch (err) {
@@ -151,9 +151,9 @@ function Calculator() {
   }, [user, loading]);
 
   const handleAddCard = useCallback(async () => {
-    if (user) {
+    if (user && region) {
       try {
-        const country = localStorage.getItem('app-region')?.toLowerCase() || 'in';
+        const country = region.toLowerCase();
         const apiPayload = {
           bank: selectedBank,
           cardName: selectedCard,
@@ -178,7 +178,7 @@ function Calculator() {
         });
       }
     }
-  }, [user, selectedBank, selectedCard]);
+  }, [user, region, selectedBank, selectedCard]);
 
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     handleBankChange(bank);
@@ -364,7 +364,7 @@ function Calculator() {
         <Header />
 
         <Container
-          component="main"
+          component="main" id="main"
           maxWidth="lg"
           sx={{
             mt: 4,

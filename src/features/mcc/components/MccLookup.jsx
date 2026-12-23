@@ -80,7 +80,7 @@ const MccLookup = () => {
         <Box sx={{ position: 'relative', overflow: 'hidden', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
             <Header />
             {/* Ambient Background Elements */}
-            <Container maxWidth="lg" sx={{ py: 6, position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
+            <Container component="main" id="main" maxWidth="lg" sx={{ py: 6, position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
                 <PageHeader 
                     title="MCC Lookup Tool" 
                     subtitle="Search by merchant name to find category codes and industry details."

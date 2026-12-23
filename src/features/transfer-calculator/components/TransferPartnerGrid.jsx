@@ -71,6 +71,11 @@ const StyledTableRow = styled(TableRow)(({ theme }) => ({
 }));
 
 
+const REGION_DATA = {
+  IN: { airline: airlineInData, hotel: hotelInData, banks: banksInData },
+  SG: { airline: airlineSgData, hotel: hotelSgData, banks: banksSgData },
+};
+
 const TransferPartnerGrid = () => {
   const { region } = useRegion();
   const theme = useTheme();
@@ -78,11 +83,8 @@ const TransferPartnerGrid = () => {
   const { logos } = usePartnerLogos();
 
   const data = useMemo(() => {
-    const isSg = region === "SG";
-    return {
-      airline: isSg ? airlineSgData : airlineInData,
-      hotel: isSg ? hotelSgData : hotelInData,
-    };
+    const { airline, hotel } = REGION_DATA[region] ?? REGION_DATA.IN;
+    return { airline, hotel };
   }, [region]);
 
   const processData = (sourceData) => {
@@ -199,7 +201,7 @@ const TransferPartnerGrid = () => {
                 </TableCell>
                 {currentData.banks.map((bankName) => {
                   // Lookup bank logo
-                  const currentBankData = region === 'SG' ? banksSgData : banksInData;
+                  const currentBankData = (REGION_DATA[region] ?? REGION_DATA.IN).banks;
                   const bankInfo = currentBankData.find(b => b.bank.toLowerCase() === bankName.toLowerCase());
                   
                   return (

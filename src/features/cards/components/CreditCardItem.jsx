@@ -11,6 +11,7 @@ import {
 import { Delete as DeleteIcon } from "@mui/icons-material";
 import Image from "next/image";
 import { m } from "framer-motion";
+import CardArt from "@/shared/components/ui/CardArt";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 
 const bankColors = {
@@ -103,7 +104,8 @@ function CreditCardItem({ card, onDelete }) {
               bottom: 0,
             }}
           >
-            <Image
+            <CardArt
+              component={Image}
               src={buildCloudflareImageUrl(card.imageId, "public")}
               alt={`${card.bank} ${card.cardName}`}
               fill

@@ -694,6 +694,7 @@ const BestCardCalculator = () => {
         <Header />
         {loading ? (
           <Box
+            component="main" id="main"
             sx={{
               display: "flex",
               justifyContent: "center",
@@ -706,7 +707,7 @@ const BestCardCalculator = () => {
           </Box>
         ) : (
           <Container
-            component="main"
+            component="main" id="main"
             sx={{
               mt: 4,
               mb: 4,

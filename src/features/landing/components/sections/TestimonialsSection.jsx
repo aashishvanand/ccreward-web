@@ -28,7 +28,7 @@ const TestimonialsSection = ({
   return (
     <Box sx={{ py: 8 }}>
       <Container maxWidth="lg">
-        <Typography variant="h3" align="center" gutterBottom sx={{ mb: 6 }}>
+        <Typography variant="h3" component="h2" align="center" gutterBottom sx={{ mb: 6 }}>
           Recommended by the X Community
         </Typography>
 

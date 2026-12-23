@@ -189,7 +189,7 @@ export default function CardNetworkSelector({ selectedNetwork, onNetworkChange }
                         color: "text.secondary",
                         fontSize: '0.75rem'
                     }}>
-                    {selectedNetwork ? `Selected: ${selectedNetwork}` : "Select a card network to continue"}
+                    {selectedNetwork ? `Selected: ${selectedNetwork}` : "No network selected"}
                 </Typography>
             </Box>
         </Box>

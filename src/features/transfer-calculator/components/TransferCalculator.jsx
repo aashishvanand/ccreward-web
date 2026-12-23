@@ -77,6 +77,13 @@ const pageVariants = {
   },
 };
 
+// Whole numbers from 1 up, digits only: Number() alone also reads "0x10" and "1e3".
+// NaN for anything else.
+const parsePoints = (text) => {
+  const value = /^\d+$/.test(text.trim()) ? Number(text) : NaN;
+  return Number.isSafeInteger(value) && value > 0 ? value : NaN;
+};
+
 const TransferCalculator = () => {
   const theme = useTheme();
   const { region, isInitialized } = useRegion();
@@ -148,8 +155,8 @@ const TransferCalculator = () => {
     const pointsParam = params.get("points");
 
     if (pointsParam && !points) {
-      const parsed = parseInt(pointsParam, 10);
-      if (!isNaN(parsed) && parsed > 0) {
+      const parsed = parsePoints(pointsParam);
+      if (!Number.isNaN(parsed)) {
         setPoints(parsed.toString());
       }
     }
@@ -231,11 +238,18 @@ const TransferCalculator = () => {
   };
 
   const handlePointsChange = (event) => {
-    const value = Math.max(1, Number(event.target.value));
-    setPoints(value.toString());
+    setPoints(event.target.value);
   };
 
+  const amount = parsePoints(points);
+  const invalidPoints = points !== "" && Number.isNaN(amount);
+
   const handleCalculate = async () => {
+    if (invalidPoints) {
+      showAlert("Enter a positive whole number of points.", "error");
+      return;
+    }
+
     if (!selectedBank || !selectedCard || !points || !region) {
       showAlert(
         "Please select a bank, card, and enter points amount.",
@@ -260,7 +274,7 @@ const TransferCalculator = () => {
     trackButtonClick("calculate_transfers", {
       bank: selectedBank,
       card: selectedCard,
-      points: Number(points),
+      points: amount,
       region,
     });
 
@@ -268,13 +282,13 @@ const TransferCalculator = () => {
       const result = await calculateTransferPartners({
         bank: selectedBank,
         card: selectedCard,
-        points: Number(points),
+        points: amount,
         // Also return other programs and partners reachable via another program
         include_indirect: true,
       });
       setCalculationResult(result);
       trackFormSubmission(true);
-      trackConversion("transfer_calculation", Number(points));
+      trackConversion("transfer_calculation", amount);
       recordCustomMetric("transfer_partners_found", result.total_partners);
     } catch (error) {
       console.error("Error calculating transfers:", error);
@@ -477,6 +491,7 @@ const TransferCalculator = () => {
         {/* --- MODIFICATION START --- */}
         {loading ? (
           <Box
+            component="main" id="main"
             sx={{
               display: "flex",
               justifyContent: "center",
@@ -489,7 +504,7 @@ const TransferCalculator = () => {
           </Box>
         ) : (
           <Container
-            component="main"
+            component="main" id="main"
             maxWidth="md"
             sx={{ mt: 4, mb: 4, flexGrow: 1 }}
           >
@@ -587,9 +602,16 @@ const TransferCalculator = () => {
                 <TextField
                   fullWidth
                   label="Points to Transfer"
-                  type="number"
+                  // Not type="number": browsers report malformed drafts ("1e", "-") as "",
+                  // which hides them from validation and from the clear button.
+                  type="text"
                   value={points}
                   onChange={handlePointsChange}
+                  onBlur={() => {
+                    if (points && !invalidPoints) setPoints(String(amount));
+                  }}
+                  error={invalidPoints}
+                  helperText={invalidPoints ? "Enter a positive whole number of points." : undefined}
                   required
                   slotProps={{
                     input: {
@@ -609,8 +631,7 @@ const TransferCalculator = () => {
                         </InputAdornment>
                       ),
                       inputProps: {
-                        min: 1,
-                        step: 1,
+                        inputMode: "numeric",
                       },
                     }
                   }}
