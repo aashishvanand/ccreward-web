@@ -4,9 +4,11 @@ import { createContext, use, useEffect, useState, useRef, useMemo, useCallback }
 import { getFirebaseAuth, firebaseApp } from '@/firebase';
 import { resetUsageState } from '../services/usageLimitService';
 import { whenIdle } from '@/core/utils/scheduler';
+import { blockedSignInMessage } from '@/core/utils/authErrors';
 import { useRouter, usePathname } from "next/navigation";
 import SignInDialog from '@/shared/components/auth/SignInDialog';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
+import { Alert, Snackbar } from '@mui/material';
 
 const AuthContext = createContext();
 
@@ -17,6 +19,8 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isNewUser, setIsNewUser] = useState(false);
+  // Why the server refused a sign-in, shown here so every sign-in button reports it
+  const [blockedMessage, setBlockedMessage] = useState(null);
   const authRef = useRef(null);
 
   useEffect(() => {
@@ -84,6 +88,7 @@ export function AuthProvider({ children }) {
       return result.user;
     } catch (error) {
       console.error("Error signing in with Google", error);
+      setBlockedMessage(blockedSignInMessage(error));
       if (typeof window !== 'undefined') {
         try {
           const { getAnalytics, logEvent } = await import("firebase/analytics");
@@ -113,6 +118,7 @@ export function AuthProvider({ children }) {
       return result.user;
     } catch (error) {
       console.error("Error signing in with Apple", error);
+      setBlockedMessage(blockedSignInMessage(error));
       if (typeof window !== 'undefined') {
         try {
           const { getAnalytics, logEvent } = await import("firebase/analytics");
@@ -237,6 +243,13 @@ export function AuthProvider({ children }) {
       <RouteGuard>
         {children}
       </RouteGuard>
+      {blockedMessage && (
+        <Snackbar open anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+          <Alert severity="error" variant="filled" onClose={() => setBlockedMessage(null)}>
+            {blockedMessage}
+          </Alert>
+        </Snackbar>
+      )}
     </AuthContext.Provider>
   );
 }
