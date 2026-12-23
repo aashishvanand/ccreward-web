@@ -16,6 +16,7 @@ import { ChevronLeft, ChevronRight } from "@mui/icons-material";
 import Image from "next/image";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { useRegion } from "@/core/providers/RegionContext";
+import CardArt from "@/shared/components/ui/CardArt";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 
 /**
@@ -239,7 +240,9 @@ const TopSearchs = ({ region: regionProp = null }) => {
                 </Box>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
                   {cardImage ? (
-                    <Image
+                    <CardArt
+                      component={Image}
+                      placeholderProps={{ compact: true, sx: { width: 60, height: 40, borderRadius: 1, flexShrink: 0 } }}
                       src={buildCloudflareImageUrl(cardImage.id, "w=200")}
                       alt={`${card.bank} ${card.cardName}`}
                       width={cardImage.orientation === "horizontal" ? 80 : 50}

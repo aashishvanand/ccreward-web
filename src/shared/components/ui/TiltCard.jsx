@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { m, useMotionValue, useSpring, useTransform } from "framer-motion";
 import { Box, useMediaQuery } from "@mui/material";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
+import CardArt from "./CardArt";
 
 const TiltCard = ({ 
   src, 
@@ -130,7 +131,7 @@ const TiltCard = ({
                 }}
             >
                 {finalSrc && (
-                   <img
+                   <CardArt
                        src={finalSrc}
                        alt={alt || "Card Image"}
                        width={400}
