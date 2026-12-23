@@ -349,7 +349,7 @@ function Calculator() {
         <Header />
 
         <Container
-          component="main"
+          component="main" id="main"
           maxWidth="lg"
           sx={{
             mt: 4,

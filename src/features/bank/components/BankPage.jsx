@@ -341,7 +341,7 @@ const BankPage = ({ bank, cards }) => {
       >
         <Header />
 
-        <Container component="main" sx={{ py: 4, flexGrow: 1 }}>
+        <Container component="main" id="main" sx={{ py: 4, flexGrow: 1 }}>
           <Typography
             variant="h4"
             component="h1"

@@ -696,7 +696,7 @@ const BestCardCalculator = () => {
           </Box>
         ) : (
           <Container
-            component="main"
+            component="main" id="main"
             sx={{
               mt: 4,
               mb: 4,

@@ -10,7 +10,7 @@ export default function NotFound() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', bgcolor: 'background.default' }}>
       <Header />
-      <Container component="main" sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', py: 8, textAlign: 'center' }}>
+      <Container component="main" id="main" sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', py: 8, textAlign: 'center' }}>
         <SentimentDissatisfiedIcon sx={{ fontSize: 80, color: 'text.secondary', mb: 2 }} />
 
         <Typography variant="h1" component="h1" gutterBottom sx={{ fontWeight: 800, color: 'primary.main', fontSize: { xs: '4rem', md: '6rem' } }}>
@@ -31,11 +31,9 @@ export default function NotFound() {
           Sorry, the page you are looking for does not exist. It might have been moved or deleted.
         </Typography>
 
-        <Link href="/" passHref>
-          <Button variant="contained" size="large" sx={{ borderRadius: 2, px: 4, py: 1.5 }}>
-            Go Home
-          </Button>
-        </Link>
+        <Button component={Link} href="/" variant="contained" size="large" sx={{ borderRadius: 2, px: 4, py: 1.5 }}>
+          Go Home
+        </Button>
       </Container>
       <Footer />
     </Box>

@@ -93,7 +93,7 @@ const CardPublicView = ({
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
       <Header />
-      <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
+      <Container component="main" id="main" maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
         <Breadcrumbs aria-label="breadcrumb" sx={{ mb: 3 }}>
           <MuiLink component={Link} href={`/${country}`} underline="hover" color="inherit">
             {countryName}

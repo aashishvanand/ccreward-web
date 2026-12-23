@@ -81,7 +81,7 @@ const RegionSelector = () => {
           aria-expanded={open ? "true" : undefined}
           onClick={handleClick}
           color="inherit"
-          aria-label="select region"
+          aria-label={`Region: ${regionName} (${region}). Change region`}
           size="small"
           sx={{
             display: "flex",

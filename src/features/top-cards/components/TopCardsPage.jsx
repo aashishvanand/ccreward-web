@@ -407,7 +407,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
         <Header />
-        <Container component="main" sx={{ py: 4, flexGrow: 1 }}>
+        <Container component="main" id="main" sx={{ py: 4, flexGrow: 1 }}>
           <Alert severity="error">
             Error loading categories. Please try again later.
           </Alert>
@@ -429,7 +429,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
       >
         <Header />
 
-        <Container component="main" sx={{ py: 4, flexGrow: 1 }}>
+        <Container component="main" id="main" sx={{ py: 4, flexGrow: 1 }}>
           <Typography
             variant="h4"
             component="h1"

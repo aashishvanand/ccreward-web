@@ -604,7 +604,7 @@ const MobileView = ({
       <Box sx={{ position: "relative", zIndex: 10 }}>
         <MinimalHeader />
         <Box
-          component="main"
+          component="main" id="main"
           sx={{
             flexGrow: 1,
             bgcolor: "background.default",
@@ -810,7 +810,7 @@ const DesktopView = ({
       <Box className="relative z-10">
         <Header />
 
-        <Box component="main">
+        <Box component="main" id="main">
         <Box component="section" data-section="hero">
           <HeroSection
             cardImages={cardImages}

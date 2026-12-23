@@ -68,7 +68,7 @@ export default function VerifyEmailClient() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', bgcolor: 'background.default' }}>
       <Header />
-      <Container component="main" maxWidth="sm" sx={{ flexGrow: 1, display: 'flex', alignItems: 'center', py: { xs: 4, md: 8 } }}>
+      <Container component="main" id="main" maxWidth="sm" sx={{ flexGrow: 1, display: 'flex', alignItems: 'center', py: { xs: 4, md: 8 } }}>
         <Paper
           variant="outlined"
           sx={{ width: '100%', borderRadius: 4, px: { xs: 3, sm: 5 }, py: { xs: 4, sm: 6 }, textAlign: 'center' }}

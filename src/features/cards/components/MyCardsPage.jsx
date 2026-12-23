@@ -649,6 +649,7 @@ function MyCardsPage() {
       >
         <Header />
         <Container
+          component="main" id="main"
           sx={{
             py: 4,
             flexGrow: 1,

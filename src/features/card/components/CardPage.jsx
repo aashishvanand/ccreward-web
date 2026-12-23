@@ -619,7 +619,7 @@ const CardPage = ({ bankName, cardName, country }) => {
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
       <Header />
-      <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
+      <Container component="main" id="main" maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
         {/* Loading State */}
         {loading && (
           <Box

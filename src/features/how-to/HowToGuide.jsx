@@ -326,7 +326,7 @@ const HowToGuide = ({ initialGuidesData }) => {
         <Header />
 
         <Container
-          component="main"
+          component="main" id="main"
           maxWidth="lg"
           sx={{
             flexGrow: 1,

@@ -593,7 +593,7 @@ function Header() {
               <Box
                 component="img"
                 src={ccrewardIconUrl}
-                alt="ccreward"
+                alt=""
                 width={36}
                 height={36}
                 sx={{
@@ -796,7 +796,7 @@ export function MinimalHeader() {
               <Box
                 component="img"
                 src={ccrewardIconUrl}
-                alt="ccreward"
+                alt=""
                 width={36}
                 height={36}
                 sx={{ height: { xs: 32, sm: 36 }, width: "auto", mr: 1.5, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.2))" }}
