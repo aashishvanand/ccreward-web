@@ -5,6 +5,8 @@ import { generateMetadata as generateMetadataHelper, pageMetadata, commonMetadat
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
 import { slugify, findBySlug, categoryPath } from '@/core/utils/slug';
 
+import { serializeJsonLd } from '@/core/utils/jsonLd';
+import { topCardsCategoryJsonLd } from '@/features/top-cards/topCardsJsonLd';
 import { TOP_CARDS_DATA as DATA, getTopCardsData as getData } from '@/features/top-cards/topCardsServerData';
 
 export const dynamicParams = false;
@@ -61,9 +63,15 @@ export default async function TopCardsCategory({ params }) {
         notFound();
     }
 
+    const countryName = region === 'sg' ? 'Singapore' : 'India';
     const { categories, images } = getData(region);
 
     return (
+        <>
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: serializeJsonLd(topCardsCategoryJsonLd(region, countryName, categoryName, categories[categoryName].cards)) }}
+            />
         <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
             <PerformanceWrapper name="top_cards_category_page">
                 <TopCardsPage
@@ -74,5 +82,6 @@ export default async function TopCardsCategory({ params }) {
                 />
             </PerformanceWrapper>
         </Suspense>
+        </>
     );
 }

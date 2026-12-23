@@ -58,7 +58,8 @@ export const appsJsonLd = {
         "operatingSystem": "iOS",
         "applicationCategory": "FinanceApplication",
         "description": "ccreward helps you calculate and maximize your credit card rewards. Compare cards from major banks in India and Singapore.",
-        "downloadUrl": APP_STORE_URL
+        "downloadUrl": APP_STORE_URL,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
       },
       {
         "@type": "SoftwareApplication",
@@ -66,7 +67,8 @@ export const appsJsonLd = {
         "operatingSystem": "Android",
         "applicationCategory": "FinanceApplication",
         "description": "ccreward helps you calculate and maximize your credit card rewards. Compare cards from major banks in India and Singapore.",
-        "downloadUrl": PLAY_STORE_URL
+        "downloadUrl": PLAY_STORE_URL,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
       }
     ]
   };

@@ -40,7 +40,7 @@ export default async function ToolPage({ params }) {
             description: tool.description,
             applicationCategory: 'FinanceApplication',
             operatingSystem: 'Any',
-            offers: { '@type': 'Offer', price: '0' },
+            offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR' },
         },
         {
             '@context': 'https://schema.org',
