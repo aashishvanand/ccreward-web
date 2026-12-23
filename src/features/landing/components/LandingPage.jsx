@@ -13,6 +13,7 @@ import { getUserCardsShared } from "@/core/services/userCards";
 import { blockedSignInMessage } from "@/core/utils/authErrors";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { heroCandidates, HERO_CARD_COUNT } from "../heroCards";
+import { REGION_CODES } from "@/core/config/regions";
 import { useRegion } from "@/core/providers/RegionContext";
 import Header, { MinimalHeader } from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
@@ -84,7 +85,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
   const { region } = useRegion();
   // On /in and /sg the URL decides which bank and category links to show, so the server HTML
   // matches the page (the context region is still null while rendering on the server)
-  const sectionRegion = pageRegion ? pageRegion.toUpperCase() : region === "SG" ? "SG" : "IN";
+  const sectionRegion = pageRegion ? pageRegion.toUpperCase() : REGION_CODES.includes(region) ? region : "IN";
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const isTablet = useMediaQuery(theme.breakpoints.between("sm", "md"));
   const isLargeScreen = useMediaQuery(theme.breakpoints.up("lg"));
