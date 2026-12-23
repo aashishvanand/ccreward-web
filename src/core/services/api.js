@@ -287,12 +287,20 @@ export const api = {
     delete: (url, config = {}) => request({ ...config, method: 'delete', url, data: config.data }),
 };
 
+// An error with our own words. It keeps what kind of failure it was (status, isNetwork,
+// isTimeout) but not the response, so the server's text is never shown by mistake.
+const friendlyError = (message, error) => Object.assign(new Error(message), {
+    status: error.response?.status,
+    isNetwork: Boolean(error.isNetwork),
+    isTimeout: Boolean(error.isTimeout),
+});
+
 // Handle API errors
 const handleApiError = (error) => {
     console.error("API Error:", error.response ? error.response.data : error.message);
 
     if (error.code === 'ECONNABORTED') {
-        throw new Error("Request timed out. Please check your internet connection and try again.");
+        throw friendlyError("Request timed out. Please check your internet connection and try again.", error);
     }
 
     // Currency-specific errors from v4 API
@@ -300,7 +308,7 @@ const handleApiError = (error) => {
         const body = error.response.data;
         const code = body?.code || body?.error;
         if (code === 'UNSUPPORTED_CURRENCY') {
-            throw new Error("Unsupported currency. Please select a valid currency and try again.");
+            throw friendlyError("Unsupported currency. Please select a valid currency and try again.", error);
         }
     }
 
@@ -308,7 +316,7 @@ const handleApiError = (error) => {
         const body = error.response.data;
         const code = body?.code || body?.error;
         if (code === 'EXCHANGE_RATES_UNAVAILABLE') {
-            throw new Error("Exchange rates are temporarily unavailable. Please try again later or use your local currency.");
+            throw friendlyError("Exchange rates are temporarily unavailable. Please try again later or use your local currency.", error);
         }
     }
 
@@ -331,17 +339,17 @@ const handleApiError = (error) => {
         const limit = body?.limit;
         const period = body?.period;
         if (limit && period) {
-            throw new Error(`Too many requests. Limited to ${limit} per ${period}.`);
+            throw friendlyError(`Too many requests. Limited to ${limit} per ${period}.`, error);
         }
-        throw new Error("Too many requests right now. Please wait a minute and try again.");
+        throw friendlyError("Too many requests right now. Please wait a minute and try again.", error);
     }
 
     if (error.response && error.response.status === 401) {
-        throw new Error("Please sign in first, then try again.");
+        throw friendlyError("Please sign in first, then try again.", error);
     }
 
     if (!error.response && error.request) {
-        throw new Error("Network error. Please check your internet connection.");
+        throw friendlyError("Network error. Please check your internet connection.", error);
     }
 
     throw error;
@@ -693,10 +701,6 @@ export const fetchCardGoals = async (bank, card, country) => {
 // All /v4/user/cards endpoints require Firebase JWT (set by the request core).
 // Only the authenticated user can access their own cards.
 
-/**
- * Add a card to the user's portfolio.
- * POST /v4/user/cards
- */
 // This account's daily limits from the server (GET /v4/config/limits, signed in only).
 // Stored as the last-known values the limit UI reads; failures keep the old values.
 let serverLimitsPromise = null;
@@ -719,11 +723,6 @@ export const refreshServerLimits = ({ force = false } = {}) => {
     return thisRequest;
 };
 
-/** Forget the fetched limits (sign-out), so the next account fetches its own. */
-export const clearServerLimitsCache = () => {
-    serverLimitsPromise = null;
-};
-
 // MCP credit packs and prices for a country, from the server (GET /v4/payments/packages).
 // Returns { currency, packages: [{ id, credits, amountMinor }] } or null on failure.
 export const fetchCreditPackages = async (country) => {
@@ -736,6 +735,10 @@ export const fetchCreditPackages = async (country) => {
     }
 };
 
+/**
+ * Add a card to the user's portfolio.
+ * POST /v4/user/cards
+ */
 export const addUserCard = async (cardData) => {
     try {
         const response = await api.post('/v4/user/cards', cardData);

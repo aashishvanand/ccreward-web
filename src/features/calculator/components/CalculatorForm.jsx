@@ -219,7 +219,7 @@ const CalculatorForm = ({
   const handleQuestionsFetchError = (error) => {
     if (error.message?.includes("Region not initialized")) {
       setRegionError(true);
-    } else if (error.message?.includes("too many requests")) {
+    } else if (error.status === 429) {
       onError?.(error.message, "warning");
     } else {
       console.error("Error fetching card questions:", error);

@@ -582,7 +582,7 @@ const BestCardCalculator = () => {
       setLimitOpen(true);
       return;
     }
-    if (error.message.includes("too many requests")) {
+    if (error.status === 429) {
       setAlert({
         open: true,
         message: error.message,

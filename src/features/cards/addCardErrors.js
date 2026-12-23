@@ -4,7 +4,8 @@
  * support team can find in the logs.
  */
 export const addCardErrorMessage = (error) => {
-    const status = error?.response?.status;
+    // api.js rewords most failures and keeps only the status on the new error
+    const status = error?.response?.status ?? error?.status;
 
     if (status === 403) {
         const code = error.response?.data?.code || 'FORBIDDEN';
@@ -17,7 +18,7 @@ export const addCardErrorMessage = (error) => {
     if (status === 429) {
         return error.message || 'Too many requests right now. Please wait a minute and try again.';
     }
-    if (error?.isNetwork || error?.isTimeout || error?.code === 'ECONNABORTED' || error?.message?.startsWith('Network error')) {
+    if (error?.isNetwork || error?.isTimeout) {
         return "Couldn't reach ccreward. Check your connection and try again.";
     }
     return "Couldn't add this card. Please try again.";

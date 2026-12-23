@@ -313,7 +313,7 @@ function Calculator() {
     let errorMessage = "Error calculating rewards. Please try again.";
     let severity = "error";
 
-    if (error.message?.includes("too many requests")) {
+    if (error.status === 429) {
       errorMessage =
         "You've made too many requests. Please take a break and try again later.";
       severity = "warning";
@@ -322,6 +322,8 @@ function Calculator() {
         error.response.data.error ||
         error.response.data.message ||
         error.response.data;
+    } else if (error.status) {
+      errorMessage = error.message;
     } else if (!error.response) {
       errorMessage = "Network error. Please check your connection.";
     }
