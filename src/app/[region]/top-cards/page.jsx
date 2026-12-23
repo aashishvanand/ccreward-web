@@ -5,6 +5,9 @@ import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
 
 import { getTopCardsData as getData } from '@/features/top-cards/topCardsServerData';
 
+// Unknown regions (/us/howto, /IN/top-cards) are 404s, not duplicate pages
+export const dynamicParams = false;
+
 export async function generateStaticParams() {
     return [
         { region: 'in' },
