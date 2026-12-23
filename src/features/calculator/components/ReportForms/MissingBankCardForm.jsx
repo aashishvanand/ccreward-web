@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import {
   Button,
   Dialog,
@@ -27,6 +27,7 @@ import { submitFeedback } from "@/core/services/api";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useRegion, REGIONS } from "@/core/providers/RegionContext";
 import SignInButtons from "@/shared/components/auth/SignInButtons";
+import { BlockedSignInContext } from "@/shared/components/auth/blockedSignIn";
 import CardNetworkSelector from "@/features/cards/components/CardNetworkSelector";
 
 // Our own words for a failed send, never the server's text. api.js has already written
@@ -46,6 +47,7 @@ const sendErrorMessage = (error) => {
 const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = false, initialBank = "", initialCard = "", initialNetwork = "" }) => {
   const theme = useTheme();
   const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
+  const { message: blockedMessage, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
   const { region } = useRegion();
   const [activeStep, setActiveStep] = useState(0);
   const [reportType, setReportType] = useState("");
@@ -60,6 +62,10 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
   const [sentRequest, setSentRequest] = useState(null);
 
   const countryName = region ? REGIONS[region.toUpperCase()] || region.toUpperCase() : null;
+
+  // While this dialog asks for sign-in, it shows why one was refused (see SignInDialog)
+  const needsSignIn = !loading && !user;
+  useEffect(() => (open && needsSignIn ? trackDialog() : undefined), [open, needsSignIn, trackDialog]);
 
   // Opened from "Can't find your card?": go straight to the card request, prefilled
   useEffect(() => {
@@ -300,7 +306,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
                 {sentRequest.country ? ` in ${sentRequest.country}` : ""}. Thanks for helping us add it.
               </Typography>
             </Box>
-          ) : !loading && !user ? (
+          ) : needsSignIn ? (
             <Box sx={{ textAlign: "center", py: 1 }}>
               <Typography sx={{ mb: 2 }}>
                 Sign in to send a request. It lets us know who asked, and keeps your cards in
@@ -310,6 +316,11 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
                 onGoogleSignIn={() => signInWithGoogle().catch(() => {})}
                 onAppleSignIn={() => signInWithApple().catch(() => {})}
               />
+              {blockedMessage && (
+                <Alert severity="error" onClose={clearBlocked} sx={{ mt: 2, textAlign: "left" }}>
+                  {blockedMessage}
+                </Alert>
+              )}
             </Box>
           ) : (
             <>
