@@ -2,7 +2,8 @@
 //
 // The choice is stored on the device under 'analytics-consent':
 //   'granted'  — analytics may run
-//   'denied'   — Google Analytics and Microsoft Clarity do not load
+//   'denied'   — Google Analytics, Firebase Performance and Microsoft Clarity
+//                do not load
 //   absent     — undecided: analytics run (opt-out), and the consent banner
 //                offers a one-click decline
 //
