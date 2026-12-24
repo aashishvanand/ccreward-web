@@ -127,7 +127,7 @@ const PrivacyPolicyPage = () => {
             Privacy Policy
           </Typography>
           <Typography variant="subtitle1" gutterBottom sx={{ mb: 4, color: 'text.secondary' }}>
-            Last Updated: December 7, 2026
+            Last Updated: December 24, 2026
           </Typography>
           <Typography 
             variant="body1" 
