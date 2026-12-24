@@ -8,7 +8,8 @@
 //                offers a one-click decline
 //
 // Error and crash reports (crashlytics) are NOT gated: they are diagnostic
-// data needed to keep the service working, and they contain no tracking IDs.
+// data needed to keep the service working. They carry no account ID, but the
+// Firebase SDK adds a random session ID and, when it has one, an installation ID.
 
 const STORAGE_KEY = 'analytics-consent';
 const VALID_VALUES = ['granted', 'denied'];

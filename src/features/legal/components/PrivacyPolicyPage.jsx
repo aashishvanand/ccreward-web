@@ -194,9 +194,11 @@ const PrivacyPolicyPage = () => {
                 declining stops them from loading, and
                 the &ldquo;Analytics choices&rdquo; link in the footer lets
                 you change your decision at any time. Crash and error
-                reports are separate: they carry no tracking identifiers and
-                continue regardless of your choice, as they are needed to
-                keep the service working.
+                reports (Firebase Crashlytics) are separate: they include a
+                random session ID and may include a random ID for this
+                browser&apos;s installation of our site, but not your account
+                ID. They continue regardless of your choice, as they are
+                needed to keep the service working.
               </p>
 
               <p>
