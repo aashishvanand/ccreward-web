@@ -56,6 +56,7 @@ import { formatRegionMoney } from "@/core/config/regions";
 import Footer from "@/shared/components/layout/Footer";
 import Header from "@/shared/components/layout/Header";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
+import FeeBreakEven, { hasBreakEven } from "./FeeBreakEven";
 
 // ============================================================================
 // UTILITY FUNCTIONS
@@ -968,6 +969,30 @@ const CardPage = ({ bankName, cardName, country }) => {
                       </Grid>
                     )}
                   </Grid>
+                </Paper>
+              )}
+
+              {/* ============================================================ */}
+              {/* ANNUAL FEE BREAK-EVEN */}
+              {/* ============================================================ */}
+              {hasBreakEven(data.annualFees) && (
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: { xs: 3, md: 4 },
+                    mb: 4,
+                    borderRadius: 4,
+                    border: "1px solid",
+                    borderColor: "divider",
+                  }}
+                >
+                  <SectionHeader
+                    icon={TrendingUpIcon}
+                    title="Is the annual fee worth it?"
+                    subtitle="See how much you need to spend to earn it back"
+                    color="success"
+                  />
+                  <FeeBreakEven annualFees={data.annualFees} goals={goals} country={country} />
                 </Paper>
               )}
 
