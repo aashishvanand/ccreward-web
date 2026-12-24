@@ -41,8 +41,9 @@ const FILES_TO_FETCH = forEachRegion([
     'transfer_hotel',
 ]);
 
-// Fetched if available; when the API doesn't serve them (yet), an empty list is written so the
-// pages that import them still build and simply leave that content out.
+// When the API doesn't serve these (yet, 404), an empty list is written so the pages that import
+// them still build and simply leave that content out. Any other failure stops the build: an empty
+// list would drop the facts from live pages and re-date them in the sitemap.
 const OPTIONAL_FILES = forEachRegion(['cardSummary']);
 
 if (!API_KEY) {
@@ -84,7 +85,7 @@ const downloadFile = async (filename) => {
     try {
         const response = await fetchWithRetry(url, { 'x-api-key': API_KEY });
         if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
+            throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
         }
 
         // Stream the body straight to disk
@@ -106,7 +107,7 @@ const downloadFile = async (filename) => {
 
     } catch (error) {
         if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        throw new Error(`Failed to fetch ${filename}: ${error.message}`);
+        throw Object.assign(new Error(`Failed to fetch ${filename}: ${error.message}`), { status: error.status });
     }
 };
 
@@ -124,6 +125,7 @@ async function fetchAll() {
             try {
                 await downloadFile(file);
             } catch (error) {
+                if (error.status !== 404) throw error;
                 console.warn(`⚠️ ${error.message}; writing an empty ${file}`);
                 fs.writeFileSync(path.join(DATA_DIR, file), '[]');
             }

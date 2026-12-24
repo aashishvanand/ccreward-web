@@ -95,10 +95,20 @@ function generateSitemap() {
             cardsData.issuers
         );
 
-        // Fees, lounges and other facts shown on card, bank and category pages
+        // Every fact in the summary: shown on card pages
         const summaries = new Map((readJson(path.join(DATA_DIR, `cardSummary_${region}.json`)) || [])
             .map((s) => [`${s.bank}|${s.cardName}`, s]));
         const factsFor = (bank, card) => summaries.get(`${bank}|${card}`) ?? null;
+        // Bank and category pages only compare these (COLUMNS in src/features/card/cardComparison.js)
+        const comparedFactsFor = (bank, card) => {
+            const facts = factsFor(bank, card);
+            return facts && {
+                joiningFee: facts.joiningFee,
+                annualFee: facts.annualFee,
+                lounge: facts.lounge,
+                foreignTransactionFee: facts.foreignTransactionFee,
+            };
+        };
 
         // Region home lists banks and card counts
         addDataUrl(`/${region}`, Object.entries(cardsData.issuers).map(([bank, { cards }]) => [bank, cards.length]));
@@ -108,13 +118,13 @@ function generateSitemap() {
         for (const [name, category] of Object.entries(categories)) {
             addDataUrl(categoryPath(region, name), {
                 cards: category.cards,
-                facts: category.cards.map((c) => factsFor(c.bank, c.cardName)),
+                facts: category.cards.map((c) => comparedFactsFor(c.bank, c.cardName)),
             });
         }
 
         // Bank & card pages
         for (const [bank, { cards = [] }] of Object.entries(cardsData.issuers)) {
-            addDataUrl(bankPath(region, bank), { cards, facts: cards.map((card) => factsFor(bank, card)) });
+            addDataUrl(bankPath(region, bank), { cards, facts: cards.map((card) => comparedFactsFor(bank, card)) });
 
             for (const card of cards) {
                 const topPicks = Object.values(categories).map(c => [

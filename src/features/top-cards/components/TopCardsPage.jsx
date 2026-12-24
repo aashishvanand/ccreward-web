@@ -135,8 +135,11 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
   // categoriesData follows the context region, so switching IN → SG drops IN-only
   // categories that would push a /sg/top-cards/... URL with no route.
   const categories = ALL_CATEGORIES.filter((cat) => cat in (categoriesData || {}));
-  // Built for the page's own category; hidden while the dropdown navigates to another
-  const pageComparison = category === initialCategory ? comparison : null;
+  // Comparison and category links are built for the page's own region. The region selector
+  // changes region without navigating, so hide them when it no longer matches.
+  const isPageRegion = !currentRegion || currentRegion.toLowerCase() === initialRegion?.toLowerCase();
+  // Also hidden while the dropdown navigates to another category
+  const pageComparison = isPageRegion && category === initialCategory ? comparison : null;
   const [isValidating, setIsValidating] = useState(false);
 
   // Track page load
@@ -476,7 +479,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
           </Select>
 
           {/* Index page: plain links, since the dropdown gives crawlers nothing to follow */}
-          {!category && categoryLinks.length > 0 && (
+          {!category && isPageRegion && categoryLinks.length > 0 && (
             <Box
               component="ul"
               sx={{
