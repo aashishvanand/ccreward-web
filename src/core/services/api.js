@@ -2,7 +2,7 @@ import { getTurnstileToken } from './turnstile';
 import { handleSuccessHeaders, handleLimitExceeded, applyServerLimits, getFeatureMeta, mapBackendFeatureName } from './usageLimitService';
 import { formatResetTime } from '../utils/resetTime';
 import { initAppCheck } from '@/firebase';
-import { safeSetItem } from '@/core/utils/storage';
+import { safeGetItem, safeSetItem } from '@/core/utils/storage';
 
 /**
  * Firebase App Check token (Turnstile-backed custom provider) for the API, so it can
@@ -358,10 +358,7 @@ const handleApiError = (error) => {
 
 // Helper function to get data from cache
 const getFromCache = (key) => {
-    if (typeof localStorage === 'undefined') {
-        return null;
-    }
-    const cached = localStorage.getItem(key);
+    const cached = safeGetItem(key);
     if (cached) {
         try {
             const { data, timestamp } = JSON.parse(cached);
@@ -384,21 +381,18 @@ const setToCache = (key, data) => {
 
 // Helper function to check if region is initialized
 const isRegionInitialized = () => {
-    if (typeof window === 'undefined') {
-        return false;
-    }
-    return !!localStorage.getItem('app-region');
+    return !!safeGetItem('app-region');
 };
 
 // Enhanced getCountryCode that waits for region to be initialized
 const getCountryCode = () => {
-    if (typeof localStorage === 'undefined') {
+    if (typeof window === 'undefined') {
         return null; // Return null during SSR
     }
 
-    const region = localStorage.getItem('app-region');
+    const region = safeGetItem('app-region');
     if (!region) {
-        console.warn('Region not initialized in localStorage');
+        console.warn('Region not initialized');
         return null; // Return null if region not initialized
     }
 
@@ -525,25 +519,30 @@ let cardQuestionsAbortController = null;
 
 // Fetch card questions for a specific bank and card
 export const fetchCardQuestions = async (bank, card) => {
-    const cacheKey = `questions_${bank}_${card}`;
+    const region = getCountryCode();
+    if (!region) return [];
 
-    // Check cache first before cancelling — a cache hit needs no network request
+    // Some cards have the same name in two countries (AMEX Gold), with different questions
+    const cacheKey = `questions_${region}_${bank}_${card}`;
+
+    // Cancel any in-flight request first, even for a cache hit: a late answer for the
+    // previous card must not replace this one's questions
+    if (cardQuestionsAbortController) {
+        cardQuestionsAbortController.abort();
+    }
+
     const cachedData = getFromCache(cacheKey);
     if (cachedData) {
         return cachedData;
     }
 
-    // Cancel any in-flight card questions request
-    if (cardQuestionsAbortController) {
-        cardQuestionsAbortController.abort();
-    }
     cardQuestionsAbortController = new AbortController();
 
     try {
         const response = await request({
             method: 'get',
             url: '/cardQuestions',
-            params: { bank, card },
+            params: { bank, card, country: region },
             signal: cardQuestionsAbortController.signal,
         });
         setToCache(cacheKey, response.data);

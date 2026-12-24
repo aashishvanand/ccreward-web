@@ -24,6 +24,7 @@ import {
 } from "@mui/icons-material";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { fetchTransferPrograms, findTransferRoutes } from "@/core/services/api";
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
@@ -116,6 +117,7 @@ const TransferRouteFinder = () => {
   const { isAuthenticated } = useAuth();
   const { canUse } = useUsageLimit(RateLimitedFeature.TRANSFERS);
   const [limitOpen, setLimitOpen] = useState(false);
+  const startRequest = useRegionRequests();
   const { trackButtonClick } = useAnalytics();
 
   const [programs, setPrograms] = useState([]);
@@ -128,14 +130,26 @@ const TransferRouteFinder = () => {
 
   useEffect(() => {
     if (!isInitialized || !isAuthenticated()) return;
+    let cancelled = false;
     setIsLoadingPrograms(true);
+    setPrograms([]);
     setTarget(null);
     setResult(null);
+    setIsSearching(false);
     fetchTransferPrograms()
       // Only programs something in this region can transfer to
-      .then((list) => setPrograms(Array.isArray(list) ? list.filter((program) => program.reachable) : []))
-      .catch(() => setError("Could not load transfer programs. Please try again."))
-      .finally(() => setIsLoadingPrograms(false));
+      .then((list) => {
+        if (!cancelled) setPrograms(Array.isArray(list) ? list.filter((program) => program.reachable) : []);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load transfer programs. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingPrograms(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isInitialized, region, isAuthenticated]);
 
   const handleSearch = async () => {
@@ -146,6 +160,7 @@ const TransferRouteFinder = () => {
     }
 
     setIsSearching(true);
+    const isStale = startRequest();
     setError("");
     setResult(null);
     trackButtonClick("find_transfer_routes", { target: target.name, region });
@@ -155,12 +170,14 @@ const TransferRouteFinder = () => {
         target: target.name,
         ...(Number(targetPoints) > 0 && { target_points: Number(targetPoints) }),
       });
+      if (isStale()) return;
       setResult(data);
     } catch (err) {
+      if (isStale()) return;
       if (err.limitReached || err.response?.data?.code === "FEATURE_LIMIT_EXCEEDED") setLimitOpen(true);
       else setError(err.message || "Could not find transfer routes. Please try again.");
     } finally {
-      setIsSearching(false);
+      if (!isStale()) setIsSearching(false);
     }
   };
 

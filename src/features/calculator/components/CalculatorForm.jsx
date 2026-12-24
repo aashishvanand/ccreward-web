@@ -81,20 +81,30 @@ const CalculatorForm = ({
 
   // Effect for selected bank - now respects region initialization
   useEffect(() => {
+    let cancelled = false;
     if (isInitialized && selectedBank) {
-      loadCards();
+      loadCards(() => cancelled);
     } else {
       setCards([]);
+      setIsLoadingCards(false);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [selectedBank, isInitialized]);
 
   // Effect for selected card - now respects region initialization
   useEffect(() => {
+    let cancelled = false;
     if (isInitialized && selectedBank && selectedCard) {
-      loadCardQuestions();
+      loadCardQuestions(() => cancelled);
     } else {
       setCardQuestions(null);
+      setIsLoadingQuestions(false);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [selectedBank, selectedCard, isInitialized]);
 
   // URL parameter handling - now respects region initialization
@@ -180,15 +190,18 @@ const CalculatorForm = ({
     }
   };
 
-  const loadCards = async () => {
+  // isCancelled: true once the selection has changed, so a late answer is dropped
+  const loadCards = async (isCancelled) => {
     if (!isInitialized) return; // Skip if region not initialized
 
     setIsLoadingCards(true);
     try {
       const fetchedCards = await fetchCards(selectedBank);
+      if (isCancelled()) return;
       setCards(fetchedCards);
       setRegionError(false); // Clear any previous region errors
     } catch (error) {
+      if (isCancelled()) return;
       console.error("Error fetching cards:", error);
       if (error.message?.includes("Region not initialized")) {
         setRegionError(true);
@@ -196,23 +209,23 @@ const CalculatorForm = ({
         onError?.("Failed to load cards. Please try again.");
       }
     } finally {
-      setIsLoadingCards(false);
+      if (!isCancelled()) setIsLoadingCards(false);
     }
   };
 
-  const loadCardQuestions = async () => {
+  const loadCardQuestions = async (isCancelled) => {
     if (!isInitialized) return; // Skip if region not initialized
 
     setIsLoadingQuestions(true);
     try {
       const questions = await fetchCardQuestions(selectedBank, selectedCard);
-      if (questions === null) return; // Request was cancelled by a newer one
+      if (isCancelled() || questions === null) return; // Replaced by a newer request
       setCardQuestions(questions);
       setRegionError(false); // Clear any previous region errors
     } catch (error) {
-      handleQuestionsFetchError(error);
+      if (!isCancelled()) handleQuestionsFetchError(error);
     } finally {
-      setIsLoadingQuestions(false);
+      if (!isCancelled()) setIsLoadingQuestions(false);
     }
   };
 

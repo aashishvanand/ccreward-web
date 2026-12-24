@@ -161,27 +161,31 @@ function Header() {
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated() && user) {
+    if (isAuthenticated() && user && region) {
+      let cancelled = false;
       // Shared with LandingPage's sign-in check: concurrent callers get one
       // request, and the cache is dropped on every cardUpdate event.
       const updateCardCount = async () => {
         try {
-          const userCards = await getUserCardsShared(user.uid);
-          setCardCount(userCards.length);
+          const userCards = await getUserCardsShared(user.uid, region);
+          if (!cancelled) setCardCount(userCards.length);
         } catch (error) {
           console.error("Error fetching user cards:", error);
-          setCardCount(0);
+          if (!cancelled) setCardCount(0);
         }
       };
 
       updateCardCount();
 
       const unsubscribe = onCardUpdate(updateCardCount);
-      return () => unsubscribe();
+      return () => {
+        cancelled = true;
+        unsubscribe();
+      };
     } else {
       setCardCount(0);
     }
-  }, [isAuthenticated, user]);
+  }, [isAuthenticated, user, region]);
 
   const handleMenuOpen = (event) => {
     setAnchorEl(event.currentTarget);

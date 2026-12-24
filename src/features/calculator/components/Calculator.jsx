@@ -39,6 +39,7 @@ import dynamic from "next/dynamic";
 const Confetti = dynamic(() => import("react-confetti"), { ssr: false });
 import ReferralButton from "./ReferralButton";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { m } from "framer-motion";
 import {
   useAnalytics,
@@ -111,6 +112,7 @@ function Calculator() {
   const [calculationId, setCalculationId] = useState(null);
   const [calculationPerformed, setCalculationPerformed] = useState(false);
   const lastCalculationInputs = useRef(null);
+  const startRequest = useRegionRequests();
   const { trackButtonClick, trackFeatureUsage, trackConversion } =
     useAnalytics();
   const { recordCustomMetric } = usePagePerformance("calculator");
@@ -123,18 +125,21 @@ function Calculator() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchUserCards = async () => {
       if (user) {
         setIsFetchingUserData(true);
         try {
-          const fetchedCards = await getUserCards(region?.toLowerCase());
+          const fetchedCards = await getUserCards(region.toLowerCase());
+          if (cancelled) return;
           setUserCards(fetchedCards);
           setError(null);
         } catch (err) {
+          if (cancelled) return;
           console.error("Error fetching cards:", err);
           setError("Failed to fetch user cards. Please try again later.");
         } finally {
-          setIsFetchingUserData(false);
+          if (!cancelled) setIsFetchingUserData(false);
         }
       } else {
         setIsFetchingUserData(false);
@@ -142,16 +147,29 @@ function Calculator() {
     };
 
     if (!loading) {
-      if (!!user) {
-        fetchUserCards();
-      } else {
+      if (!user) {
         setIsFetchingUserData(false);
+      } else if (region) {
+        fetchUserCards();
       }
     }
-  }, [user, loading]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, loading, region]);
+
+  // The form clears itself on a region switch; the old country's result goes with it
+  useEffect(() => {
+    setCalculationResult(null);
+    setCalculationId(null);
+    setCalculationPerformed(false);
+    setIsCalculating(false);
+    lastCalculationInputs.current = null;
+  }, [region]);
 
   const handleAddCard = useCallback(async () => {
     if (user && region) {
+      const isStale = startRequest();
       try {
         const country = region.toLowerCase();
         const apiPayload = {
@@ -160,10 +178,13 @@ function Calculator() {
           country,
         };
         await addUserCard(apiPayload);
-        setUserCards((prevCards) => [
-          ...prevCards,
-          { ...apiPayload, id: `${selectedBank}_${selectedCard}` },
-        ]);
+        // After a region switch the list on screen is another country's
+        if (!isStale()) {
+          setUserCards((prevCards) => [
+            ...prevCards,
+            { ...apiPayload, id: `${selectedBank}_${selectedCard}` },
+          ]);
+        }
         setAlert({
           open: true,
           message: "Card added to your collection successfully!",
@@ -178,7 +199,7 @@ function Calculator() {
         });
       }
     }
-  }, [user, region, selectedBank, selectedCard]);
+  }, [user, region, selectedBank, selectedCard, startRequest]);
 
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     handleBankChange(bank);
@@ -248,6 +269,7 @@ function Calculator() {
     }
 
     setIsCalculating(true);
+    const isStale = startRequest();
     try {
       const result = await calculateRewards({
         bank: selectedBank,
@@ -258,6 +280,7 @@ function Calculator() {
         answers: additionalInputs,
         country: region.toLowerCase(),
       });
+      if (isStale()) return;
 
       trackFormSubmission(true);
       trackConversion("reward_calculation", parseFloat(spentAmount));
@@ -283,12 +306,13 @@ function Calculator() {
         setHasCalculated(true);
       }
     } catch (error) {
+      if (isStale()) return;
       console.error("Error calculating rewards:", error);
       trackFormSubmission(false, error.message);
       recordCustomMetric("calculation_error", 1);
       handleCalculationError(error);
     } finally {
-      setIsCalculating(false);
+      if (!isStale()) setIsCalculating(false);
     }
   }, [
     spentAmount,
@@ -302,6 +326,7 @@ function Calculator() {
     region,
     canUse,
     user,
+    startRequest,
   ]);
 
   const handleCalculationError = (error) => {

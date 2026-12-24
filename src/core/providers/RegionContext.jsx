@@ -10,7 +10,7 @@ import {
 } from "react";
 import RegionSelectionModal from '../../shared/components/layout/RegionSelectionModal';
 import { isCrawler } from '../utils/deviceUtils';
-import { safeSetItem } from '../utils/storage';
+import { safeGetItem, safeSetItem } from '../utils/storage';
 import { REGIONS, REGION_SLUGS } from '../config/regions';
 
 export { REGIONS };
@@ -60,12 +60,8 @@ export function RegionProvider({ children }) {
     try {
       const upperCaseRegion = newRegion.toUpperCase();
 
-      try {
-        localStorage.setItem("app-region", upperCaseRegion);
-        localStorage.setItem("user-set-region", "true");
-      } catch (storageError) {
-        console.warn("Failed to save region to localStorage:", storageError);
-      }
+      safeSetItem("app-region", upperCaseRegion);
+      safeSetItem("user-set-region", "true");
 
       setRegion(upperCaseRegion);
       setHasUserSetRegion(true);
@@ -139,7 +135,7 @@ export function RegionProvider({ children }) {
            // The API layer and the calculator read app-region, so keep it in step
            // with the URL; otherwise a visitor saved as SG gets SG API data on an
            // /in page. A changed region no longer counts as the visitor's own choice.
-           if (localStorage.getItem("app-region") !== upperUrlRegion) {
+           if (safeGetItem("app-region") !== upperUrlRegion) {
              safeSetItem("app-region", upperUrlRegion);
              safeSetItem("user-set-region", "false");
            }
@@ -153,8 +149,8 @@ export function RegionProvider({ children }) {
            return;
         }
 
-        const savedRegion = localStorage.getItem("app-region");
-        const userSetRegion = localStorage.getItem("user-set-region") === "true";
+        const savedRegion = safeGetItem("app-region");
+        const userSetRegion = safeGetItem("user-set-region") === "true";
 
         if (savedRegion && isValidRegion(savedRegion)) {
           setRegion(savedRegion.toUpperCase());

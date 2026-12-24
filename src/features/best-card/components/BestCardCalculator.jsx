@@ -1,7 +1,7 @@
 "use client";
 
 // src/features/best-card/components/BestCardCalculator.jsx - Enhanced with Analytics
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Box,
   Typography,
@@ -50,6 +50,7 @@ import SignInGate from "@/shared/components/auth/SignInGate";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { m } from "framer-motion";
 import { getCurrencySymbol, getNativeCurrency } from "@/core/utils";
 import CurrencyAmountField from "@/shared/components/ui/CurrencyAmountField";
@@ -214,19 +215,53 @@ const BestCardCalculator = () => {
     user,
   ]);
 
+  // Cards, questions and results belong to one region: clear them when it changes
+  const startRequest = useRegionRequests();
+  const loadedRegionRef = useRef(region);
+  useEffect(() => {
+    if (!region || loadedRegionRef.current === region) return;
+    const previousRegion = loadedRegionRef.current;
+    loadedRegionRef.current = region;
+    if (previousRegion === null) {
+      // The region is only known after the first render; a currency in the link still wins
+      if (!new URLSearchParams(window.location.search).get("currency")) {
+        setSelectedCurrency(getNativeCurrency(region));
+      }
+      return;
+    }
+    // The old country's own currency follows the switch; a foreign one (USD) stays
+    setSelectedCurrency((currency) =>
+      currency === getNativeCurrency(previousRegion) ? getNativeCurrency(region) : currency
+    );
+    setUserCards([]);
+    setCardQuestions([]);
+    setAdditionalInputs({});
+    setPointsRanking([]);
+    setRankingByValue([]);
+    setRankingByMiles([]);
+    setCurrencyConversion(null);
+    setCalculationId(null);
+    setLastCalculationParams(null);
+    setIsCalculated(false);
+    setIsLoading(false);
+  }, [region]);
+
   // Enhanced user cards fetching with analytics
   useEffect(() => {
+    let cancelled = false;
     const fetchUserCards = async () => {
-      if (user) {
+      if (user && region) {
         try {
           setIsCardListLoading(true);
 
           const startTime = performance.now();
           const fetchedCards = await trackAPICall(
-            () => getUserCards(),
+            () => getUserCards(region.toLowerCase()),
             "get_user_cards",
             { user_id: user.uid }
           );
+
+          if (cancelled) return;
 
           const fetchDuration = performance.now() - startTime;
 
@@ -257,9 +292,10 @@ const BestCardCalculator = () => {
               severity: "info",
             });
           } else {
-            await fetchCardQuestions(fetchedCards);
+            await fetchCardQuestions(fetchedCards, () => cancelled);
           }
         } catch (error) {
+          if (cancelled) return;
           trackComponentError("user_cards_fetch_failed", {
             error_message: error.message,
             user_id: user.uid,
@@ -271,14 +307,17 @@ const BestCardCalculator = () => {
             severity: "error",
           });
         } finally {
-          setIsCardListLoading(false);
+          if (!cancelled) setIsCardListLoading(false);
         }
       }
     };
 
     fetchUserCards();
     setHasCalculated(false);
-  }, [user, trackAPICall, trackEvent, trackComponentError, recordCustomMetric]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, region, trackAPICall, trackEvent, trackComponentError, recordCustomMetric]);
 
   // Enhanced MCC search with analytics
   const debouncedFetchMCC = useCallback(
@@ -322,7 +361,7 @@ const BestCardCalculator = () => {
   );
 
   // Enhanced card questions fetching with analytics
-  const fetchCardQuestions = async (cards) => {
+  const fetchCardQuestions = async (cards, isCancelled) => {
     try {
       const startTime = performance.now();
       const cardsData = cards.map((card) => ({
@@ -335,6 +374,8 @@ const BestCardCalculator = () => {
         "fetch_best_card_questions",
         { cards_count: cardsData.length }
       );
+
+      if (isCancelled()) return;
 
       const fetchDuration = performance.now() - startTime;
 
@@ -349,6 +390,7 @@ const BestCardCalculator = () => {
 
       recordCustomMetric("card_questions_loaded", questions.length);
     } catch (error) {
+      if (isCancelled()) return;
       trackComponentError("card_questions_fetch_failed", {
         error_message: error.message,
         cards_count: cards.length,
@@ -479,6 +521,7 @@ const BestCardCalculator = () => {
     }
 
     setIsLoading(true);
+    const isStale = startRequest();
     const startTime = performance.now();
 
     try {
@@ -491,6 +534,8 @@ const BestCardCalculator = () => {
           amount: parseFloat(spentAmount),
         }
       );
+
+      if (isStale()) return;
 
       const calculationDuration = performance.now() - startTime;
 
@@ -541,6 +586,7 @@ const BestCardCalculator = () => {
         });
       }
     } catch (error) {
+      if (isStale()) return;
       const calculationDuration = performance.now() - startTime;
 
       trackFormSubmission(false, error.message);
@@ -553,7 +599,7 @@ const BestCardCalculator = () => {
 
       handleCalculationError(error);
     } finally {
-      setIsLoading(false);
+      if (!isStale()) setIsLoading(false);
     }
   }, [
     spentAmount,
@@ -575,6 +621,7 @@ const BestCardCalculator = () => {
     recordCustomMetric,
     user,
     canUse,
+    startRequest,
   ]);
 
   const handleCalculationError = (error) => {
