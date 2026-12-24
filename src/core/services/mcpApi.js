@@ -90,13 +90,13 @@ export const createMcpRazorpayOrder = async (pkg) => {
 };
 
 /**
- * Create a Stripe Checkout session to buy MCP credits (Singapore).
+ * Create a Stripe Checkout session to buy MCP credits, in regions whose creditsCheckout is 'stripe'.
  * Returns { url } — redirect the browser to it to reach Stripe-hosted Checkout.
  * POST /v4/payments/stripe/checkout-session
  */
-export const createMcpStripeCheckoutSession = async (pkg) => {
+export const createMcpStripeCheckoutSession = async (pkg, region) => {
     try {
-        const response = await api.post('/v4/payments/stripe/checkout-session', { package: pkg, country: 'sg' });
+        const response = await api.post('/v4/payments/stripe/checkout-session', { package: pkg, country: region.toLowerCase() });
         return response.data;
     } catch (error) {
         return handleMcpError(error);

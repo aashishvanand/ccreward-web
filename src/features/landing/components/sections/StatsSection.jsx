@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { Box, Container, Typography, Grid } from "@mui/material";
 import Counter from "./Counter";
 import { useRegion } from "@/core/providers/RegionContext";
-import { regionName } from "@/core/config/regions";
+import { REGION_NAMES, regionName } from "@/core/config/regions";
 
 // cardStats: { IN: { cards, banks }, SG: { cards, banks } }, computed on the server
 // pageRegion ('in' | 'sg') is set on /in and /sg, so their server HTML shows that country
@@ -68,14 +68,14 @@ const StatsSection = ({ cardStats, pageRegion }) => {
   }, [hasAnimated, isLoading]);
 
   const getRegionSpecificTitle = () => {
-    if (!region) return "Credit Cards from India & Singapore";
+    if (!region) return `Credit Cards from ${REGION_NAMES}`;
     return region === 'IN'
       ? "Comprehensive Credit Card Coverage"
       : `${regionName(region)} Credit Card Coverage`;
   };
 
   const getRegionSpecificDescription = () => {
-    if (!region) return "Reward rules for credit cards from major banks in India and Singapore, so you can see what every spend earns before you pay";
+    if (!region) return `Reward rules for credit cards from major banks in ${REGION_NAMES}, so you can see what every spend earns before you pay`;
     return `Reward rules for credit cards from major banks in ${regionName(region)}, so you can see what every spend earns before you pay`;
   };
 

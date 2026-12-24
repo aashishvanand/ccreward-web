@@ -1,5 +1,5 @@
-import cardsIN from "@/data/cards_in.json";
-import cardsSG from "@/data/cards_sg.json";
+import { CARDS } from "@/core/data/cards";
+import { REGION_NAMES, regionName } from "@/core/config/regions";
 import { bankDisplayName } from "@/core/utils/bankNames";
 
 // Imports all card names: use from server components only and pass the result down as props.
@@ -9,12 +9,14 @@ const faqs = [
   {
     question: "What is ccreward?",
     answer:
-      "ccreward is a credit card reward calculator for India and Singapore. It works out the points, miles or cashback a purchase earns, based on the merchant's category code (MCC), and finds the best card for each spend.",
+      `ccreward is a credit card reward calculator for ${REGION_NAMES}. It works out the points, miles or cashback a purchase earns, based on the merchant's category code (MCC), and finds the best card for each spend.`,
   },
   {
     question: "Which banks are supported?",
     answer:
-      `In India, ccreward supports ${bankList(cardsIN)}. In Singapore, it supports ${bankList(cardsSG)}.`,
+      Object.entries(CARDS)
+        .map(([slug, data]) => `In ${regionName(slug)}, ccreward supports ${bankList(data)}.`)
+        .join(" "),
   },
   {
     question: "Is ccreward free to use?",
@@ -64,7 +66,7 @@ const faqs = [
   {
     question: "Does ccreward support international cards?",
     answer:
-      "ccreward covers credit cards issued in India and Singapore. Cards issued in other countries are not supported yet.",
+      `ccreward covers credit cards issued in ${REGION_NAMES}. Cards issued in other countries are not supported yet.`,
   },
   {
     question: "Can ccreward tell me the best card for each transaction?",

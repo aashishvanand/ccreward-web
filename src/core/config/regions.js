@@ -2,12 +2,15 @@
  * The countries the site supports. Shared by the React code, the Worker and the build scripts
  * (plain ES module, no aliases), so URLs, names, flags and currencies come from one place.
  *
- * To add a country: add it here, then import its data files where they are bundled statically
- * (search for "cards_sg.json", "cardImages_sg.json", "transfer_airline_sg.json" and friends).
+ * To add a country: add it here, then import its data files in each module of src/core/data (the
+ * build fails until they are there). By hand: COUNTRY_KEYWORDS and TOOL_KEYWORDS (seo.js),
+ * HERO_BANKS (heroCards.js), the how-to steps, and the terms of service.
+ * creditsCheckout: which provider sells MCP credits there ('razorpay' or 'stripe'). The API must
+ * support the country too.
  */
 export const REGION_CONFIG = {
-  IN: { name: 'India', flag: '🇮🇳', adjective: 'Indian', currency: 'INR', locale: 'en-IN', exampleBanks: 'HDFC, ICICI, SBI, Axis, AMEX' },
-  SG: { name: 'Singapore', flag: '🇸🇬', adjective: 'Singapore', currency: 'SGD', locale: 'en-SG', exampleBanks: 'DBS, OCBC, UOB, Citi, HSBC' },
+  IN: { name: 'India', flag: '🇮🇳', adjective: 'Indian', currency: 'INR', locale: 'en-IN', creditsCheckout: 'razorpay', exampleBanks: 'HDFC, ICICI, SBI, Axis, AMEX' },
+  SG: { name: 'Singapore', flag: '🇸🇬', adjective: 'Singapore', currency: 'SGD', locale: 'en-SG', creditsCheckout: 'stripe', exampleBanks: 'DBS, OCBC, UOB, Citi, HSBC' },
 };
 
 /** Region codes as used in the app ("IN") and in URLs, data files and the API ("in"). */
@@ -16,6 +19,9 @@ export const REGION_SLUGS = REGION_CODES.map((code) => code.toLowerCase());
 
 /** { IN: "India", ... } */
 export const REGIONS = Object.fromEntries(REGION_CODES.map((code) => [code, REGION_CONFIG[code].name]));
+
+/** "India and Singapore", for text about every country the site covers. */
+export const REGION_NAMES = new Intl.ListFormat('en').format(Object.values(REGIONS));
 
 /** Config for a region in either case, or undefined for an unsupported one. */
 export const getRegionConfig = (region) => REGION_CONFIG[String(region ?? '').toUpperCase()];

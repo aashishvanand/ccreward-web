@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Box, Container, Typography, Grid, Card, CardActionArea, CardContent } from "@mui/material";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
+import { REGION_NAMES } from "@/core/config/regions";
 
 function ToolsIndexPage({ tools }) {
   return (
@@ -14,7 +15,7 @@ function ToolsIndexPage({ tools }) {
           Credit card tools
         </Typography>
         <Typography sx={{ color: "text.secondary", mb: 4 }}>
-          Free tools to get more from the credit cards you have in India and Singapore.
+          Free tools to get more from the credit cards you have in {REGION_NAMES}.
         </Typography>
         <Grid container spacing={2}>
           {tools.map((t) => (

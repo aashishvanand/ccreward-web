@@ -20,6 +20,7 @@ import {
 import { loadRazorpayScript } from "@/core/utils/loadRazorpayScript";
 import { fetchCreditPackages } from "@/core/services/api";
 import { useRegion } from "@/core/providers/RegionContext";
+import { getRegionConfig } from "@/core/config/regions";
 import { toSafeHttpsUrl } from "@/core/utils/safeUrl";
 
 const STRIPE_CHECKOUT_HOSTS = ["checkout.stripe.com"];
@@ -163,9 +164,9 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
     setCheckoutState("ordering");
     setError(null);
 
-    if (region === "SG") {
+    if (getRegionConfig(region)?.creditsCheckout === "stripe") {
       try {
-        const session = await createMcpStripeCheckoutSession(pkg.id);
+        const session = await createMcpStripeCheckoutSession(pkg.id, region);
         const checkoutUrl = toSafeHttpsUrl(session?.url, STRIPE_CHECKOUT_HOSTS);
         if (!checkoutUrl) throw new Error("Checkout returned an unexpected link. Please try again.");
         window.location.href = checkoutUrl;

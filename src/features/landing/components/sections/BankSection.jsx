@@ -8,10 +8,7 @@ import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 import { bankPath } from "@/core/utils/slug";
 import { bankDisplayName } from "@/core/utils/bankNames";
 import { regionName as nameOf } from "@/core/config/regions";
-import bankImagesIN from "@/data/bankImages_in.json";
-import bankImagesSG from "@/data/bankImages_sg.json";
-
-const BANK_IMAGES = { IN: bankImagesIN, SG: bankImagesSG };
+import { BANK_IMAGES } from "@/core/data/bankImages";
 
 /**
  * region: "IN" | "SG" from the page (falls back to the visitor's region).
@@ -22,9 +19,9 @@ const BankSection = ({ region: regionProp, banksWithoutLogo = [], tileBg = "back
   const { region: contextRegion } = useRegion();
   const region = regionProp || contextRegion;
   const regionName = nameOf(region) ? `in ${nameOf(region)}` : "";
-  const code = BANK_IMAGES[region] ? region.toLowerCase() : "in";
+  const code = nameOf(region) ? region.toLowerCase() : "in";
   // Bundled at build time by scripts/fetch-static-data.js, so the logos render with the page
-  const bankData = BANK_IMAGES[region] ?? BANK_IMAGES.IN;
+  const bankData = BANK_IMAGES[code];
   const banks = [
     ...bankData.map((b) => ({ key: b.id, bank: b.bank, imageId: b.id })),
     ...banksWithoutLogo.map((b) => ({ key: `nologo-${b.bank}`, bank: b.bank, imageId: null })),
