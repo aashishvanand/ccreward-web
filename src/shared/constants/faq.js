@@ -1,18 +1,25 @@
+import cardsIN from "@/data/cards_in.json";
+import cardsSG from "@/data/cards_sg.json";
+import { bankDisplayName } from "@/core/utils/bankNames";
+
+// Imports all card names: use from server components only and pass the result down as props.
+const bankList = ({ issuers }) => Object.keys(issuers).map(bankDisplayName).join(", ");
+
 const faqs = [
   {
     question: "What is ccreward?",
     answer:
-      "ccreward is a comprehensive tool designed to help users optimize their credit card rewards across multiple banks and credit cards in India. It helps calculate rewards based on specific Merchant Category Codes (MCCs) and finds the best card for various spending patterns.",
+      "ccreward is a credit card reward calculator for India and Singapore. It works out the points, miles or cashback a purchase earns, based on the merchant's category code (MCC), and finds the best card for each spend.",
   },
   {
     question: "Which banks are supported?",
     answer:
-      "ccreward supports major banks including AMEX, AU, Axis, BOB, Canara, DBS, Equitas, Federal, HDFC, HSBC, ICICI, IDBI, IDFCFirst, IndusInd, Kotak, OneCard, PNB, RBL, SBI, SBM, SC, Union, YesBank in India and AMEX, BOC, CIMB, Citi, DBS, DCS, GXS, HSBC, Maybank, Maribank, OCBC, POSB, SC, TrustBank, UOB in Singapore",
+      `In India, ccreward supports ${bankList(cardsIN)}. In Singapore, it supports ${bankList(cardsSG)}.`,
   },
   {
     question: "Is ccreward free to use?",
     answer:
-      "Yes, ccreward is free for personal use. We offer both a web application and an iOS app that you can use to calculate and maximize your credit card rewards.",
+      "Yes, ccreward is free to use with an account, on the web, Android and iOS. An optional Premium plan removes ads and calculates rewards on imported purchases automatically.",
   },
   {
     question: "Does ccreward support Android?",
@@ -57,7 +64,7 @@ const faqs = [
   {
     question: "Does ccreward support international cards?",
     answer:
-      "Currently, ccreward focuses on Indian credit cards. Support for international cards may be added in future updates.",
+      "ccreward covers credit cards issued in India and Singapore. Cards issued in other countries are not supported yet.",
   },
   {
     question: "Can ccreward tell me the best card for each transaction?",

@@ -7,10 +7,15 @@ import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
 import { slugify, findBySlug, categoryPath } from '@/core/utils/slug';
 
 import { serializeJsonLd } from '@/core/utils/jsonLd';
+import { categoryComparison } from '@/features/card/cardComparison';
 import { topCardsCategoryJsonLd } from '@/features/top-cards/topCardsJsonLd';
+import summaryIN from '@/data/cardSummary_in.json';
+import summarySG from '@/data/cardSummary_sg.json';
 import { TOP_CARDS_DATA as DATA, getTopCardsData as getData } from '@/features/top-cards/topCardsServerData';
 
 export const dynamicParams = false;
+
+const SUMMARIES = { in: summaryIN, sg: summarySG };
 
 // Resolves a category slug ("food-and-dining", or a legacy "Food%20%26%20Dining")
 // to its display name for the region, or undefined if the region doesn't have it.
@@ -77,6 +82,7 @@ export default async function TopCardsCategory({ params }) {
                     initialCardImages={images}
                     initialCategory={categoryName}
                     initialRegion={region}
+                    comparison={categoryComparison(region, categoryName, categories[categoryName].cards, SUMMARIES[region])}
                 />
             </PerformanceWrapper>
         </Suspense>

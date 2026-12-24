@@ -1,8 +1,14 @@
 // Build-time data for the top-cards server pages (src/data is filled by scripts/fetch-static-data.js).
-import categoriesIN from '@/data/cardCategories_in.json';
-import categoriesSG from '@/data/cardCategories_sg.json';
+import rawCategoriesIN from '@/data/cardCategories_in.json';
+import rawCategoriesSG from '@/data/cardCategories_sg.json';
+import cardsIN from '@/data/cards_in.json';
+import cardsSG from '@/data/cards_sg.json';
 import cardImagesIN from '@/data/cardImages_in.json';
 import cardImagesSG from '@/data/cardImages_sg.json';
+import { resolveCategories } from './resolveCategories';
+
+const categoriesIN = resolveCategories(rawCategoriesIN, cardsIN.issuers);
+const categoriesSG = resolveCategories(rawCategoriesSG, cardsSG.issuers);
 
 const cardKey = (c) => `${c.bank.toLowerCase()}|${c.cardName.toLowerCase()}`;
 

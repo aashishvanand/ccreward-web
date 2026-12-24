@@ -42,7 +42,7 @@ export default function FAQ() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
-      <FAQClient />
+      <FAQClient faqs={faqs} />
     </>
   );
 }

@@ -2,10 +2,11 @@ import { regionName } from '@/core/config/regions';
 import CardClient from './CardClient';
 import cardsIN from '@/data/cards_in.json';
 import cardsSG from '@/data/cards_sg.json';
-import categoriesIN from '@/data/cardCategories_in.json';
-import categoriesSG from '@/data/cardCategories_sg.json';
 import summaryIN from '@/data/cardSummary_in.json';
 import summarySG from '@/data/cardSummary_sg.json';
+import { resolveCategories } from '@/features/top-cards/resolveCategories';
+import rawCategoriesIN from '@/data/cardCategories_in.json';
+import rawCategoriesSG from '@/data/cardCategories_sg.json';
 import { buildCardFacts, findCardSummary } from '@/features/card/cardFacts';
 import { notFound } from 'next/navigation';
 import { slugify, findBySlug, bankPath, cardPath, categoryPath } from '@/core/utils/slug';
@@ -17,8 +18,8 @@ export const dynamicParams = false;
 const BASE_URL = 'https://ccreward.app';
 
 const REGION_DATA = {
-  in: { cards: cardsIN, categories: categoriesIN, summaries: summaryIN },
-  sg: { cards: cardsSG, categories: categoriesSG, summaries: summarySG },
+  in: { cards: cardsIN, categories: resolveCategories(rawCategoriesIN, cardsIN.issuers), summaries: summaryIN },
+  sg: { cards: cardsSG, categories: resolveCategories(rawCategoriesSG, cardsSG.issuers), summaries: summarySG },
 };
 
 export async function generateStaticParams() {

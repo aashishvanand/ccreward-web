@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bankPath, cardPath, categoryPath } from '../src/core/utils/slug.js';
+import { resolveCategories } from '../src/features/top-cards/resolveCategories.js';
 import { REGION_SLUGS, regionName } from '../src/core/config/regions.js';
 import { bankDisplayName } from '../src/core/utils/bankNames.js';
 
@@ -27,7 +28,7 @@ const link = (label, urlPath) => `[${label}](${BASE_URL}${urlPath})`;
 
 const regions = Object.fromEntries(Object.keys(COUNTRIES).map((region) => {
     const issuers = readJson(`cards_${region}.json`).issuers;
-    const categories = readJson(`cardCategories_${region}.json`);
+    const categories = resolveCategories(readJson(`cardCategories_${region}.json`), issuers);
     const cards = Object.values(issuers).reduce((sum, { cards = [] }) => sum + cards.length, 0);
     return [region, { issuers, categories, cards, banks: Object.keys(issuers) }];
 }));
@@ -68,13 +69,12 @@ const lines = [
 ];
 
 for (const [region, country] of Object.entries(COUNTRIES)) {
-    const { issuers, categories } = regions[region];
+    const { categories } = regions[region];
     lines.push(`## Best credit cards by category in ${country}`, '');
     lines.push(`Ranked by reward value for each spend category. Overview: ${link(`Top cards in ${country}`, `/${region}/top-cards`)}`, '');
     for (const [name, { cards = [] }] of Object.entries(categories)) {
         if (NOT_RANKED.has(name)) continue;
         const picks = cards.slice(0, TOP_PICKS)
-            .filter(({ bank, cardName }) => issuers[bank]?.cards?.includes(cardName))
             .map(({ bank, cardName }) => link(`${bankDisplayName(bank)} ${cardName}`, cardPath(region, bank, cardName)));
         if (picks.length) lines.push(`- ${link(name, categoryPath(region, name))}: ${picks.join(', ')}`);
     }

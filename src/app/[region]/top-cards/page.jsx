@@ -4,6 +4,8 @@ import TopCardsPage from '@/features/top-cards/components/TopCardsPage';
 import { generateMetadata as generateMetadataHelper, pageMetadata, commonMetadata } from '@/shared/components/seo';
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
 
+import { bankDisplayName } from '@/core/utils/bankNames';
+import { categoryPath } from '@/core/utils/slug';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
 import { topCardsJsonLd } from '@/features/top-cards/topCardsJsonLd';
 import { getTopCardsData as getData } from '@/features/top-cards/topCardsServerData';
@@ -35,6 +37,13 @@ export default async function TopCards({ params }) {
     const countryName = regionName(region);
     const { categories, images } = getData(region);
 
+    // "Newly Added" is sorted by date, so its first card isn't a top pick
+    const categoryLinks = Object.entries(categories).map(([name, { cards: [top] }]) => ({
+        name,
+        url: categoryPath(region, name),
+        topPick: top && name !== 'Newly Added' ? `${bankDisplayName(top.bank)} ${top.cardName}` : null,
+    }));
+
     return (
         <>
             <script
@@ -43,7 +52,12 @@ export default async function TopCards({ params }) {
             />
         <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
             <PerformanceWrapper name="top_cards_page">
-                <TopCardsPage initialCategories={categories} initialCardImages={images} initialRegion={region} />
+                <TopCardsPage
+                    initialCategories={categories}
+                    initialCardImages={images}
+                    initialRegion={region}
+                    categoryLinks={categoryLinks}
+                />
             </PerformanceWrapper>
         </Suspense>
         </>
