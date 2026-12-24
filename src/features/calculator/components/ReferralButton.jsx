@@ -31,6 +31,9 @@ const ReferralButton = ({
       return;
     }
 
+    // The card or region can change while a request is running: ignore its answer then
+    let cancelled = false;
+
     const fetchReferralData = async () => {
       // Reset state when dependencies change
       setIsLoading(true);
@@ -68,6 +71,7 @@ const ReferralButton = ({
 
         // Use the dynamic cache key to store the data
         setCachedJson(cacheKey, data);
+        if (cancelled) return;
 
         const cardReferral = data.find(
           (item) =>
@@ -78,11 +82,14 @@ const ReferralButton = ({
       } catch (error) {
         console.error('Error fetching referral data for region:', region, error);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     fetchReferralData();
+    return () => {
+      cancelled = true;
+    };
   }, [bank, cardName, region, isInitialized, cacheKey]);
 
   // Don't render button if loading, no referral link, or conditions not met

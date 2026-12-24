@@ -54,17 +54,28 @@ const RESET_KEY = (feature) => `feature_reset_${feature}`;
 const UPGRADE_KEY = 'feature_upgrade_available';
 
 // Even `typeof localStorage` throws when site data is blocked, so every access sits in a try
+// Values that couldn't be stored, kept until the page closes
+const memory = new Map();
+
 const ls = {
   get(key, fallback = null) {
+    if (memory.has(key)) return memory.get(key);
     try {
       const v = localStorage.getItem(key);
       return v !== null ? JSON.parse(v) : fallback;
     } catch { return fallback; }
   },
   set(key, val) {
-    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+      memory.delete(key);
+    } catch {
+      memory.set(key, val);
+    }
   },
   remove(key) {
+    memory.delete(key);
     try { localStorage.removeItem(key); } catch {}
   },
   keys() {

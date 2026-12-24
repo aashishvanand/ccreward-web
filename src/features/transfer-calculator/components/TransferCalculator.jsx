@@ -1,7 +1,7 @@
 // src/features/transfer-calculator/components/TransferCalculator.jsx
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Box,
   Container,
@@ -33,6 +33,7 @@ import {
 import { useAuth } from "@/core/providers/AuthContext";
 import SignInButtons from "@/shared/components/auth/SignInButtons";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { getUserCards } from "@/core/services/api";
 import {
   fetchBanks,
@@ -153,6 +154,22 @@ const TransferCalculator = () => {
     setCalculationResult(null);
   }, []);
 
+  // Bank, card and result belong to one region: clear them on a switch, but not when the
+  // region first becomes known (a link may have selected a card)
+  const startRequest = useRegionRequests();
+  const previousRegionRef = useRef(null);
+  useEffect(() => {
+    const previousRegion = previousRegionRef.current;
+    previousRegionRef.current = region;
+    if (!previousRegion || previousRegion === region) return;
+    setSelectedBank("");
+    setSelectedCard("");
+    setBanks([]);
+    setCards([]);
+    setCalculationResult(null);
+    setIsCalculating(false);
+  }, [region]);
+
   // Handle URL parameters for deep linking
   useEffect(() => {
     if (!isInitialized) return;
@@ -170,14 +187,17 @@ const TransferCalculator = () => {
     }
 
     if (bankParam && !selectedBank) {
+      const isStale = startRequest();
       const applyDeepLinkParams = async () => {
         try {
           const fetchedBanks = await fetchBanks();
+          if (isStale()) return;
           if (fetchedBanks.includes(bankParam)) {
             setSelectedBank(bankParam);
 
             if (cardParam) {
               const fetchedCards = await fetchCards(bankParam);
+              if (isStale()) return;
               if (fetchedCards.includes(cardParam)) {
                 setCards(fetchedCards);
                 setSelectedCard(cardParam);
@@ -194,39 +214,49 @@ const TransferCalculator = () => {
 
   // Load banks when region is initialized
   useEffect(() => {
+    let cancelled = false;
     const loadBanks = async () => {
       if (isInitialized) {
         setIsLoadingBanks(true);
         try {
           const fetchedBanks = await fetchBanks();
-          setBanks(fetchedBanks);
+          if (!cancelled) setBanks(fetchedBanks);
         } catch (error) {
-          showAlert("Failed to load banks. Please try again.", "error");
+          if (!cancelled) showAlert("Failed to load banks. Please try again.", "error");
         } finally {
-          setIsLoadingBanks(false);
+          if (!cancelled) setIsLoadingBanks(false);
         }
       }
     };
     loadBanks();
+    return () => {
+      cancelled = true;
+    };
   }, [isInitialized, region]);
 
   // Load cards when bank changes
   useEffect(() => {
+    let cancelled = false;
     const loadCards = async () => {
       if (selectedBank && isInitialized) {
         setIsLoadingCards(true);
         setCards([]);
         try {
           const fetchedCards = await fetchCards(selectedBank);
-          setCards(fetchedCards);
+          if (!cancelled) setCards(fetchedCards);
         } catch (error) {
-          showAlert("Failed to load cards. Please try again.", "error");
+          if (!cancelled) showAlert("Failed to load cards. Please try again.", "error");
         } finally {
-          setIsLoadingCards(false);
+          if (!cancelled) setIsLoadingCards(false);
         }
+      } else {
+        setIsLoadingCards(false);
       }
     };
     loadCards();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedBank, isInitialized, region]);
 
   const showAlert = (message, severity = "info") => {
@@ -278,6 +308,7 @@ const TransferCalculator = () => {
     }
 
     setIsCalculating(true);
+    const isStale = startRequest();
     setCalculationResult(null);
     trackButtonClick("calculate_transfers", {
       bank: selectedBank,
@@ -294,11 +325,13 @@ const TransferCalculator = () => {
         // Also return other programs and partners reachable via another program
         include_indirect: true,
       });
+      if (isStale()) return;
       setCalculationResult(result);
       trackFormSubmission(true);
       trackConversion("transfer_calculation", amount);
       recordCustomMetric("transfer_partners_found", result.total_partners);
     } catch (error) {
+      if (isStale()) return;
       console.error("Error calculating transfers:", error);
       if (error.limitReached) {
         setLimitOpen(true);
@@ -317,7 +350,7 @@ const TransferCalculator = () => {
       }
       trackFormSubmission(false, error.message);
     } finally {
-      setIsCalculating(false);
+      if (!isStale()) setIsCalculating(false);
     }
   };
 

@@ -525,16 +525,17 @@ export const fetchCardQuestions = async (bank, card) => {
     // Some cards have the same name in two countries (AMEX Gold), with different questions
     const cacheKey = `questions_${region}_${bank}_${card}`;
 
-    // Check cache first before cancelling — a cache hit needs no network request
+    // Cancel any in-flight request first, even for a cache hit: a late answer for the
+    // previous card must not replace this one's questions
+    if (cardQuestionsAbortController) {
+        cardQuestionsAbortController.abort();
+    }
+
     const cachedData = getFromCache(cacheKey);
     if (cachedData) {
         return cachedData;
     }
 
-    // Cancel any in-flight card questions request
-    if (cardQuestionsAbortController) {
-        cardQuestionsAbortController.abort();
-    }
     cardQuestionsAbortController = new AbortController();
 
     try {

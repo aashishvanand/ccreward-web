@@ -50,6 +50,7 @@ import SignInGate from "@/shared/components/auth/SignInGate";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { m } from "framer-motion";
 import { getCurrencySymbol, getNativeCurrency } from "@/core/utils";
 import CurrencyAmountField from "@/shared/components/ui/CurrencyAmountField";
@@ -215,16 +216,23 @@ const BestCardCalculator = () => {
   ]);
 
   // Cards, questions and results belong to one region: clear them when it changes
+  const startRequest = useRegionRequests();
   const loadedRegionRef = useRef(region);
   useEffect(() => {
     if (!region || loadedRegionRef.current === region) return;
-    const isFirstRegion = loadedRegionRef.current === null;
+    const previousRegion = loadedRegionRef.current;
     loadedRegionRef.current = region;
-    // The region is only known after the first render; a currency in the link still wins
-    if (!isFirstRegion || !new URLSearchParams(window.location.search).get("currency")) {
-      setSelectedCurrency(getNativeCurrency(region));
+    if (previousRegion === null) {
+      // The region is only known after the first render; a currency in the link still wins
+      if (!new URLSearchParams(window.location.search).get("currency")) {
+        setSelectedCurrency(getNativeCurrency(region));
+      }
+      return;
     }
-    if (isFirstRegion) return;
+    // The old country's own currency follows the switch; a foreign one (USD) stays
+    setSelectedCurrency((currency) =>
+      currency === getNativeCurrency(previousRegion) ? getNativeCurrency(region) : currency
+    );
     setUserCards([]);
     setCardQuestions([]);
     setAdditionalInputs({});
@@ -235,6 +243,7 @@ const BestCardCalculator = () => {
     setCalculationId(null);
     setLastCalculationParams(null);
     setIsCalculated(false);
+    setIsLoading(false);
   }, [region]);
 
   // Enhanced user cards fetching with analytics
@@ -512,6 +521,7 @@ const BestCardCalculator = () => {
     }
 
     setIsLoading(true);
+    const isStale = startRequest();
     const startTime = performance.now();
 
     try {
@@ -524,6 +534,8 @@ const BestCardCalculator = () => {
           amount: parseFloat(spentAmount),
         }
       );
+
+      if (isStale()) return;
 
       const calculationDuration = performance.now() - startTime;
 
@@ -574,6 +586,7 @@ const BestCardCalculator = () => {
         });
       }
     } catch (error) {
+      if (isStale()) return;
       const calculationDuration = performance.now() - startTime;
 
       trackFormSubmission(false, error.message);
@@ -586,7 +599,7 @@ const BestCardCalculator = () => {
 
       handleCalculationError(error);
     } finally {
-      setIsLoading(false);
+      if (!isStale()) setIsLoading(false);
     }
   }, [
     spentAmount,
@@ -608,6 +621,7 @@ const BestCardCalculator = () => {
     recordCustomMetric,
     user,
     canUse,
+    startRequest,
   ]);
 
   const handleCalculationError = (error) => {
