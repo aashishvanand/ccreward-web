@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { createContext, use, useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { getFirebaseAuth, firebaseApp } from '@/firebase';
 import { resetUsageState } from '../services/usageLimitService';
+import { clearServerLimitsCache } from '../services/api';
 import { whenIdle } from '@/core/utils/scheduler';
 import { blockedSignInMessage } from '@/core/utils/authErrors';
 import { useRouter, usePathname } from "next/navigation";
@@ -155,6 +156,8 @@ export function AuthProvider({ children }) {
       const { auth } = await getFirebaseAuth();
       const { signOut } = await import('firebase/auth');
       await signOut(auth);
+      // Drop any limits fetch still in flight, so it can't restore this account's limits after sign-out.
+      clearServerLimitsCache();
       if (typeof window !== 'undefined') {
         const { getAnalytics, logEvent } = await import("firebase/analytics");
         const analytics = getAnalytics(firebaseApp);
@@ -196,6 +199,7 @@ export function AuthProvider({ children }) {
       //    any OAuth access, since OAuth tokens run on the same mcp:<uid> credentials).
       const { deleteUser } = await import('firebase/auth');
       await deleteUser(authRef.current.currentUser);
+      clearServerLimitsCache();
 
       // 2. Analytics
       if (typeof window !== 'undefined') {
