@@ -1,9 +1,7 @@
 import { regionName } from '@/core/config/regions';
 import BankClient from './BankClient';
-import cardsIN from '@/data/cards_in.json';
-import cardsSG from '@/data/cards_sg.json';
-import summaryIN from '@/data/cardSummary_in.json';
-import summarySG from '@/data/cardSummary_sg.json';
+import { CARDS } from '@/core/data/cards';
+import { CARD_SUMMARIES } from '@/core/data/cardSummaries';
 import { bankComparison } from '@/features/card/cardComparison';
 import { notFound } from 'next/navigation';
 import { slugify, findBySlug, bankPath, cardPath } from '@/core/utils/slug';
@@ -11,9 +9,6 @@ import { serializeJsonLd } from '@/core/utils/jsonLd';
 import { bankDisplayName } from '@/core/utils/bankNames';
 
 export const dynamicParams = false;
-
-const CARDS = { in: cardsIN, sg: cardsSG };
-const SUMMARIES = { in: summaryIN, sg: summarySG };
 
 export async function generateStaticParams() {
   return Object.entries(CARDS).flatMap(([region, { issuers }]) =>
@@ -94,7 +89,7 @@ export default async function BankPage({ params }) {
       <BankClient
         bank={bank}
         cards={cards}
-        comparison={bankComparison(region, bank, cards, SUMMARIES[region])}
+        comparison={bankComparison(region, bank, cards, CARD_SUMMARIES[region])}
       />
     </>
   );

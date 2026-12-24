@@ -1,3 +1,4 @@
+import { REGION_NAMES } from "@/core/config/regions";
 import { APP_STORE_URL, PLAY_STORE_URL } from "@/core/utils/deviceUtils";
 
 export const pageMetadata = {
@@ -7,7 +8,7 @@ export const pageMetadata = {
   },
   calculator: {
     title: "Reward Calculator - Calculate Your Credit Card Rewards",
-    description: "Calculate and maximize your credit card rewards with ccreward. Compare cards from major banks in India and Singapore."
+    description: `Calculate and maximize your credit card rewards with ccreward. Compare cards from major banks in ${REGION_NAMES}.`
   },
   myCards: {
     title: "My Credit Cards - Manage Your Card Portfolio",

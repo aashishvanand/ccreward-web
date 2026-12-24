@@ -1,12 +1,9 @@
-import { regionName } from '@/core/config/regions';
+import { REGION_SLUGS, regionName } from '@/core/config/regions';
 import CardClient from './CardClient';
-import cardsIN from '@/data/cards_in.json';
-import cardsSG from '@/data/cards_sg.json';
-import summaryIN from '@/data/cardSummary_in.json';
-import summarySG from '@/data/cardSummary_sg.json';
+import { CARDS } from '@/core/data/cards';
+import { CARD_CATEGORIES } from '@/core/data/cardCategories';
+import { CARD_SUMMARIES } from '@/core/data/cardSummaries';
 import { resolveCategories } from '@/features/top-cards/resolveCategories';
-import rawCategoriesIN from '@/data/cardCategories_in.json';
-import rawCategoriesSG from '@/data/cardCategories_sg.json';
 import { buildCardFacts, findCardSummary } from '@/features/card/cardFacts';
 import { notFound } from 'next/navigation';
 import { slugify, findBySlug, bankPath, cardPath, categoryPath } from '@/core/utils/slug';
@@ -17,10 +14,11 @@ export const dynamicParams = false;
 
 const BASE_URL = 'https://ccreward.app';
 
-const REGION_DATA = {
-  in: { cards: cardsIN, categories: resolveCategories(rawCategoriesIN, cardsIN.issuers), summaries: summaryIN },
-  sg: { cards: cardsSG, categories: resolveCategories(rawCategoriesSG, cardsSG.issuers), summaries: summarySG },
-};
+const REGION_DATA = Object.fromEntries(REGION_SLUGS.map((slug) => [slug, {
+  cards: CARDS[slug],
+  categories: resolveCategories(CARD_CATEGORIES[slug], CARDS[slug].issuers),
+  summaries: CARD_SUMMARIES[slug],
+}]));
 
 export async function generateStaticParams() {
   return Object.entries(REGION_DATA).flatMap(([region, { cards }]) =>

@@ -1,17 +1,15 @@
-import { getRegionConfig, regionName, regionStaticParams, regionAlternates } from '@/core/config/regions';
+import { REGION_SLUGS, getRegionConfig, regionName, regionStaticParams, regionAlternates } from '@/core/config/regions';
 import HomeClient from '../HomeClient';
 import { getLandingBrowseData } from '@/features/landing/landingBrowseData';
 import { getCardStats } from '@/core/utils/cardStats';
 import { keywordsFor } from '@/shared/constants/seo';
 import { initialHeroCards } from '@/features/landing/heroCards';
-import cardImagesIN from '@/data/cardImages_in.json';
-import cardImagesSG from '@/data/cardImages_sg.json';
+import { CARD_IMAGES } from '@/core/data/cardImages';
 
-// Computed once per region at module load; only three small objects reach the page.
-const HERO_CARDS = {
-    in: initialHeroCards(cardImagesIN, 'IN'),
-    sg: initialHeroCards(cardImagesSG, 'SG'),
-};
+// Computed once per region at module load; only a few small objects reach the page.
+const HERO_CARDS = Object.fromEntries(
+    REGION_SLUGS.map((slug) => [slug, initialHeroCards(CARD_IMAGES[slug], slug.toUpperCase())])
+);
 
 // Only allow valid region values
 export const dynamicParams = false;

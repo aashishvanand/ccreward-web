@@ -18,7 +18,7 @@ import {
   alpha,
 } from "@mui/material";
 import { LocationOn, VpnKey } from "@mui/icons-material";
-import { REGION_CODES, REGION_CONFIG } from "@/core/config/regions";
+import { REGION_CODES, REGION_CONFIG, REGION_NAMES } from "@/core/config/regions";
 
 const regions = REGION_CODES.map((code) => ({
   code,
@@ -26,9 +26,6 @@ const regions = REGION_CODES.map((code) => ({
   flag: REGION_CONFIG[code].flag,
   description: `Access ${REGION_CONFIG[code].adjective} credit cards and rewards`,
 }));
-
-// "India and Singapore"
-const regionNames = new Intl.ListFormat("en").format(regions.map(({ name }) => name));
 
 const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
   const [selectedRegion, setSelectedRegion] = useState(null);
@@ -56,7 +53,7 @@ const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
 
   const getNoticeMessage = () => {
     if (detectedCountry) {
-      return `We detected you're browsing from ${detectedCountry}. Since ccreward currently supports ${regionNames}, please select the region most relevant to you.`;
+      return `We detected you're browsing from ${detectedCountry}. Since ccreward currently supports ${REGION_NAMES}, please select the region most relevant to you.`;
     }
     return "We couldn't detect your location. Please select your region to continue.";
   };
