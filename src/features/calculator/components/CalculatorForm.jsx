@@ -237,11 +237,10 @@ const CalculatorForm = ({
     } else {
       console.error("Error fetching card questions:", error);
       setCardQuestions(null);
-      onError?.(
-        error.response?.data?.error ||
-          error.message ||
-          "An error occurred while fetching card questions."
-      );
+      // Signed out, the panel above the form already asks to sign in
+      if (error.status !== 401) {
+        onError?.("Failed to load this card's questions. Please try again.");
+      }
     }
   };
 
@@ -253,17 +252,19 @@ const CalculatorForm = ({
         setIsLoadingMcc(true);
         try {
           const mccData = await fetchMCC(value);
-          setMccOptions(mccData || []);
+          if (mccData === null) return; // a newer search took over
+          setMccOptions(mccData);
           setRegionError(false); // Clear any previous region errors
+          setIsLoadingMcc(false);
         } catch (error) {
           console.error("Error fetching MCC data:", error);
           if (error.message?.includes("Region not initialized")) {
             setRegionError(true);
           } else {
             setMccOptions([]);
-            onError?.("Failed to load MCC data. Please try again.");
+            // Signed out, the panel above the form already asks to sign in
+            if (error.status !== 401) onError?.(error.message);
           }
-        } finally {
           setIsLoadingMcc(false);
         }
       } else {

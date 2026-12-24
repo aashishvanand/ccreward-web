@@ -331,12 +331,14 @@ const BestCardCalculator = () => {
             { search_query: value }
           );
 
-          setMccOptions(mccData || []);
+          if (mccData === null) return; // a newer search took over
+          setMccOptions(mccData);
+          setIsLoadingMcc(false);
 
           trackEvent("mcc_search_results", {
             query: value,
-            results_count: mccData?.length || 0,
-            has_results: (mccData?.length || 0) > 0,
+            results_count: mccData.length,
+            has_results: mccData.length > 0,
           });
         } catch (error) {
           trackComponentError("mcc_fetch_failed", {
@@ -345,13 +347,11 @@ const BestCardCalculator = () => {
           });
 
           setMccOptions([]);
-          setAlert({
-            open: true,
-            message: "Error fetching MCC data. Please try again.",
-            severity: "error",
-          });
-        } finally {
           setIsLoadingMcc(false);
+          // Signed out, the panel above the form already asks to sign in
+          if (error.status !== 401) {
+            setAlert({ open: true, message: error.message, severity: "error" });
+          }
         }
       } else {
         setMccOptions([]);

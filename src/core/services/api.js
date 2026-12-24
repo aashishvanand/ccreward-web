@@ -478,7 +478,9 @@ export const fetchCards = async (bank) => {
 // Abort controller for MCC requests — a new search cancels the previous one
 let mccAbortController = null;
 
-// Fetch MCC (Merchant Category Code) data
+// Fetch MCC (Merchant Category Code) data.
+// Returns null when a newer search replaced this one: callers ignore it. Throws on failure, with
+// a message fit to show, so an error or a used-up limit doesn't look like "no results".
 export const fetchMCC = async (search) => {
     // Check if region is initialized
     if (!isRegionInitialized()) {
@@ -500,17 +502,19 @@ export const fetchMCC = async (search) => {
         });
         return response.data;
     } catch (error) {
-        if (error.cancelled) {
-            // Request canceled
-            return [];
-        }
+        if (error.cancelled) return null;
 
         if (error.message === 'Region not initialized') {
             return [];
         }
 
-        console.error('Error fetching MCC data:', error);
-        return [];
+        try {
+            return handleApiError(error);
+        } catch (shown) {
+            throw shown instanceof ApiError
+                ? friendlyError("Couldn't search merchants. Please try again.", shown)
+                : shown;
+        }
     }
 };
 

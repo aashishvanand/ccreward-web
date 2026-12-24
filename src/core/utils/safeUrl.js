@@ -18,6 +18,9 @@ export const getSafeReferrer = () => {
     }
 };
 
+/** The same rule for any other URL, such as a requested resource. */
+export const stripUrlQuery = (url) => String(url).split(/[?#]/, 1)[0];
+
 /**
  * Returns the URL as a string if it parses, uses https and (when allowedHosts
  * is given) its hostname is one of them; otherwise null. Use it before

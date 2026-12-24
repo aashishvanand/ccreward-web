@@ -3,44 +3,6 @@ import { logAnalyticsEvent } from './analytics';
 import { getSafePageUrl } from '@/core/utils/safeUrl';
 import { forwardErrorToCrashlytics } from './crashlytics';
 
-let isInitialized = false;
-
-/**
- * Initialize client-side error tracking
- * @returns {boolean} - Success status
- */
-const initializeErrorTracking = () => {
-    // Only run on client-side
-    if (typeof window === 'undefined') {
-
-        return false;
-    }
-
-    if (isInitialized) {
-
-        return true;
-    }
-
-    try {
-        // Set up global error handlers
-        setupGlobalErrorHandlers();
-
-        // Set up unhandled promise rejection handler
-        setupUnhandledRejectionHandler();
-
-        // Set up performance monitoring for errors
-        setupPerformanceErrorMonitoring();
-
-        isInitialized = true;
-
-
-        return true;
-    } catch (error) {
-        console.error('❌ Error initializing error tracking:', error);
-        return false;
-    }
-};
-
 /**
  * Sanitize error payload to remove potential PII or sensitive data
  */
@@ -156,35 +118,6 @@ const recordFatalError = (errorName, errorInfo = {}) => {
 };
 
 /**
- * Record a performance issue
- * @param {string} issueName - Name of the performance issue
- * @param {Object} issueInfo - Issue details
- */
-const recordPerformanceIssue = (issueName, issueInfo = {}) => {
-    if (typeof window === 'undefined') return;
-
-    try {
-        const performanceInfo = {
-            issue_name: issueName,
-            issue_type: 'performance',
-            timestamp: new Date().toISOString(),
-            page_url: getSafePageUrl(),
-            ...getPerformanceContext(),
-            ...issueInfo
-        };
-
-        logAnalyticsEvent('performance_issue', performanceInfo);
-
-        if (process.env.NODE_ENV === 'development') {
-            console.warn('🐌 Performance issue:', issueName, performanceInfo);
-        }
-
-    } catch (error) {
-        console.error('❌ Error recording performance issue:', error);
-    }
-};
-
-/**
  * Set custom attributes for error context
  * @param {Object} attributes - Custom attributes
  */
@@ -216,23 +149,6 @@ const setErrorUserId = (userId) => {
     setStorageItem('error_user_id', userId);
 };
 
-// Setup global error handlers
-function setupGlobalErrorHandlers() {
-    window.addEventListener('error', (event) => {
-        const errorInfo = {
-            message: event.message,
-            filename: event.filename,
-            line_number: event.lineno,
-            column_number: event.colno,
-            stack: event.error?.stack,
-            error_type: 'javascript_error',
-            source: 'global_handler'
-        };
-
-        recordError('global_javascript_error', errorInfo, true);
-    });
-}
-
 function generateSecureRandomString(length = 9) {
     const randomBytes = new Uint8Array(length);
 
@@ -252,71 +168,6 @@ function generateSecureRandomString(length = 9) {
         .join('');
 }
 
-// Setup unhandled promise rejection handler
-function setupUnhandledRejectionHandler() {
-    window.addEventListener('unhandledrejection', (event) => {
-        const errorInfo = {
-            reason: event.reason?.toString() || 'Unknown promise rejection',
-            stack: event.reason?.stack,
-            error_type: 'unhandled_promise_rejection',
-            source: 'promise_handler'
-        };
-
-        recordError('unhandled_promise_rejection', errorInfo, true);
-    });
-}
-
-// Setup performance error monitoring
-function setupPerformanceErrorMonitoring() {
-    if (!('PerformanceObserver' in window)) return;
-
-    try {
-        // Monitor Long Tasks
-        const longTaskObserver = new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-                if (entry.duration > 50) {
-                    recordPerformanceIssue('long_task', {
-                        duration: Math.round(entry.duration),
-                        start_time: Math.round(entry.startTime),
-                        attribution: entry.attribution?.[0]?.name
-                    });
-                }
-            }
-        });
-
-        longTaskObserver.observe({ entryTypes: ['longtask'] });
-    } catch (error) {
-        console.warn('⚠️ Long task monitoring not available:', error);
-    }
-
-    try {
-        // Monitor Layout Shifts
-        let cumulativeLayoutShift = 0;
-        const layoutShiftObserver = new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-                if (!entry.hadRecentInput) {
-                    cumulativeLayoutShift += entry.value;
-                }
-            }
-
-            // Report once when CLS crosses the threshold (previously this fired
-            // on every later shift too). The exact final CLS is reported by
-            // analytics.js as a core_web_vital event.
-            if (cumulativeLayoutShift > 0.25) {
-                recordPerformanceIssue('poor_cls', {
-                    cls_value: Math.round(cumulativeLayoutShift * 1000) / 1000,
-                    threshold_exceeded: 0.25
-                });
-                layoutShiftObserver.disconnect();
-            }
-        });
-
-        layoutShiftObserver.observe({ type: 'layout-shift', buffered: true });
-    } catch (error) {
-        console.warn('⚠️ Layout shift monitoring not available:', error);
-    }
-}
-
 // Utility functions
 function getOrCreateSessionId() {
     if (typeof window === 'undefined') return 'server_session';
@@ -329,28 +180,6 @@ function getOrCreateSessionId() {
         setStorageItem('error_session_id', sessionId, 'session');
     }
     return sessionId;
-}
-
-function getPerformanceContext() {
-    if (typeof window === 'undefined') return {};
-
-    const navigation = performance.getEntriesByType('navigation')[0];
-    return {
-        load_time: navigation ? Math.round(navigation.loadEventEnd - navigation.navigationStart) : 0,
-        dom_interactive: navigation ? Math.round(navigation.domInteractive - navigation.navigationStart) : 0,
-        memory_pressure: getMemoryPressure(),
-        cpu_cores: navigator.hardwareConcurrency || 'unknown'
-    };
-}
-
-function getMemoryPressure() {
-    const memory = performance.memory;
-    if (!memory) return 'unknown';
-
-    const usageRatio = memory.usedJSHeapSize / memory.jsHeapSizeLimit;
-    if (usageRatio > 0.9) return 'high';
-    if (usageRatio > 0.7) return 'medium';
-    return 'low';
 }
 
 function storeCriticalError(errorName, errorInfo) {
@@ -487,11 +316,9 @@ const recordAPIError = (endpoint, statusCode, errorMessage, requestData = {}) =>
 
 // Export functions
 export {
-    initializeErrorTracking,
     recordError,
     recordNonFatalError,
     recordFatalError,
-    recordPerformanceIssue,
     setErrorAttributes,
     setErrorUserId,
     logBreadcrumb,

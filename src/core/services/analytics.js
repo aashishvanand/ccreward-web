@@ -1,8 +1,8 @@
 // src/core/services/analytics.js - Client-Side Only Firebase Analytics & Performance
 import { firebaseApp } from '@/firebase';
-import { getSafeReferrer } from '@/core/utils/safeUrl';
+import { getSafeReferrer, stripUrlQuery } from '@/core/utils/safeUrl';
 import { runAfterYield } from '@/core/utils/scheduler';
-import { isAnalyticsDenied } from './consent';
+import { isAnalyticsDenied, onAnalyticsConsentChange } from './consent';
 
 let analytics = null;
 let firebasePerformance = null;
@@ -42,6 +42,9 @@ const runInitializeAnalytics = async () => {
         const { getAnalytics, logEvent, setUserId, setUserProperties } = await import('firebase/analytics');
         const { getPerformance, trace } = await import('firebase/performance');
 
+        // The visitor may have declined while the SDKs were loading
+        if (isAnalyticsDenied()) return false;
+
         // Store functions for later use
         logEventFn = logEvent;
         setUserIdFn = setUserId;
@@ -55,6 +58,13 @@ const runInitializeAnalytics = async () => {
         // Initialize Performance Monitoring
         try {
             firebasePerformance = getPerformance(firebaseApp);
+            // The GA disable flag doesn't cover Firebase Performance: a decline on this page
+            // has to switch off its automatic and custom traces too.
+            onAnalyticsConsentChange(({ detail }) => {
+                const allowed = detail !== 'denied';
+                firebasePerformance.instrumentationEnabled = allowed;
+                firebasePerformance.dataCollectionEnabled = allowed;
+            });
 
             // Set up automatic performance monitoring
             setupClientSidePerformanceMonitoring();
@@ -230,9 +240,9 @@ function setupClientSidePerformanceMonitoring() {
             const navigation = window.performance.getEntriesByType('navigation')[0];
             if (navigation) {
                 logAnalyticsEvent('page_load_performance', {
-                    load_time: Math.round(navigation.loadEventEnd - navigation.loadEventStart),
                     // PerformanceNavigationTiming values are already relative
                     // to navigation start (it has no navigationStart field).
+                    load_time: Math.round(navigation.loadEventEnd),
                     dom_interactive: Math.round(navigation.domInteractive),
                     dom_complete: Math.round(navigation.domComplete),
                     first_paint: getFirstPaint(),
@@ -708,7 +718,7 @@ const setupNetworkMonitoring = () => {
                 if (entry.duration > 2000) {
                     try {
                         logAnalyticsEvent('slow_network_request', {
-                            resource_name: entry.name.substring(0, 100),
+                            resource_name: stripUrlQuery(entry.name).substring(0, 100),
                             resource_type: entry.initiatorType,
                             duration: Math.round(entry.duration),
                         });

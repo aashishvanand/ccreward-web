@@ -201,6 +201,12 @@ function Calculator() {
     }
   }, [user, region, selectedBank, selectedCard, startRequest]);
 
+  // Loading problems in the form (banks, cards, questions, merchants). Stable: the form's
+  // effects depend on it.
+  const handleFormError = useCallback((message, severity = "error") => {
+    setAlert({ open: true, message, severity });
+  }, []);
+
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     handleBankChange(bank);
     handleCardChange(cardName);
@@ -463,6 +469,7 @@ function Calculator() {
                       onAdditionalInputChange={handleAdditionalInputChange}
                       onCalculate={handleCalculate}
                       onClear={handleClearAll}
+                      onError={handleFormError}
                       isLoadingQuestions={isLoadingQuestions}
                       setIsLoadingQuestions={setIsLoadingQuestions}
                       isCalculating={isCalculating}
