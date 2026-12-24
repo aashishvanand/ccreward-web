@@ -114,7 +114,11 @@ function generateSitemap() {
         addDataUrl(`/${region}`, Object.entries(cardsData.issuers).map(([bank, { cards }]) => [bank, cards.length]));
 
         // Top cards: only categories that exist for this region
-        addDataUrl(`/${region}/top-cards`, Object.entries(categories).map(([name, { cards }]) => [name, cards[0] ?? null]));
+        // with the top pick of each; "Newly Added" isn't ranked, so the page shows none for it
+        addDataUrl(`/${region}/top-cards`, Object.entries(categories).map(([name, { cards }]) => [
+            name,
+            name === 'Newly Added' ? null : cards[0] ?? null,
+        ]));
         for (const [name, category] of Object.entries(categories)) {
             addDataUrl(categoryPath(region, name), {
                 cards: category.cards,

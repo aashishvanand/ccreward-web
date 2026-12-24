@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { REGION_SLUGS } from '../src/core/config/regions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -81,6 +82,7 @@ const fetchWithRetry = async (url, headers) => {
 const downloadFile = async (filename) => {
     const url = `${API_BASE_URL}${filename}`;
     const filePath = path.join(DATA_DIR, filename);
+    const tmpPath = path.join(DATA_DIR, `.tmp-${filename}`);
 
     try {
         const response = await fetchWithRetry(url, { 'x-api-key': API_KEY });
@@ -88,25 +90,13 @@ const downloadFile = async (filename) => {
             throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
         }
 
-        // Stream the body straight to disk
-        const writer = fs.createWriteStream(filePath);
-
-        await new Promise((resolve, reject) => {
-            Readable.fromWeb(response.body).pipe(writer);
-            writer.on('finish', () => {
-                writer.close();
-                console.log(`✅ Fetched ${filename}`);
-                resolve();
-            });
-            writer.on('error', (err) => {
-                writer.close();
-                fs.unlink(filePath, () => { });
-                reject(err);
-            });
-        });
+        // Replace the existing file only once the whole body has arrived
+        await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tmpPath));
+        fs.renameSync(tmpPath, filePath);
+        console.log(`✅ Fetched ${filename}`);
 
     } catch (error) {
-        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+        fs.rmSync(tmpPath, { force: true });
         throw Object.assign(new Error(`Failed to fetch ${filename}: ${error.message}`), { status: error.status });
     }
 };
