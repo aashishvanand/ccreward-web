@@ -123,18 +123,21 @@ function Calculator() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchUserCards = async () => {
       if (user) {
         setIsFetchingUserData(true);
         try {
-          const fetchedCards = await getUserCards(region?.toLowerCase());
+          const fetchedCards = await getUserCards(region.toLowerCase());
+          if (cancelled) return;
           setUserCards(fetchedCards);
           setError(null);
         } catch (err) {
+          if (cancelled) return;
           console.error("Error fetching cards:", err);
           setError("Failed to fetch user cards. Please try again later.");
         } finally {
-          setIsFetchingUserData(false);
+          if (!cancelled) setIsFetchingUserData(false);
         }
       } else {
         setIsFetchingUserData(false);
@@ -142,13 +145,16 @@ function Calculator() {
     };
 
     if (!loading) {
-      if (!!user) {
-        fetchUserCards();
-      } else {
+      if (!user) {
         setIsFetchingUserData(false);
+      } else if (region) {
+        fetchUserCards();
       }
     }
-  }, [user, loading]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, loading, region]);
 
   const handleAddCard = useCallback(async () => {
     if (user && region) {

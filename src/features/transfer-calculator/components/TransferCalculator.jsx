@@ -133,11 +133,19 @@ const TransferCalculator = () => {
   }, [trackFeatureUsage, trackFormStart, region]);
 
   useEffect(() => {
-    if (!user || loading) return;
-    getUserCards()
-      .then(setUserCards)
+    if (!user || loading || !region) return;
+    let cancelled = false;
+    // Drop the previous region's cards while this region's load
+    setUserCards([]);
+    getUserCards(region.toLowerCase())
+      .then((cards) => {
+        if (!cancelled) setUserCards(cards);
+      })
       .catch(() => {});
-  }, [user, loading]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, loading, region]);
 
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     setSelectedBank(bank);

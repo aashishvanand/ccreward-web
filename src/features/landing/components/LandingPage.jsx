@@ -278,7 +278,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
   // Track user card checking flow
   useEffect(() => {
     const authenticated = isAuthenticated();
-    if (!loading && authenticated && user?.uid && !hasCheckedCards) {
+    if (!loading && authenticated && user?.uid && region && !hasCheckedCards) {
       trackJourneyStep("checking_user_cards", {
         is_new_user:
           user.metadata?.creationTime === user.metadata?.lastSignInTime,
@@ -286,7 +286,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
 
       const checkUserCards = async () => {
         try {
-          const fetchedCards = await getUserCardsShared(user.uid);
+          const fetchedCards = await getUserCardsShared(user.uid, region);
 
           trackEvent("user_cards_checked", {
             cards_count: fetchedCards.length,
@@ -324,6 +324,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
     loading,
     isAuthenticated,
     user?.uid,
+    region,
     router,
     hasCheckedCards,
     trackEvent,
