@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
-import { Box, Container, Typography, Button, Paper, Fade, useTheme } from '@mui/material';
+import { Box, Container, Typography, Button, Paper, Fade, useTheme, Alert } from '@mui/material';
 import { Flag, Search } from '@mui/icons-material';
 import MccSearch from './MccSearch';
 import MccResults from './MccResults';
@@ -21,6 +21,9 @@ const MccLookup = () => {
     const [results, setResults] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
+    const [searchError, setSearchError] = useState('');
+    // Only the latest search may change the page
+    const latestSearch = useRef(0);
     const [isReportFormOpen, setIsReportFormOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -39,9 +42,12 @@ const MccLookup = () => {
     authRef.current = { user, loading };
 
     const handleSearch = async (query) => {
+        const searchId = ++latestSearch.current;
         setSearchQuery(query);
         setPendingQuery('');
+        setSearchError('');
         if (!query.trim()) {
+            setIsLoading(false);
             setResults([]);
             setHasSearched(false);
             return;
@@ -49,6 +55,7 @@ const MccLookup = () => {
 
         // Lookups need an account; signed out, the API refuses and the page showed "no results"
         if (!authRef.current.user) {
+            setIsLoading(false); // the search this one replaced won't
             setPendingQuery(query);
             if (!authRef.current.loading) setSignInOpen(true);
             return;
@@ -59,13 +66,16 @@ const MccLookup = () => {
 
         try {
             const data = await fetchMCC(query);
+            if (searchId !== latestSearch.current) return;
             // Ensure data is an array
             setResults(Array.isArray(data) ? data : []);
         } catch (error) {
-            console.error("Failed to fetch MCC data", error);
+            if (searchId !== latestSearch.current) return;
             setResults([]);
+            setHasSearched(false); // not "no results": the search didn't run
+            setSearchError(error.message);
         } finally {
-            setIsLoading(false);
+            if (searchId === latestSearch.current) setIsLoading(false);
         }
     };
 
@@ -92,6 +102,8 @@ const MccLookup = () => {
                 </PageHeader>
 
                 <SignInGate action="look up merchant codes" sx={{ mb: 3 }} />
+
+                {searchError && <Alert severity="error" sx={{ mb: 3 }}>{searchError}</Alert>}
 
                 <Box sx={{ flex: 1, mb: 6 }}>
                     <Fade in={true} timeout={800}>

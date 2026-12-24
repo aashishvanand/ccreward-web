@@ -127,7 +127,7 @@ const PrivacyPolicyPage = () => {
             Privacy Policy
           </Typography>
           <Typography variant="subtitle1" gutterBottom sx={{ mb: 4, color: 'text.secondary' }}>
-            Last Updated: December 7, 2026
+            Last Updated: December 24, 2026
           </Typography>
           <Typography 
             variant="body1" 
@@ -189,13 +189,16 @@ const PrivacyPolicyPage = () => {
                 type (phone, tablet or desktop) and diagnostic data (such as
                 timing and error summaries) to improve performance. The first
                 time you visit, a small notice lets you decline these
-                analytics and measurement tools (Google Analytics and
-                Microsoft Clarity); declining stops them from loading, and
+                analytics and measurement tools (Google Analytics,
+                Firebase Performance Monitoring and Microsoft Clarity);
+                declining stops them from loading, and
                 the &ldquo;Analytics choices&rdquo; link in the footer lets
                 you change your decision at any time. Crash and error
-                reports are separate: they carry no tracking identifiers and
-                continue regardless of your choice, as they are needed to
-                keep the service working.
+                reports (Firebase Crashlytics) are separate: they include a
+                random session ID and may include a random ID for this
+                browser&apos;s installation of our site, but not your account
+                ID. They continue regardless of your choice, as they are
+                needed to keep the service working.
               </p>
 
               <p>
@@ -362,8 +365,8 @@ const PrivacyPolicyPage = () => {
                 to run the Service:
               </p>
               <p>
-                5.1. <strong>Google Firebase:</strong> Sign-in, account storage
-                and sign-in emails. (See Google Privacy Policy).
+                5.1. <strong>Google Firebase:</strong> Sign-in, account storage,
+                sign-in emails and page speed measurement. (See Google Privacy Policy).
               </p>
               <p>
                 5.2. <strong>Cloudflare:</strong> Hosting, calculations, data
