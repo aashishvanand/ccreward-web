@@ -50,6 +50,7 @@ import StarIcon from "@mui/icons-material/Star";
 import { useAuth } from "@/core/providers/AuthContext";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { fetchCardDetails, fetchCardGoals } from "@/core/services/api";
+import { bankDisplayName } from "@/core/utils/bankNames";
 import TiltCard from "@/shared/components/ui/TiltCard";
 import { formatRegionMoney } from "@/core/config/regions";
 import Footer from "@/shared/components/layout/Footer";
@@ -756,7 +757,7 @@ const CardPage = ({ bankName, cardName, country }) => {
                   <Grid size={{ xs: 12, md: 7 }}>
                     <Box>
                       <Chip
-                        label={bankName}
+                        label={bankDisplayName(bankName)}
                         size="small"
                         sx={{
                           mb: 2,

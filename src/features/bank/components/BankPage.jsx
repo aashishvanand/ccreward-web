@@ -18,6 +18,8 @@ import {
 } from "@mui/material";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
+import CardComparisonTable from "@/features/card/components/CardComparisonTable";
+import { bankDisplayName } from "@/core/utils/bankNames";
 import TopCardsGrid from "../../top-cards/components/TopCardsGrid";
 import { useAuth } from "@/core/providers/AuthContext";
 import { blockedSignInMessage } from "@/core/utils/authErrors";
@@ -54,7 +56,8 @@ const pageVariants = {
   },
 };
 
-const BankPage = ({ bank, cards }) => {
+const BankPage = ({ bank, cards, comparison }) => {
+  const bankName = bankDisplayName(bank);
   const router = useRouter();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -355,11 +358,10 @@ const BankPage = ({ bank, cards }) => {
               fontSize: { xs: "1.75rem", sm: "2.125rem" },
             }}
           >
-            {bank} Credit Cards
+            {bankName} Credit Cards
           </Typography>
           <Typography sx={{ color: "text.secondary", mb: 4 }}>
-            Compare all {bankCards.length} {bank} credit cards. Find the best card for your
-            spending, calculate rewards, and check lounge access and fees.
+            {comparison?.summary} Compare fees and lounge access below, or sign in to calculate rewards.
           </Typography>
 
           {bankCards.length > 0 ? (
@@ -376,6 +378,8 @@ const BankPage = ({ bank, cards }) => {
           ) : (
             <Alert severity="info">No cards found for this bank.</Alert>
           )}
+
+          <CardComparisonTable comparison={comparison} />
         </Container>
 
         <SignInDialog

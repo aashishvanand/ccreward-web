@@ -51,6 +51,7 @@ import {
 import { m } from "framer-motion";
 import { useRegion } from "@/core/providers/RegionContext";
 import TiltCard from "@/shared/components/ui/TiltCard";
+import { bankDisplayName } from "@/core/utils/bankNames";
 import { cardPath } from "@/core/utils/slug";
 import { setCachedJson } from '@/core/utils/storage';
 
@@ -219,7 +220,7 @@ const TopCardsGrid = ({
 
                 <TiltCard
                   src={card.image}
-                  alt={`${card.bank} ${card.cardName}`}
+                  alt={`${bankDisplayName(card.bank)} ${card.cardName}`}
                   orientation={card.orientation}
                   width="100%"
                   // The first row loads right away; later cards wait until
@@ -238,7 +239,7 @@ const TopCardsGrid = ({
                         lineHeight: 1.2,
                     }}
                     >
-                    {card.bank}
+                    {bankDisplayName(card.bank)}
                     </Typography>
 
                     <Typography
