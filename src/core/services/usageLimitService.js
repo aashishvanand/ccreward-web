@@ -53,24 +53,21 @@ const LIMIT_KEY = (feature) => `feature_limit_${feature}`;
 const RESET_KEY = (feature) => `feature_reset_${feature}`;
 const UPGRADE_KEY = 'feature_upgrade_available';
 
+// Even `typeof localStorage` throws when site data is blocked, so every access sits in a try
 const ls = {
   get(key, fallback = null) {
-    if (typeof localStorage === 'undefined') return fallback;
     try {
       const v = localStorage.getItem(key);
       return v !== null ? JSON.parse(v) : fallback;
     } catch { return fallback; }
   },
   set(key, val) {
-    if (typeof localStorage === 'undefined') return;
     try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
   },
   remove(key) {
-    if (typeof localStorage === 'undefined') return;
     try { localStorage.removeItem(key); } catch {}
   },
   keys() {
-    if (typeof localStorage === 'undefined') return [];
     try {
       return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
     } catch { return []; }

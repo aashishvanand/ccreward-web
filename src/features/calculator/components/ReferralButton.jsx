@@ -3,7 +3,7 @@
 import { Button } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useRegion } from "@/core/providers/RegionContext";
-import { setCachedJson } from '@/core/utils/storage';
+import { safeGetItem, setCachedJson } from '@/core/utils/storage';
 import { toSafeHttpsUrl } from '@/core/utils/safeUrl';
 
 // Use a prefix for the cache key to make it dynamic
@@ -37,7 +37,7 @@ const ReferralButton = ({
       setReferralLink(null);
 
       try {
-        const cachedData = localStorage.getItem(cacheKey);
+        const cachedData = safeGetItem(cacheKey);
         if (cachedData) {
           const { data, timestamp } = JSON.parse(cachedData);
           if (Date.now() - timestamp < CACHE_DURATION) {

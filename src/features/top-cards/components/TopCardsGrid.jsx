@@ -53,7 +53,7 @@ import { useRegion } from "@/core/providers/RegionContext";
 import TiltCard from "@/shared/components/ui/TiltCard";
 import { bankDisplayName } from "@/core/utils/bankNames";
 import { cardPath } from "@/core/utils/slug";
-import { setCachedJson } from '@/core/utils/storage';
+import { safeGetItem, setCachedJson } from '@/core/utils/storage';
 
 // Use a prefix for the cache key to make it dynamic
 const CACHE_KEY_PREFIX = "referralData_";
@@ -128,7 +128,7 @@ const TopCardsGrid = ({
     const fetchReferralData = async () => {
       try {
         // Check cache first
-        const cachedData = localStorage.getItem(cacheKey);
+        const cachedData = safeGetItem(cacheKey);
         if (cachedData) {
           const { data, timestamp } = JSON.parse(cachedData);
           if (Date.now() - timestamp < CACHE_DURATION) {
@@ -150,7 +150,7 @@ const TopCardsGrid = ({
         console.error('Error fetching referral data for region:', region, error);
         
         // Try to use cached data even if expired
-        const cachedData = localStorage.getItem(cacheKey);
+        const cachedData = safeGetItem(cacheKey);
         if (cachedData) {
           try {
             const { data } = JSON.parse(cachedData);
