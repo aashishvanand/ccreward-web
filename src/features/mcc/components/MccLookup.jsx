@@ -55,6 +55,7 @@ const MccLookup = () => {
 
         // Lookups need an account; signed out, the API refuses and the page showed "no results"
         if (!authRef.current.user) {
+            setIsLoading(false); // the search this one replaced won't
             setPendingQuery(query);
             if (!authRef.current.loading) setSignInOpen(true);
             return;

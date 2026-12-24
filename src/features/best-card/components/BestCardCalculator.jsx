@@ -319,30 +319,44 @@ const BestCardCalculator = () => {
     };
   }, [user, region, trackAPICall, trackEvent, trackComponentError, recordCustomMetric]);
 
+  // Only the latest merchant search may change the page
+  const latestMccSearch = useRef(0);
+
+  // Drops a running merchant search and the message left by an earlier one
+  const startMccSearch = () => {
+    setAlert((current) =>
+      current.source === "mcc" ? { ...current, open: false } : current
+    );
+    return ++latestMccSearch.current;
+  };
+
   // Enhanced MCC search with analytics
   const debouncedFetchMCC = useCallback(
-    debounce(async (value) => {
+    debounce(async (value, searchId) => {
+      if (searchId !== latestMccSearch.current) return;
       if (value && value.length >= 2) {
         setIsLoadingMcc(true);
         try {
           const mccData = await trackAPICall(
             () => fetchMCC(value),
-            "fetch_mcc",
-            { search_query: value }
+            "fetch_mcc"
           );
 
-          if (mccData === null) return; // a newer search took over
-          setMccOptions(mccData);
+          // A newer search took over, or the box was cleared
+          if (mccData === null || searchId !== latestMccSearch.current) return;
+          const options = Array.isArray(mccData) ? mccData : [];
+          setMccOptions(options);
           setIsLoadingMcc(false);
 
           trackEvent("mcc_search_results", {
             query: value,
-            results_count: mccData.length,
-            has_results: mccData.length > 0,
+            results_count: options.length,
+            has_results: options.length > 0,
           });
         } catch (error) {
+          if (searchId !== latestMccSearch.current) return;
+          // Not the search text: this also goes to crash reports, sent even without consent
           trackComponentError("mcc_fetch_failed", {
-            search_query: value,
             error_message: error.message,
           });
 
@@ -350,11 +364,17 @@ const BestCardCalculator = () => {
           setIsLoadingMcc(false);
           // Signed out, the panel above the form already asks to sign in
           if (error.status !== 401) {
-            setAlert({ open: true, message: error.message, severity: "error" });
+            setAlert({
+              open: true,
+              message: error.message,
+              severity: "error",
+              source: "mcc",
+            });
           }
         }
       } else {
         setMccOptions([]);
+        setIsLoadingMcc(false);
       }
     }, 300),
     [trackAPICall, trackEvent, trackComponentError]
@@ -416,7 +436,7 @@ const BestCardCalculator = () => {
       });
     }
 
-    debouncedFetchMCC(newValue);
+    debouncedFetchMCC(newValue, startMccSearch());
   };
 
   // Enhanced calculation with comprehensive analytics
@@ -966,6 +986,7 @@ const BestCardCalculator = () => {
                       setCalculationId(null);
                       setLastCalculationParams(null);
                       setMccInputValue("");
+                      debouncedFetchMCC("", startMccSearch());
                     }}
                     sx={{ flex: 1, height: 48 }}
                   >

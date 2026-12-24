@@ -41,6 +41,7 @@ const CalculatorForm = ({
   onCalculate,
   onClear,
   onError,
+  onErrorClear,
   isCalculating = false,
 }) => {
   const theme = useTheme();
@@ -72,8 +73,7 @@ const CalculatorForm = ({
       onCardChange("");
       setCards([]);
       setCardQuestions(null);
-      setMccOptions([]);
-      setMccInputValue("");
+      clearMccSearch();
     }
     loadBanks();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on region/initialization
@@ -82,6 +82,7 @@ const CalculatorForm = ({
   // Effect for selected bank - now respects region initialization
   useEffect(() => {
     let cancelled = false;
+    onErrorClear?.("form");
     if (isInitialized && selectedBank) {
       loadCards(() => cancelled);
     } else {
@@ -96,6 +97,7 @@ const CalculatorForm = ({
   // Effect for selected card - now respects region initialization
   useEffect(() => {
     let cancelled = false;
+    onErrorClear?.("form");
     if (isInitialized && selectedBank && selectedCard) {
       loadCardQuestions(() => cancelled);
     } else {
@@ -244,31 +246,44 @@ const CalculatorForm = ({
     }
   };
 
+  // Only the latest merchant search may change the form
+  const latestMccSearch = useRef(0);
+
+  // Drops a running merchant search and the message left by an earlier one
+  const startMccSearch = () => {
+    onErrorClear?.("mcc");
+    return ++latestMccSearch.current;
+  };
+
   const debouncedFetchMCC = useCallback(
-    debounce(async (value) => {
+    debounce(async (value, searchId) => {
+      if (searchId !== latestMccSearch.current) return;
       if (!isInitialized) return; // Skip if region not initialized
 
       if (value && value.length >= 2) {
         setIsLoadingMcc(true);
         try {
           const mccData = await fetchMCC(value);
-          if (mccData === null) return; // a newer search took over
-          setMccOptions(mccData);
+          // A newer search took over, or the box was cleared
+          if (mccData === null || searchId !== latestMccSearch.current) return;
+          setMccOptions(Array.isArray(mccData) ? mccData : []);
           setRegionError(false); // Clear any previous region errors
           setIsLoadingMcc(false);
         } catch (error) {
+          if (searchId !== latestMccSearch.current) return;
           console.error("Error fetching MCC data:", error);
           if (error.message?.includes("Region not initialized")) {
             setRegionError(true);
           } else {
             setMccOptions([]);
             // Signed out, the panel above the form already asks to sign in
-            if (error.status !== 401) onError?.(error.message);
+            if (error.status !== 401) onError?.(error.message, "error", "mcc");
           }
           setIsLoadingMcc(false);
         }
       } else {
         setMccOptions([]);
+        setIsLoadingMcc(false);
       }
     }, 300),
     [onError, isInitialized]
@@ -277,8 +292,18 @@ const CalculatorForm = ({
   const handleMccInputChange = (event, newValue) => {
     setMccInputValue(newValue);
     if (isInitialized) {
-      debouncedFetchMCC(newValue);
+      debouncedFetchMCC(newValue, startMccSearch());
     }
+  };
+
+  const clearMccSearch = () => {
+    setMccInputValue("");
+    debouncedFetchMCC("", startMccSearch());
+  };
+
+  const handleClear = () => {
+    clearMccSearch();
+    onClear();
   };
 
   const isCalculateDisabled =
@@ -474,7 +499,7 @@ const CalculatorForm = ({
         </Button>
         <Button
           variant="outlined"
-          onClick={onClear}
+          onClick={handleClear}
           sx={{ flex: 1, height: 48 }}
         >
           Clear
@@ -503,6 +528,7 @@ CalculatorForm.propTypes = {
   onCalculate: PropTypes.func.isRequired,
   onClear: PropTypes.func.isRequired,
   onError: PropTypes.func,
+  onErrorClear: PropTypes.func,
   isCalculating: PropTypes.bool,
 };
 
