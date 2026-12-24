@@ -78,6 +78,8 @@ const CalculatorForm = ({
       onCardChange("");
       setCards([]);
       setCardQuestions(null);
+      onMccChange(null); // or the hidden merchant would still count in a calculation
+      setMccOptions([]);
       clearMccSearch();
     }
     loadBanks();

@@ -244,7 +244,10 @@ const BestCardCalculator = () => {
     setLastCalculationParams(null);
     setIsCalculated(false);
     setIsLoading(false);
-    // Drop the old country's merchant search and its message
+    // The old country's merchant, search and message go too
+    setSelectedMcc(null);
+    setMccInputValue("");
+    setMccOptions([]);
     debouncedFetchMCC("", startMccSearch());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on a region switch
   }, [region]);

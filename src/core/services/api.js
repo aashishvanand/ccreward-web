@@ -511,8 +511,10 @@ export const fetchMCC = async (search) => {
         try {
             return handleApiError(error);
         } catch (shown) {
-            throw shown instanceof ApiError
-                ? friendlyError("Couldn't search merchants. Please try again.", shown)
+            // Callers keep a signed-out 401 quiet or ask to sign in first, so whoever reads
+            // this message is signed in: "Please sign in first" would be wrong
+            throw shown instanceof ApiError || shown.status === 401
+                ? friendlyError("Couldn't search merchants. Please try again.", error)
                 : shown;
         }
     }
