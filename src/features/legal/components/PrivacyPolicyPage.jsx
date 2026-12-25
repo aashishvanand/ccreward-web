@@ -127,7 +127,7 @@ const PrivacyPolicyPage = () => {
             Privacy Policy
           </Typography>
           <Typography variant="subtitle1" gutterBottom sx={{ mb: 4, color: 'text.secondary' }}>
-            Last Updated: December 24, 2026
+            Last Updated: December 25, 2026
           </Typography>
           <Typography 
             variant="body1" 
@@ -228,6 +228,17 @@ const PrivacyPolicyPage = () => {
                   General demographic/interest data based on app usage.
                 </li>
               </ul>
+
+              <p>
+                1.7. <strong>Calculation Records:</strong> When you use the
+                calculators while signed in, we store your user ID with what
+                you entered: the cards, amount, merchant category and your
+                answers to card questions. For a transfer lookup we store the
+                bank and card. When you open one of our referral links, we
+                store the link, your country, your browser details and, when
+                available, your user ID. See section 4.8 for how long we keep
+                these.
+              </p>
             </div>
 
             <div onFocus={() => handleSectionInteraction("data_usage")}>
@@ -274,17 +285,16 @@ const PrivacyPolicyPage = () => {
               <p>
                 3.1. <strong>Where Data Is Stored:</strong> Your account (name,
                 email, user ID) is stored in Google Firebase Authentication.
-                Saved card details, purchase records, feedback and AI assistant
-                connections are stored on Cloudflare (D1 database and Workers
-                KV).
+                Saved card details, purchase records, feedback, calculation
+                records and AI assistant connections are stored on Cloudflare
+                (D1 database and Workers KV).
               </p>
               <p>
                 3.2. <strong>Calculations:</strong> Reward calculations, MCC
                 lookups and transfer ratio computations run on
-                Cloudflare&apos;s global network. The transaction details you
-                enter for a calculation are used in real time and are not
-                stored, unless you choose to send feedback on that calculation
-                (section 1.5).
+                Cloudflare&apos;s global network. We keep a record of the
+                calculations you make while signed in (section 1.7), to count
+                popular cards, fix wrong results and improve the Service.
               </p>
               <p>
                 3.3. <strong>Statement Analysis (Premium):</strong> When you
@@ -350,10 +360,23 @@ const PrivacyPolicyPage = () => {
                 <li>
                   <strong>Verification:</strong> You can verify this by
                   attempting to log in again; the system will treat you as a
-                  completely new user with no prior history.
+                  new user with no saved cards.
                 </li>
                 <li>No email request or waiting period is required.</li>
+                <li>
+                  <strong>What Stays:</strong> Purchase records (section 4.5)
+                  and calculation records (section 4.8).
+                </li>
               </ul>
+              <p>
+                4.8. <strong>Calculation Records:</strong> The records in
+                section 1.7 have no fixed deletion date yet, and are kept
+                after you delete your account, with the user ID but not your
+                name or email. To have yours deleted, email{" "}
+                <a href="mailto:support@ccreward.app">support@ccreward.app</a>{" "}
+                from your account&apos;s address before you delete the account,
+                so we can find them.
+              </p>
             </div>
 
             <div
@@ -527,7 +550,7 @@ const PrivacyPolicyPage = () => {
               <ul>
                 <li>
                   iOS: Apple App Store{" "}
-                  <a href="https://apps.apple.com/app/ccreward/id6736835206">
+                  <a style={{ overflowWrap: "anywhere" }} href="https://apps.apple.com/app/ccreward/id6736835206">
                     https://apps.apple.com/app/ccreward/id6736835206
                   </a>
                 </li>
