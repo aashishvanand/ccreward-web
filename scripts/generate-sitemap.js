@@ -141,7 +141,7 @@ function generateSitemap() {
     }
 
     // NOTE: Intentionally excluding pages blocked by robots.txt:
-    // /calculator, /my-cards, /best-card, /transfer-calculator, /mcc-lookup
+    // /calculator, /my-cards, /best-card, /spend-simulator, /transfer-calculator, /mcc-lookup
     // Also excluding /howto (root) since it redirects to /in/howto
 
     const sitemap = `<?xml version="1.0" encoding="UTF-8"?>

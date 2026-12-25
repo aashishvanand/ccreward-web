@@ -24,7 +24,7 @@ const ALLOW = [
 ];
 
 // Pages that need sign-in; their public explainers live at other URLs
-const DISALLOW = ['/my-cards', '/calculator', '/best-card', '/transfer-calculator', '/mcc-lookup'];
+const DISALLOW = ['/my-cards', '/calculator', '/best-card', '/spend-simulator', '/transfer-calculator', '/mcc-lookup'];
 
 const isDev = process.env.DEPLOY_ENV === 'dev';
 
