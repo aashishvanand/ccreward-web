@@ -4,6 +4,7 @@ import { createContext, use, useEffect, useState, useRef, useMemo, useCallback }
 import { getFirebaseAuth, firebaseApp } from '@/firebase';
 import { resetUsageState } from '../services/usageLimitService';
 import { clearServerLimitsCache } from '../services/api';
+import { isAnalyticsDenied } from '../services/consent';
 import { whenIdle } from '@/core/utils/scheduler';
 import { blockedSignInMessage } from '@/core/utils/authErrors';
 import { useRouter, usePathname } from "next/navigation";
@@ -16,6 +17,20 @@ const AuthContext = createContext();
 
 // Define which routes require authentication
 const PROTECTED_ROUTES = ['/my-cards'];
+
+// getAnalytics() loads gtag.js, so nothing here may call it once the visitor has declined
+// analytics. Never throws: a failed event must not turn a working sign-in into an error.
+const logAuthEvent = async (name, params) => {
+  if (isAnalyticsDenied()) return;
+  try {
+    const { getAnalytics, logEvent } = await import('firebase/analytics');
+    // They may have declined while the SDK was loading
+    if (isAnalyticsDenied()) return;
+    logEvent(getAnalytics(firebaseApp), name, params);
+  } catch (e) {
+    console.warn('Analytics error', e);
+  }
+};
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -62,14 +77,9 @@ export function AuthProvider({ children }) {
             setUser(user);
             setIsNewUser(isNew);
             // Log sign_up event if it's a new user
-            if (isNew && typeof window !== 'undefined') {
+            if (isNew) {
               const signInMethod = user.providerData?.[0]?.providerId === 'apple.com' ? 'apple' : 'google';
-              import("firebase/analytics").then(({ getAnalytics, logEvent }) => {
-                const analytics = getAnalytics(firebaseApp);
-                logEvent(analytics, 'sign_up', {
-                  method: signInMethod,
-                });
-              }).catch(e => console.warn("Analytics error", e));
+              logAuthEvent('sign_up', { method: signInMethod });
             }
           } else {
             setUser(null);
@@ -95,27 +105,15 @@ export function AuthProvider({ children }) {
       const { auth, googleProvider } = await getFirebaseAuth();
       const { signInWithPopup } = await import('firebase/auth');
       const result = await signInWithPopup(auth, googleProvider);
-      if (typeof window !== 'undefined') {
-        const { getAnalytics, logEvent } = await import("firebase/analytics");
-        const analytics = getAnalytics(firebaseApp);
-        logEvent(analytics, 'login', {
-          method: 'google',
-        });
-      }
+      logAuthEvent('login', { method: 'google' });
       return result.user;
     } catch (error) {
       console.error("Error signing in with Google", error);
       setBlockedMessage(blockedSignInMessage(error));
-      if (typeof window !== 'undefined') {
-        try {
-          const { getAnalytics, logEvent } = await import("firebase/analytics");
-          const analytics = getAnalytics(firebaseApp);
-          logEvent(analytics, 'error', {
-            error_code: error.code,
-            error_message: error.message,
-          });
-        } catch (e) { }
-      }
+      logAuthEvent('error', {
+        error_code: error.code,
+        error_message: error.message,
+      });
       throw error;
     }
   }, []);
@@ -126,27 +124,15 @@ export function AuthProvider({ children }) {
       const { auth, appleProvider } = await getFirebaseAuth();
       const { signInWithPopup } = await import('firebase/auth');
       const result = await signInWithPopup(auth, appleProvider);
-      if (typeof window !== 'undefined') {
-        const { getAnalytics, logEvent } = await import("firebase/analytics");
-        const analytics = getAnalytics(firebaseApp);
-        logEvent(analytics, 'login', {
-          method: 'apple',
-        });
-      }
+      logAuthEvent('login', { method: 'apple' });
       return result.user;
     } catch (error) {
       console.error("Error signing in with Apple", error);
       setBlockedMessage(blockedSignInMessage(error));
-      if (typeof window !== 'undefined') {
-        try {
-          const { getAnalytics, logEvent } = await import("firebase/analytics");
-          const analytics = getAnalytics(firebaseApp);
-          logEvent(analytics, 'error', {
-            error_code: error.code,
-            error_message: error.message,
-          });
-        } catch (e) { }
-      }
+      logAuthEvent('error', {
+        error_code: error.code,
+        error_message: error.message,
+      });
       throw error;
     }
   }, []);
@@ -158,11 +144,7 @@ export function AuthProvider({ children }) {
       await signOut(auth);
       // Drop any limits fetch still in flight, so it can't restore this account's limits after sign-out.
       clearServerLimitsCache();
-      if (typeof window !== 'undefined') {
-        const { getAnalytics, logEvent } = await import("firebase/analytics");
-        const analytics = getAnalytics(firebaseApp);
-        logEvent(analytics, 'logout');
-      }
+      logAuthEvent('logout');
       setUser(null);
       setIsNewUser(false);
       resetUsageState();
@@ -176,16 +158,10 @@ export function AuthProvider({ children }) {
 
     } catch (error) {
       console.error("Error signing out", error);
-      if (typeof window !== 'undefined') {
-        try {
-          const { getAnalytics, logEvent } = await import("firebase/analytics");
-          const analytics = getAnalytics(firebaseApp);
-          logEvent(analytics, 'error', {
-            error_code: error.code,
-            error_message: error.message,
-          });
-        } catch (e) { }
-      }
+      logAuthEvent('error', {
+        error_code: error.code,
+        error_message: error.message,
+      });
       throw error;
     }
   }, []);
@@ -202,11 +178,7 @@ export function AuthProvider({ children }) {
       clearServerLimitsCache();
 
       // 2. Analytics
-      if (typeof window !== 'undefined') {
-        const { getAnalytics, logEvent } = await import("firebase/analytics");
-        const analytics = getAnalytics(firebaseApp);
-        logEvent(analytics, 'delete_account');
-      }
+      logAuthEvent('delete_account');
 
       // 3. Cleanup local state
       setUser(null);
@@ -223,16 +195,10 @@ export function AuthProvider({ children }) {
 
     } catch (error) {
       console.error("Error deleting account", error);
-      if (typeof window !== 'undefined') {
-        try {
-          const { getAnalytics, logEvent } = await import("firebase/analytics");
-          const analytics = getAnalytics(firebaseApp);
-          logEvent(analytics, 'error', {
-            error_code: error.code,
-            error_message: error.message,
-          });
-        } catch (e) { }
-      }
+      logAuthEvent('error', {
+        error_code: error.code,
+        error_message: error.message,
+      });
       throw error;
     }
   }, []);
