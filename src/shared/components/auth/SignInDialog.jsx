@@ -1,5 +1,7 @@
 'use client';
+import { use, useEffect } from 'react';
 import {
+  Alert,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -9,6 +11,7 @@ import {
 } from '@mui/material';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
 import SignInButtons from './SignInButtons';
+import { BlockedSignInContext } from './blockedSignIn';
 
 /**
  * Reusable sign-in dialog.
@@ -22,8 +25,8 @@ const SignInDialog = ({
   onClose,
   onGoogleSignIn,
   onAppleSignIn,
-  title = 'Sign In Required',
-  message = 'Please sign in to continue.',
+  title = 'Sign in to ccreward',
+  message = 'Sign in to see your results. It keeps your cards in sync with the ccreward app.',
   icon = null,
   cancelLabel = 'Cancel',
   onCancel,
@@ -31,6 +34,9 @@ const SignInDialog = ({
   PaperProps,
 }) => {
   const handleCancel = onCancel || onClose;
+  const { message: blockedMessage, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
+
+  useEffect(() => (open ? trackDialog() : undefined), [open, trackDialog]);
 
   return (
     <Dialog
@@ -50,6 +56,11 @@ const SignInDialog = ({
         <Typography sx={{ color: "text.secondary" }}>
           {message}
         </Typography>
+        {blockedMessage && (
+          <Alert severity="error" onClose={clearBlocked} sx={{ mt: 2, textAlign: 'left' }}>
+            {blockedMessage}
+          </Alert>
+        )}
       </DialogContent>
       <DialogActions sx={{ p: 3, pt: 1, flexDirection: 'column', gap: 1 }}>
         <SignInButtons

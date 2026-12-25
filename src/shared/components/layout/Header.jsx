@@ -14,6 +14,7 @@ import {
   MenuItem,
   ListItemIcon,
   ListItemText,
+  ListSubheader,
   Tooltip,
   Badge,
   Avatar,
@@ -41,7 +42,7 @@ import Link from "@/shared/components/NextLink";
 import { useRouter, usePathname } from "next/navigation";
 import { m } from "framer-motion";
 import { useAuth } from "@/core/providers/AuthContext";
-import SignInButtons from "@/shared/components/auth/SignInButtons";
+import { GoogleIcon, AppleIcon } from "@/shared/components/auth/SignInButtons";
 import { useAppTheme } from "@/core/providers/ThemeRegistry";
 import { useRegion } from "@/core/providers/RegionContext";
 import { getUserCardsShared } from "@/core/services/userCards";
@@ -69,14 +70,15 @@ const REGION_CURRENCY_MAP = {
   // Add more regions as needed
 };
 
-// Header bar colour, derived from the theme. One value serves both schemes:
-// light's primary.main and dark's primary.dark are both #2563EB (dark's
-// brighter primary.main would drop white text below 4.5:1 contrast).
+// Header bar colour, derived from the theme: light's primary.main and dark's
+// primary.dark are both #2563EB (dark's brighter primary.main would drop white text
+// below 4.5:1 contrast). Opaque, and nav items are shaded darker rather than faded,
+// so the text keeps that contrast.
 const getHeaderSx = (theme) => ({
-  backdropFilter: "blur(20px)",
-  backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.9)`,
+  backgroundColor: theme.vars.palette.primary.main,
   color: theme.vars.palette.primary.contrastText,
   borderBottom: "1px solid rgba(255, 255, 255, 0.1)",
+  ...theme.applyStyles("dark", { backgroundColor: theme.vars.palette.primary.dark }),
 });
 
 const headerVariants = {
@@ -159,27 +161,31 @@ function Header() {
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated() && user) {
+    if (isAuthenticated() && user && region) {
+      let cancelled = false;
       // Shared with LandingPage's sign-in check: concurrent callers get one
       // request, and the cache is dropped on every cardUpdate event.
       const updateCardCount = async () => {
         try {
-          const userCards = await getUserCardsShared(user.uid);
-          setCardCount(userCards.length);
+          const userCards = await getUserCardsShared(user.uid, region);
+          if (!cancelled) setCardCount(userCards.length);
         } catch (error) {
           console.error("Error fetching user cards:", error);
-          setCardCount(0);
+          if (!cancelled) setCardCount(0);
         }
       };
 
       updateCardCount();
 
       const unsubscribe = onCardUpdate(updateCardCount);
-      return () => unsubscribe();
+      return () => {
+        cancelled = true;
+        unsubscribe();
+      };
     } else {
       setCardCount(0);
     }
-  }, [isAuthenticated, user]);
+  }, [isAuthenticated, user, region]);
 
   const handleMenuOpen = (event) => {
     setAnchorEl(event.currentTarget);
@@ -340,9 +346,8 @@ function Header() {
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
               sx={{
-                backgroundColor: active ? "rgba(255, 255, 255, 0.15)" : "transparent",
-                color: active ? "inherit" : "rgba(255, 255, 255, 0.8)",
-                "&:hover": { backgroundColor: "rgba(255, 255, 255, 0.1)", color: "inherit" },
+                backgroundColor: active ? "rgba(0, 0, 0, 0.25)" : "transparent",
+                "&:hover": { backgroundColor: "rgba(0, 0, 0, 0.15)" },
               }}
             >
               {icon}
@@ -372,14 +377,10 @@ function Header() {
               borderRadius: 2,
               textTransform: "none",
               fontWeight: active ? 600 : 400,
-              backgroundColor: active
-                ? "rgba(255, 255, 255, 0.1)"
-                : "transparent",
-              color: active ? "inherit" : "rgba(255, 255, 255, 0.8)",
-              transition: "background-color 0.3s ease-in-out, color 0.3s ease-in-out, transform 0.3s ease-in-out",
+              backgroundColor: active ? "rgba(0, 0, 0, 0.25)" : "transparent",
+              transition: "background-color 0.3s ease-in-out, transform 0.3s ease-in-out",
               "&:hover": {
-                backgroundColor: "rgba(255, 255, 255, 0.1)",
-                color: "inherit",
+                backgroundColor: "rgba(0, 0, 0, 0.15)",
                 transform: "translateY(-1px)",
               },
             }}
@@ -392,10 +393,16 @@ function Header() {
   };
 
   const renderAccountSummary = () => (
-    <Box sx={{ px: 2, py: 1.5, display: "flex", alignItems: "center" }}>
+    <ListSubheader
+      key="account"
+      role="presentation"
+      disableSticky
+      sx={{ px: 2, py: 1.5, display: "flex", alignItems: "center", lineHeight: "normal", color: "text.primary", bgcolor: "transparent" }}
+    >
       <Avatar
         src={user?.photoURL}
-        alt={user?.displayName || "User"}
+        alt=""
+        aria-hidden="true"
         sx={{ width: 40, height: 40, mr: 1.5 }}
       >
         {user?.displayName?.charAt(0) || <PersonIcon />}
@@ -408,8 +415,54 @@ function Header() {
           {user?.email}
         </Typography>
       </Box>
-    </Box>
+    </ListSubheader>
   );
+
+  // Menus only move focus between menu items (Tab closes them), so every action in a menu
+  // is a MenuItem and a direct child of the list
+  const renderSignInItems = () => [
+    <MenuItem key="google" onClick={handleGoogleLogin} sx={{ py: 1.5, px: 2 }}>
+      <ListItemIcon aria-hidden="true"><GoogleIcon /></ListItemIcon>
+      <ListItemText primary="Sign in with Google" />
+    </MenuItem>,
+    <MenuItem key="apple" onClick={handleAppleLogin} sx={{ py: 1.5, px: 2 }}>
+      <ListItemIcon aria-hidden="true" sx={{ color: "text.primary" }}><AppleIcon /></ListItemIcon>
+      <ListItemText primary="Sign in with Apple" />
+    </MenuItem>,
+  ];
+
+  const renderAccountItems = () => [
+    <MenuItem key="logout" onClick={handleLogout} sx={{ py: 1.5, px: 2 }}>
+      <ListItemIcon>
+        <LogoutIcon fontSize="small" />
+      </ListItemIcon>
+      <ListItemText primary="Logout" />
+    </MenuItem>,
+    <Divider key="danger-divider" component="li" />,
+    <ListSubheader
+      key="danger-label"
+      role="presentation"
+      disableSticky
+      sx={{ px: 2, pt: 1, lineHeight: 1.5, fontSize: "0.75rem", fontWeight: 600, color: "error.main", bgcolor: "transparent" }}
+    >
+      DANGER ZONE
+    </ListSubheader>,
+    <MenuItem
+      key="delete-account"
+      onClick={handleDeleteAccount}
+      sx={{
+        py: 1.5,
+        px: 2,
+        color: "error.main",
+        "&:hover": { backgroundColor: `rgba(${theme.vars.palette.error.mainChannel} / 0.04)` },
+      }}
+    >
+      <ListItemIcon>
+        <DeleteIcon fontSize="small" color="error" />
+      </ListItemIcon>
+      <ListItemText primary="Delete Account" />
+    </MenuItem>,
+  ];
 
   const renderMobileMenu = () => {
     return (
@@ -473,51 +526,18 @@ function Header() {
               </MenuItem>
             );
           })}
-        <Box sx={{ borderTop: 1, borderColor: "divider", mt: 1, pt: 1 }}>
-          <MenuItem onClick={toggleTheme} sx={{ py: 1.5, px: 2 }}>
-            <ListItemIcon>
-              <NextThemeIcon />
-            </ListItemIcon>
-            <ListItemText primary={`Switch to ${nextThemeLabel}`} />
-          </MenuItem>
-
-          {!isAuthenticated() && (
-            <Box sx={{ px: 2, py: 1 }}>
-              <SignInButtons
-                onGoogleSignIn={handleGoogleLogin}
-                onAppleSignIn={handleAppleLogin}
-                fullWidth
-                size="medium"
-              />
-            </Box>
-          )}
-        </Box>
-
-        {isAuthenticated() && (
-          <Box sx={{ borderTop: 1, borderColor: "divider", mt: 1, pt: 1 }}>
-            {renderAccountSummary()}
-            <MenuItem onClick={handleLogout} sx={{ py: 1.5, px: 2 }}>
-              <ListItemIcon>
-                <LogoutIcon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText primary="Logout" />
-            </MenuItem>
-            <MenuItem
-              onClick={handleDeleteAccount}
-              sx={{
-                py: 1.5,
-                px: 2,
-                color: "error.main",
-                "&:hover": { backgroundColor: `rgba(${theme.vars.palette.error.mainChannel} / 0.04)` },
-              }}
-            >
-              <ListItemIcon>
-                <DeleteIcon fontSize="small" color="error" />
-              </ListItemIcon>
-              <ListItemText primary="Delete Account" />
-            </MenuItem>
-          </Box>
-        )}
+        <Divider component="li" />
+        <MenuItem onClick={toggleTheme} sx={{ py: 1.5, px: 2 }}>
+          <ListItemIcon>
+            <NextThemeIcon />
+          </ListItemIcon>
+          <ListItemText primary={`Switch to ${nextThemeLabel}`} />
+        </MenuItem>
+        <Divider component="li" />
+        {isAuthenticated() ? [
+          renderAccountSummary(),
+          ...renderAccountItems(),
+        ] : renderSignInItems()}
       </Menu>
     );
   };
@@ -543,33 +563,8 @@ function Header() {
         anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
       >
         {isAuthenticated() && renderAccountSummary()}
-        <Divider />
-        <MenuItem onClick={handleLogout} sx={{ py: 1.5, px: 2 }}>
-          <ListItemIcon>
-            <LogoutIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Logout" />
-        </MenuItem>
-        <Divider />
-        <Box sx={{ px: 2, py: 1 }}>
-             <Typography variant="caption" color="error" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
-                DANGER ZONE
-            </Typography>
-             <MenuItem 
-                onClick={handleDeleteAccount} 
-                sx={{ 
-                    py: 1, 
-                    px: 0, 
-                    color: 'error.main',
-                    '&:hover': { backgroundColor: `rgba(${theme.vars.palette.error.mainChannel} / 0.04)` }
-                }}
-            >
-              <ListItemIcon sx={{ minWidth: 36 }}>
-                <DeleteIcon fontSize="small" color="error" />
-              </ListItemIcon>
-              <ListItemText primary="Delete Account" />
-            </MenuItem>
-        </Box>
+        <Divider component="li" />
+        {renderAccountItems()}
       </Menu>
     );
   };
@@ -599,7 +594,7 @@ function Header() {
               <Box
                 component="img"
                 src={ccrewardIconUrl}
-                alt="ccreward"
+                alt=""
                 width={36}
                 height={36}
                 sx={{
@@ -668,6 +663,8 @@ function Header() {
                   <IconButton
                     onClick={handleMenuOpen}
                     aria-label="Account settings"
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(anchorEl)}
                     sx={{
                       ml: 1,
                       p: 0,
@@ -699,6 +696,8 @@ function Header() {
                     color="inherit"
                     startIcon={<LoginIcon />}
                     onClick={handleSignInMenuOpen}
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(signInAnchorEl)}
                     sx={{
                       ml: 1,
                       whiteSpace: "nowrap",
@@ -706,7 +705,7 @@ function Header() {
                       color: "inherit",
                       "&:hover": {
                         borderColor: "white",
-                        backgroundColor: "rgba(255, 255, 255, 0.1)",
+                        backgroundColor: "rgba(0, 0, 0, 0.15)",
                       },
                     }}
                   >
@@ -722,7 +721,6 @@ function Header() {
                           mt: 1.5,
                           borderRadius: 2,
                           minWidth: 260,
-                          p: 1.5,
                           boxShadow: "0 8px 32px rgba(0, 0, 0, 0.12)",
                           backdropFilter: "blur(10px)",
                         }
@@ -731,12 +729,7 @@ function Header() {
                     transformOrigin={{ horizontal: "right", vertical: "top" }}
                     anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
                   >
-                    <SignInButtons
-                      onGoogleSignIn={handleGoogleLogin}
-                      onAppleSignIn={handleAppleLogin}
-                      fullWidth
-                      size="medium"
-                    />
+                    {renderSignInItems()}
                   </Menu>
                 </>
               )}
@@ -804,7 +797,7 @@ export function MinimalHeader() {
               <Box
                 component="img"
                 src={ccrewardIconUrl}
-                alt="ccreward"
+                alt=""
                 width={36}
                 height={36}
                 sx={{ height: { xs: 32, sm: 36 }, width: "auto", mr: 1.5, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.2))" }}

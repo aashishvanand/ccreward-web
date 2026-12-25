@@ -16,23 +16,18 @@ import {
   useTheme,
 } from "@mui/material";
 import { Close as CloseIcon, CreditCard as CreditCardIcon, Delete as DeleteIcon } from "@mui/icons-material";
-import { useRegion } from "@/core/providers/RegionContext";
 import CardNetworkSelector from "./CardNetworkSelector";
 
 const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
   const theme = useTheme();
-  const { region } = useRegion();
   const [cardDetails, setCardDetails] = useState(null);
 
   useEffect(() => {
     if (card && open) {
-      const { network } = card;
-      setCardDetails({
-        ...card,
-        network: network || (region === "IN" ? "Visa" : "Mastercard"),
-      });
+      // A card saved without a network stays without one until the user picks it
+      setCardDetails({ ...card });
     }
-  }, [card, open, region]);
+  }, [card, open]);
 
   if (!open || !card || !cardDetails) return null;
 

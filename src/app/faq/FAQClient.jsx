@@ -2,6 +2,6 @@
 
 import FAQPage from '@/features/faq/components/FAQPage';
 
-export default function FAQClient() {
-  return <FAQPage />;
+export default function FAQClient({ faqs }) {
+  return <FAQPage faqs={faqs} />;
 }

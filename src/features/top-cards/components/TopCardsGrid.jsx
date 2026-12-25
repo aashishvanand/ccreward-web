@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getCurrencySymbol } from "@/core/utils/currency";
+import { REGION_SLUGS } from "@/core/config/regions";
 import {
   School as SchoolIcon,
   FiberNew as FiberNewIcon,
@@ -50,8 +51,9 @@ import {
 import { m } from "framer-motion";
 import { useRegion } from "@/core/providers/RegionContext";
 import TiltCard from "@/shared/components/ui/TiltCard";
+import { bankDisplayName } from "@/core/utils/bankNames";
 import { cardPath } from "@/core/utils/slug";
-import { setCachedJson } from '@/core/utils/storage';
+import { safeGetItem, setCachedJson } from '@/core/utils/storage';
 
 // Use a prefix for the cache key to make it dynamic
 const CACHE_KEY_PREFIX = "referralData_";
@@ -108,7 +110,8 @@ const TopCardsGrid = ({
   // Card links follow the page's region (/sg/... lists SG cards). The context
   // region is null during the server render, which used to emit /in/ links
   // for Singapore cards that crawlers then followed into 404s.
-  const pathRegion = usePathname()?.match(/^\/(in|sg)(?:\/|$)/)?.[1];
+  const pathSegment = usePathname()?.split("/")[1];
+  const pathRegion = REGION_SLUGS.includes(pathSegment) ? pathSegment : null;
   const linkRegion = pathRegion || region?.toLowerCase() || 'in';
   const [referralData, setReferralData] = useState({});
   const cols = isMobile ? 2 : isTablet ? 3 : 4;
@@ -125,7 +128,7 @@ const TopCardsGrid = ({
     const fetchReferralData = async () => {
       try {
         // Check cache first
-        const cachedData = localStorage.getItem(cacheKey);
+        const cachedData = safeGetItem(cacheKey);
         if (cachedData) {
           const { data, timestamp } = JSON.parse(cachedData);
           if (Date.now() - timestamp < CACHE_DURATION) {
@@ -147,7 +150,7 @@ const TopCardsGrid = ({
         console.error('Error fetching referral data for region:', region, error);
         
         // Try to use cached data even if expired
-        const cachedData = localStorage.getItem(cacheKey);
+        const cachedData = safeGetItem(cacheKey);
         if (cachedData) {
           try {
             const { data } = JSON.parse(cachedData);
@@ -217,7 +220,7 @@ const TopCardsGrid = ({
 
                 <TiltCard
                   src={card.image}
-                  alt={`${card.bank} ${card.cardName}`}
+                  alt={`${bankDisplayName(card.bank)} ${card.cardName}`}
                   orientation={card.orientation}
                   width="100%"
                   // The first row loads right away; later cards wait until
@@ -236,7 +239,7 @@ const TopCardsGrid = ({
                         lineHeight: 1.2,
                     }}
                     >
-                    {card.bank}
+                    {bankDisplayName(card.bank)}
                     </Typography>
 
                     <Typography

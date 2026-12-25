@@ -7,36 +7,39 @@
 import { getUserCards } from './api';
 import { onCardUpdate } from '@/core/utils/events';
 
-// Cache keyed by uid so switching accounts never reuses a result.
-let cache = null; // { uid, cards, promise }
+// Cache keyed by uid and region, so switching either never reuses a result.
+let cache = null; // { key, cards, promise }
 
-const fetchAndCache = (uid) => {
-    const promise = getUserCards()
+const fetchAndCache = (key, country) => {
+    const promise = getUserCards(country)
         .then((cards) => {
-            if (cache?.uid === uid) cache.cards = cards;
+            if (cache?.promise === promise) cache.cards = cards;
             return cards;
         })
         .catch((error) => {
             // Drop the failed attempt so a retry can hit the network again.
-            if (cache?.uid === uid) cache.promise = null;
+            if (cache?.promise === promise) cache.promise = null;
             throw error;
         });
-    cache = { uid, cards: null, promise };
+    cache = { key, cards: null, promise };
     return promise;
 };
 
 /**
- * The user's cards, shared per uid: concurrent callers get one in-flight
+ * The user's cards, shared per uid and region: concurrent callers get one in-flight
  * request, later callers the cached result until it's invalidated.
  * @param {string} uid the signed-in user's Firebase uid
+ * @param {string} region the selected region, e.g. "IN"
  */
-export const getUserCardsShared = (uid) => {
-    if (!uid) return Promise.resolve([]);
-    if (cache?.uid !== uid) {
-        return fetchAndCache(uid);
+export const getUserCardsShared = (uid, region) => {
+    if (!uid || !region) return Promise.resolve([]);
+    const country = region.toLowerCase();
+    const key = `${uid}|${country}`;
+    if (cache?.key !== key) {
+        return fetchAndCache(key, country);
     }
     if (cache.cards) return Promise.resolve(cache.cards);
-    if (!cache.promise) return fetchAndCache(uid);
+    if (!cache.promise) return fetchAndCache(key, country);
     return cache.promise;
 };
 

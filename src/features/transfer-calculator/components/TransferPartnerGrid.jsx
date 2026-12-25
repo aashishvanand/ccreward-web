@@ -25,12 +25,10 @@ import {
 import Image from "next/image";
 import { useRegion } from "@/core/providers/RegionContext";
 import usePartnerLogos from "@/core/hooks/usePartnerLogos";
-import airlineInData from "@/data/transfer_airline_in.json";
-import airlineSgData from "@/data/transfer_airline_sg.json";
-import hotelInData from "@/data/transfer_hotel_in.json";
-import hotelSgData from "@/data/transfer_hotel_sg.json";
-import banksInData from "@/data/bankImages_in.json";
-import banksSgData from "@/data/bankImages_sg.json";
+import { REGION_CODES } from "@/core/config/regions";
+import { AIRLINE_PARTNERS } from "@/core/data/airlinePartners";
+import { HOTEL_PARTNERS } from "@/core/data/hotelPartners";
+import { BANK_IMAGES } from "@/core/data/bankImages";
 import { styled } from "@mui/material/styles";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 
@@ -71,6 +69,11 @@ const StyledTableRow = styled(TableRow)(({ theme }) => ({
 }));
 
 
+const REGION_DATA = Object.fromEntries(REGION_CODES.map((code) => {
+  const slug = code.toLowerCase();
+  return [code, { airline: AIRLINE_PARTNERS[slug], hotel: HOTEL_PARTNERS[slug], banks: BANK_IMAGES[slug] }];
+}));
+
 const TransferPartnerGrid = () => {
   const { region } = useRegion();
   const theme = useTheme();
@@ -78,11 +81,8 @@ const TransferPartnerGrid = () => {
   const { logos } = usePartnerLogos();
 
   const data = useMemo(() => {
-    const isSg = region === "SG";
-    return {
-      airline: isSg ? airlineSgData : airlineInData,
-      hotel: isSg ? hotelSgData : hotelInData,
-    };
+    const { airline, hotel } = REGION_DATA[region] ?? REGION_DATA.IN;
+    return { airline, hotel };
   }, [region]);
 
   const processData = (sourceData) => {
@@ -199,7 +199,7 @@ const TransferPartnerGrid = () => {
                 </TableCell>
                 {currentData.banks.map((bankName) => {
                   // Lookup bank logo
-                  const currentBankData = region === 'SG' ? banksSgData : banksInData;
+                  const currentBankData = (REGION_DATA[region] ?? REGION_DATA.IN).banks;
                   const bankInfo = currentBankData.find(b => b.bank.toLowerCase() === bankName.toLowerCase());
                   
                   return (

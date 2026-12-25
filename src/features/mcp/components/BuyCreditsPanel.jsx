@@ -18,22 +18,46 @@ import {
   getMcpCredentialsStatus,
 } from "@/core/services/mcpApi";
 import { loadRazorpayScript } from "@/core/utils/loadRazorpayScript";
+import { fetchCreditPackages } from "@/core/services/api";
 import { useRegion } from "@/core/providers/RegionContext";
+import { getRegionConfig } from "@/core/config/regions";
 import { toSafeHttpsUrl } from "@/core/utils/safeUrl";
 
 const STRIPE_CHECKOUT_HOSTS = ["checkout.stripe.com"];
 
-const PACKAGES_BY_REGION = {
-  IN: [
-    { id: "credits_100", label: "100 credits", price: "₹25" },
-    { id: "credits_500", label: "500 credits", price: "₹110" },
-    { id: "credits_1000", label: "1000 credits", price: "₹200" },
-  ],
-  SG: [
-    { id: "credits_100", label: "100 credits", price: "S$2" },
-    { id: "credits_500", label: "500 credits", price: "S$5" },
-    { id: "credits_1000", label: "1000 credits", price: "S$7" },
-  ],
+// Credit packs and prices come from ccreward-api (GET /v4/payments/packages); the last
+// list the server sent for a region is kept as the fallback, never a typed-in copy.
+const PACKS_CACHE_KEY = (region) => `mcpCreditPackages_${region}`;
+
+const formatPrice = (amountMinor, currency) => {
+  try {
+    const digits = new Intl.NumberFormat(undefined, { style: "currency", currency })
+      .resolvedOptions().maximumFractionDigits;
+    const amount = amountMinor / 10 ** digits;
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : digits,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amountMinor}`;
+  }
+};
+
+const toPanelPackages = (data) =>
+  (data?.packages || []).map((pkg) => ({
+    id: pkg.id,
+    label: `${pkg.credits} credits`,
+    price: formatPrice(pkg.amountMinor, data.currency),
+  }));
+
+const readCachedPacks = (region) => {
+  try {
+    const cached = JSON.parse(localStorage.getItem(PACKS_CACHE_KEY(region)) || "null");
+    return cached && Array.isArray(cached.packages) ? cached : null;
+  } catch {
+    return null;
+  }
 };
 
 const POLL_INTERVAL_MS = 3000;
@@ -46,7 +70,33 @@ const POLL_TIMEOUT_MS = 45000;
  */
 function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
   const { region } = useRegion();
-  const packages = PACKAGES_BY_REGION[region] || PACKAGES_BY_REGION.IN;
+  const [packages, setPackages] = useState([]);
+  const [packsState, setPacksState] = useState("loading"); // loading | ready | error
+
+  useEffect(() => {
+    if (!region) return;
+    let cancelled = false;
+    const cached = readCachedPacks(region);
+    if (cached) {
+      setPackages(toPanelPackages(cached));
+      setPacksState("ready");
+    } else {
+      // Never leave another country's prices on screen
+      setPackages([]);
+      setPacksState("loading");
+    }
+    fetchCreditPackages(region.toLowerCase()).then((data) => {
+      if (cancelled) return;
+      if (data) {
+        try { localStorage.setItem(PACKS_CACHE_KEY(region), JSON.stringify(data)); } catch {}
+        setPackages(toPanelPackages(data));
+        setPacksState("ready");
+      } else if (!cached) {
+        setPacksState("error");
+      }
+    });
+    return () => { cancelled = true; };
+  }, [region]);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [selectedPkg, setSelectedPkg] = useState(null);
@@ -114,9 +164,9 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
     setCheckoutState("ordering");
     setError(null);
 
-    if (region === "SG") {
+    if (getRegionConfig(region)?.creditsCheckout === "stripe") {
       try {
-        const session = await createMcpStripeCheckoutSession(pkg.id);
+        const session = await createMcpStripeCheckoutSession(pkg.id, region);
         const checkoutUrl = toSafeHttpsUrl(session?.url, STRIPE_CHECKOUT_HOSTS);
         if (!checkoutUrl) throw new Error("Checkout returned an unexpected link. Please try again.");
         window.location.href = checkoutUrl;
@@ -163,6 +213,24 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
           Buy more credits
         </Typography>
       </Stack>
+
+      {packsState === "loading" && (
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+          <CircularProgress size={18} />
+          <Typography variant="body2" color="text.secondary">Loading credit packs...</Typography>
+        </Stack>
+      )}
+      {packsState === "error" && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Credit packs couldn&apos;t load right now. Please refresh the page to try again.
+        </Alert>
+      )}
+
+      {packsState === "ready" && packages.length === 0 && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Credit packs aren&apos;t available in your country yet.
+        </Alert>
+      )}
 
       <ButtonGroup variant="outlined" sx={{ mb: 2, flexWrap: "wrap", rowGap: 1 }}>
         {packages.map((pkg) => (

@@ -24,6 +24,7 @@ import { debounce } from "@/core/utils/functions";
 import PropTypes from "prop-types";
 import { useSearchParams } from "next/navigation";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useAuth } from "@/core/providers/AuthContext";
 
 const CalculatorForm = ({
   selectedBank,
@@ -41,10 +42,15 @@ const CalculatorForm = ({
   onCalculate,
   onClear,
   onError,
+  onErrorClear,
   isCalculating = false,
 }) => {
   const theme = useTheme();
   const { region, isInitialized } = useRegion(); // Add isInitialized from RegionContext
+  const { user } = useAuth();
+  // Requests outlive a render; read the current account
+  const userRef = useRef(user);
+  userRef.current = user;
   const previousRegion = useRef(null);
   const [banks, setBanks] = useState([]);
   const [cards, setCards] = useState([]);
@@ -72,8 +78,9 @@ const CalculatorForm = ({
       onCardChange("");
       setCards([]);
       setCardQuestions(null);
+      onMccChange(null); // or the hidden merchant would still count in a calculation
       setMccOptions([]);
-      setMccInputValue("");
+      clearMccSearch();
     }
     loadBanks();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on region/initialization
@@ -81,20 +88,32 @@ const CalculatorForm = ({
 
   // Effect for selected bank - now respects region initialization
   useEffect(() => {
+    let cancelled = false;
+    onErrorClear?.("form");
     if (isInitialized && selectedBank) {
-      loadCards();
+      loadCards(() => cancelled);
     } else {
       setCards([]);
+      setIsLoadingCards(false);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [selectedBank, isInitialized]);
 
   // Effect for selected card - now respects region initialization
   useEffect(() => {
+    let cancelled = false;
+    onErrorClear?.("form");
     if (isInitialized && selectedBank && selectedCard) {
-      loadCardQuestions();
+      loadCardQuestions(() => cancelled);
     } else {
       setCardQuestions(null);
+      setIsLoadingQuestions(false);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [selectedBank, selectedCard, isInitialized]);
 
   // URL parameter handling - now respects region initialization
@@ -180,15 +199,18 @@ const CalculatorForm = ({
     }
   };
 
-  const loadCards = async () => {
+  // isCancelled: true once the selection has changed, so a late answer is dropped
+  const loadCards = async (isCancelled) => {
     if (!isInitialized) return; // Skip if region not initialized
 
     setIsLoadingCards(true);
     try {
       const fetchedCards = await fetchCards(selectedBank);
+      if (isCancelled()) return;
       setCards(fetchedCards);
       setRegionError(false); // Clear any previous region errors
     } catch (error) {
+      if (isCancelled()) return;
       console.error("Error fetching cards:", error);
       if (error.message?.includes("Region not initialized")) {
         setRegionError(true);
@@ -196,65 +218,81 @@ const CalculatorForm = ({
         onError?.("Failed to load cards. Please try again.");
       }
     } finally {
-      setIsLoadingCards(false);
+      if (!isCancelled()) setIsLoadingCards(false);
     }
   };
 
-  const loadCardQuestions = async () => {
+  const loadCardQuestions = async (isCancelled) => {
     if (!isInitialized) return; // Skip if region not initialized
 
     setIsLoadingQuestions(true);
     try {
       const questions = await fetchCardQuestions(selectedBank, selectedCard);
-      if (questions === null) return; // Request was cancelled by a newer one
+      if (isCancelled() || questions === null) return; // Replaced by a newer request
       setCardQuestions(questions);
       setRegionError(false); // Clear any previous region errors
     } catch (error) {
-      handleQuestionsFetchError(error);
+      if (!isCancelled()) handleQuestionsFetchError(error);
     } finally {
-      setIsLoadingQuestions(false);
+      if (!isCancelled()) setIsLoadingQuestions(false);
     }
   };
 
   const handleQuestionsFetchError = (error) => {
     if (error.message?.includes("Region not initialized")) {
       setRegionError(true);
-    } else if (error.message?.includes("too many requests")) {
+    } else if (error.status === 429) {
       onError?.(error.message, "warning");
     } else {
       console.error("Error fetching card questions:", error);
       setCardQuestions(null);
-      onError?.(
-        error.response?.data?.error ||
-          error.message ||
-          "An error occurred while fetching card questions."
-      );
+      // Signed out, the panel above the form already asks to sign in
+      if (error.status !== 401 || userRef.current) {
+        onError?.("Failed to load this card's questions. Please try again.");
+      }
     }
   };
 
+  // Only the latest merchant search may change the form
+  const latestMccSearch = useRef(0);
+
+  // Drops a running merchant search and the message left by an earlier one
+  const startMccSearch = () => {
+    onErrorClear?.("mcc");
+    return ++latestMccSearch.current;
+  };
+
   const debouncedFetchMCC = useCallback(
-    debounce(async (value) => {
+    debounce(async (value, searchId) => {
+      if (searchId !== latestMccSearch.current) return;
       if (!isInitialized) return; // Skip if region not initialized
 
       if (value && value.length >= 2) {
         setIsLoadingMcc(true);
         try {
           const mccData = await fetchMCC(value);
-          setMccOptions(mccData || []);
+          // A newer search took over, or the box was cleared
+          if (mccData === null || searchId !== latestMccSearch.current) return;
+          setMccOptions(Array.isArray(mccData) ? mccData : []);
           setRegionError(false); // Clear any previous region errors
+          setIsLoadingMcc(false);
         } catch (error) {
+          if (searchId !== latestMccSearch.current) return;
           console.error("Error fetching MCC data:", error);
           if (error.message?.includes("Region not initialized")) {
             setRegionError(true);
           } else {
             setMccOptions([]);
-            onError?.("Failed to load MCC data. Please try again.");
+            // Signed out, the panel above the form already asks to sign in
+            if (error.status !== 401 || userRef.current) {
+              onError?.(error.message, "error", "mcc");
+            }
           }
-        } finally {
           setIsLoadingMcc(false);
         }
       } else {
         setMccOptions([]);
+        setIsLoadingMcc(false);
       }
     }, 300),
     [onError, isInitialized]
@@ -263,8 +301,18 @@ const CalculatorForm = ({
   const handleMccInputChange = (event, newValue) => {
     setMccInputValue(newValue);
     if (isInitialized) {
-      debouncedFetchMCC(newValue);
+      debouncedFetchMCC(newValue, startMccSearch());
     }
+  };
+
+  const clearMccSearch = () => {
+    setMccInputValue("");
+    debouncedFetchMCC("", startMccSearch());
+  };
+
+  const handleClear = () => {
+    clearMccSearch();
+    onClear();
   };
 
   const isCalculateDisabled =
@@ -460,7 +508,7 @@ const CalculatorForm = ({
         </Button>
         <Button
           variant="outlined"
-          onClick={onClear}
+          onClick={handleClear}
           sx={{ flex: 1, height: 48 }}
         >
           Clear
@@ -489,6 +537,7 @@ CalculatorForm.propTypes = {
   onCalculate: PropTypes.func.isRequired,
   onClear: PropTypes.func.isRequired,
   onError: PropTypes.func,
+  onErrorClear: PropTypes.func,
   isCalculating: PropTypes.bool,
 };
 

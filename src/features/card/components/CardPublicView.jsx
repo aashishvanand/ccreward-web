@@ -20,6 +20,7 @@ import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 
 import { useAuth } from "@/core/providers/AuthContext";
+import { bankDisplayName } from "@/core/utils/bankNames";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import TiltCard from "@/shared/components/ui/TiltCard";
 import Header from "@/shared/components/layout/Header";
@@ -55,7 +56,7 @@ const LinkList = ({ title, items }) => (
 // Public, server-rendered card overview for signed-out visitors and crawlers.
 // Fees, reward rates and benefits stay behind sign-in (see CardPage).
 const CardPublicView = ({
-  bankName,
+  bankName: bank,
   cardName,
   country,
   countryName,
@@ -66,6 +67,7 @@ const CardPublicView = ({
   facts = [],
 }) => {
   const theme = useTheme();
+  const bankName = bankDisplayName(bank);
   const { signInWithGoogle, signInWithApple } = useAuth();
   const [openDialog, setOpenDialog] = useState(false);
   const { cardImagesData } = useCardImagesData();
@@ -74,10 +76,10 @@ const CardPublicView = ({
     () =>
       cardImagesData?.find(
         (item) =>
-          item.bank.toLowerCase() === bankName.toLowerCase() &&
+          item.bank.toLowerCase() === bank.toLowerCase() &&
           item.cardName.toLowerCase() === cardName.toLowerCase()
       ),
-    [cardImagesData, bankName, cardName]
+    [cardImagesData, bank, cardName]
   );
   const orientation = cardImage?.orientation || "horizontal";
 
@@ -93,7 +95,7 @@ const CardPublicView = ({
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
       <Header />
-      <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
+      <Container component="main" id="main" maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
         <Breadcrumbs aria-label="breadcrumb" sx={{ mb: 3 }}>
           <MuiLink component={Link} href={`/${country}`} underline="hover" color="inherit">
             {countryName}
@@ -249,7 +251,7 @@ const CardPublicView = ({
             <Grid size={{ xs: 12, md: relatedCards.length > 0 ? 6 : 12 }}>
               <LinkList
                 title={`Alternatives to the ${bankName} ${cardName}`}
-                items={similarCards.map((c) => ({ url: c.url, label: `${c.bank} ${c.name}` }))}
+                items={similarCards.map((c) => ({ url: c.url, label: `${bankDisplayName(c.bank)} ${c.name}` }))}
               />
             </Grid>
           )}

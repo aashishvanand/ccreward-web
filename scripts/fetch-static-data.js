@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { REGION_SLUGS } from '../src/core/config/regions.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,29 +30,22 @@ const API_BASE_URL = `${BASE_URL}/v4/static/`;
 const DATA_DIR = path.join(__dirname, '../src/data');
 const API_KEY = process.env.STATIC_DATA_API_KEY;
 
-const FILES_TO_FETCH = [
-    'banks_in.json',
-    'banks_sg.json',
-    'bankImages_in.json',
-    'bankImages_sg.json',
-    'cardCategories_in.json',
-    'cardCategories_sg.json',
-    'cardImages_in.json',
-    'cardImages_sg.json',
-    'cards_in.json',
-    'cards_sg.json',
-    'transfer_airline_in.json',
-    'transfer_airline_sg.json',
-    'transfer_hotel_in.json',
-    'transfer_hotel_sg.json'
-];
+const forEachRegion = (names) => names.flatMap((name) => REGION_SLUGS.map((region) => `${name}_${region}.json`));
 
-// Fetched if available; when the API doesn't serve them (yet), an empty list is written so the
-// pages that import them still build and simply leave that content out.
-const OPTIONAL_FILES = [
-    'cardSummary_in.json',
-    'cardSummary_sg.json',
-];
+const FILES_TO_FETCH = forEachRegion([
+    'banks',
+    'bankImages',
+    'cardCategories',
+    'cardImages',
+    'cards',
+    'transfer_airline',
+    'transfer_hotel',
+]);
+
+// When the API doesn't serve these (yet, 404), an empty list is written so the pages that import
+// them still build and simply leave that content out. Any other failure stops the build: an empty
+// list would drop the facts from live pages and re-date them in the sitemap.
+const OPTIONAL_FILES = forEachRegion(['cardSummary']);
 
 if (!API_KEY) {
     console.warn('⚠️ STATIC_DATA_API_KEY is not set. Skipping data fetch.');
@@ -87,33 +82,22 @@ const fetchWithRetry = async (url, headers) => {
 const downloadFile = async (filename) => {
     const url = `${API_BASE_URL}${filename}`;
     const filePath = path.join(DATA_DIR, filename);
+    const tmpPath = path.join(DATA_DIR, `.tmp-${filename}`);
 
     try {
         const response = await fetchWithRetry(url, { 'x-api-key': API_KEY });
         if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
+            throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
         }
 
-        // Stream the body straight to disk
-        const writer = fs.createWriteStream(filePath);
-
-        await new Promise((resolve, reject) => {
-            Readable.fromWeb(response.body).pipe(writer);
-            writer.on('finish', () => {
-                writer.close();
-                console.log(`✅ Fetched ${filename}`);
-                resolve();
-            });
-            writer.on('error', (err) => {
-                writer.close();
-                fs.unlink(filePath, () => { });
-                reject(err);
-            });
-        });
+        // Replace the existing file only once the whole body has arrived
+        await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tmpPath));
+        fs.renameSync(tmpPath, filePath);
+        console.log(`✅ Fetched ${filename}`);
 
     } catch (error) {
-        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        throw new Error(`Failed to fetch ${filename}: ${error.message}`);
+        fs.rmSync(tmpPath, { force: true });
+        throw Object.assign(new Error(`Failed to fetch ${filename}: ${error.message}`), { status: error.status });
     }
 };
 
@@ -131,6 +115,7 @@ async function fetchAll() {
             try {
                 await downloadFile(file);
             } catch (error) {
+                if (error.status !== 404) throw error;
                 console.warn(`⚠️ ${error.message}; writing an empty ${file}`);
                 fs.writeFileSync(path.join(DATA_DIR, file), '[]');
             }

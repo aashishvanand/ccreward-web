@@ -22,6 +22,7 @@ const AppStoreSection = ({ isMobile }) => {
         >
           <Typography
             variant="h3"
+            component="h2"
             sx={{
               mb: 2,
               fontWeight: "bold",
@@ -32,6 +33,7 @@ const AppStoreSection = ({ isMobile }) => {
           </Typography>
           <Typography
             variant="h5"
+            component="p"
             sx={{
               maxWidth: "600px",
               mb: 6,

@@ -28,6 +28,7 @@ import CardNetworkSelector from "./CardNetworkSelector";
 import { fetchBanks, fetchCards } from "@/core/services/api";
 import { m, AnimatePresence } from "framer-motion";
 import { useRegion } from "@/core/providers/RegionContext";
+import MissingBankCardForm from "@/features/calculator/components/ReportForms/MissingBankCardForm";
 
 export default function AddCardDialog({ open, onClose, onAddCard }) {
   const theme = useTheme();
@@ -47,6 +48,12 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
     cardName: "",
     network: "",
   });
+  // Which list failed to load ("banks" | "cards"), shown inline with a Retry
+  const [loadError, setLoadError] = useState(null);
+  // What the user typed, to prefill a card request when their card isn't listed
+  const [bankInput, setBankInput] = useState("");
+  const [cardInput, setCardInput] = useState("");
+  const [requestOpen, setRequestOpen] = useState(false);
 
   useEffect(() => {
     if (open && isInitialized && region) {
@@ -56,6 +63,8 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
         network: "",
       });
       setCards([]);
+      setBankInput("");
+      setCardInput("");
       fetchBankList();
     }
   }, [open, isInitialized, region]);
@@ -64,11 +73,13 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
     if (!isInitialized) return;
 
     setIsLoading(true);
+    setLoadError(null);
     try {
       const bankList = await fetchBanks();
       setBanks(bankList);
     } catch (error) {
-      handleError(error);
+      console.error("Error loading banks:", error);
+      setLoadError("banks");
     } finally {
       setIsLoading(false);
     }
@@ -78,11 +89,13 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
     if (!isInitialized) return;
 
     setIsLoading(true);
+    setLoadError(null);
     try {
       const cardList = await fetchCards(bank);
       setCards(cardList);
     } catch (error) {
-      handleError(error);
+      console.error("Error loading cards:", error);
+      setLoadError("cards");
     } finally {
       setIsLoading(false);
     }
@@ -90,6 +103,7 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
 
   const handleBankChange = (event, newValue) => {
     setNewCard({ ...newCard, bank: newValue, cardName: "" });
+    setCardInput("");
     if (newValue) {
       fetchCardList(newValue);
     } else {
@@ -105,27 +119,30 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
     setNewCard((prev) => ({ ...prev, network }));
   };
 
-  const handleError = (error) => {
-    console.error("Error:", error);
-    setSnackbar({
-      open: true,
-      message: error.message?.includes("too many requests")
-        ? error.message
-        : "An error occurred. Please try again.",
-      severity: error.message?.includes("too many requests")
-        ? "warning"
-        : "error",
-    });
+  // Messages from this form's own checks, shown as written
+  const showFormMessage = (message) => {
+    setSnackbar({ open: true, message, severity: "warning" });
+  };
+
+  // Leaving a field empties text that isn't in the list (reason "blur"), and clicking
+  // "Request it" leaves the field, so keep what was typed for the request
+  const keepTyped = (setTyped) => (event, value, reason) => {
+    if (reason !== "blur") setTyped(value);
+  };
+
+  const handleRetry = () => {
+    if (loadError === "cards" && newCard.bank) fetchCardList(newCard.bank);
+    else fetchBankList();
   };
 
   const handleSubmit = () => {
     if (!region) {
-      handleError(new Error("Region not initialized"));
+      showFormMessage("Your country isn't set yet. Please refresh the page and try again.");
       return;
     }
 
     if (!newCard.bank || !newCard.cardName) {
-      handleError(new Error("Please fill in the Bank and Card Name fields."));
+      showFormMessage("Please fill in the Bank and Card Name fields.");
       return;
     }
 
@@ -172,9 +189,19 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
         <DialogContent sx={{ p: 3, mt: 2 }}>
           <Stack spacing={3}>
             {/* Bank Selection */}
+            {loadError && (
+              <Alert
+                severity="error"
+                action={<Button color="inherit" size="small" onClick={handleRetry}>Retry</Button>}
+              >
+                {loadError === "cards" ? "Couldn't load the cards for this bank." : "Couldn't load the bank list."}
+              </Alert>
+            )}
+
             <Autocomplete
               value={newCard.bank}
               onChange={handleBankChange}
+              onInputChange={keepTyped(setBankInput)}
               options={banks}
               disabled={isLoading}
               disableClearable
@@ -194,6 +221,7 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
             <Autocomplete
               value={newCard.cardName}
               onChange={handleCardChange}
+              onInputChange={keepTyped(setCardInput)}
               options={cards}
               disabled={!newCard.bank || isLoading}
               disableClearable
@@ -207,6 +235,12 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
               )}
               noOptionsText={newCard.bank ? "No cards found for this bank" : "Select a bank first"}
             />
+
+            <Box>
+              <Button size="small" onClick={() => setRequestOpen(true)} sx={{ px: 0 }}>
+                Can&apos;t find your card? Request it
+              </Button>
+            </Box>
 
             {/* Network Selection (Optional) */}
             <Box>
@@ -249,6 +283,17 @@ export default function AddCardDialog({ open, onClose, onAddCard }) {
           </Button>
         </DialogActions>
       </Dialog>
+      <MissingBankCardForm
+        open={requestOpen}
+        onClose={() => setRequestOpen(false)}
+        startOnCard
+        initialBank={bankInput || newCard.bank}
+        initialCard={cardInput || newCard.cardName}
+        initialNetwork={newCard.network}
+        onSubmitSuccess={(message, severity) =>
+          setSnackbar({ open: true, message, severity: severity || "success" })
+        }
+      />
       <Snackbar
         open={snackbar.open}
         autoHideDuration={6000}

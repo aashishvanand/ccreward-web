@@ -50,11 +50,13 @@ import StarIcon from "@mui/icons-material/Star";
 import { useAuth } from "@/core/providers/AuthContext";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { fetchCardDetails, fetchCardGoals } from "@/core/services/api";
-import { getFirebaseAuth } from "@/firebase";
+import { bankDisplayName } from "@/core/utils/bankNames";
 import TiltCard from "@/shared/components/ui/TiltCard";
+import { formatRegionMoney } from "@/core/config/regions";
 import Footer from "@/shared/components/layout/Footer";
 import Header from "@/shared/components/layout/Header";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
+import FeeBreakEven, { hasBreakEven } from "./FeeBreakEven";
 
 // ============================================================================
 // UTILITY FUNCTIONS
@@ -63,11 +65,7 @@ import SignInDialog from "@/shared/components/auth/SignInDialog";
 const formatCurrency = (amount, country) => {
   if (amount === "NA" || amount === undefined || amount === null) return "N/A";
   if (amount === 0) return "FREE";
-  return new Intl.NumberFormat(country === "in" ? "en-IN" : "en-SG", {
-    style: "currency",
-    currency: country === "in" ? "INR" : "SGD",
-    maximumFractionDigits: 0,
-  }).format(amount);
+  return formatRegionMoney(amount, country);
 };
 
 const isAccessAvailable = (access) => {
@@ -488,7 +486,7 @@ const MilestoneCard = ({ goal, index, country }) => {
 // ============================================================================
 
 const CardPage = ({ bankName, cardName, country }) => {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
   const theme = useTheme();
   
@@ -571,22 +569,9 @@ const CardPage = ({ bankName, cardName, country }) => {
     fetchData();
   }, [user, authLoading, bankName, cardName, country, router]);
 
-  const handleGoogleSignIn = async () => {
+  const handleSignIn = async (signIn) => {
     try {
-      const { signInWithPopup } = await import('firebase/auth');
-      const { auth, googleProvider } = await getFirebaseAuth();
-      await signInWithPopup(auth, googleProvider);
-      setOpenDialog(false);
-    } catch (error) {
-      console.error("Sign in failed", error);
-    }
-  };
-
-  const handleAppleSignIn = async () => {
-    try {
-      const { signInWithPopup } = await import('firebase/auth');
-      const { auth, appleProvider } = await getFirebaseAuth();
-      await signInWithPopup(auth, appleProvider);
+      await signIn();
       setOpenDialog(false);
     } catch (error) {
       console.error("Sign in failed", error);
@@ -619,7 +604,7 @@ const CardPage = ({ bankName, cardName, country }) => {
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
       <Header />
-      <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
+      <Container component="main" id="main" maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
         {/* Loading State */}
         {loading && (
           <Box
@@ -773,7 +758,7 @@ const CardPage = ({ bankName, cardName, country }) => {
                   <Grid size={{ xs: 12, md: 7 }}>
                     <Box>
                       <Chip
-                        label={bankName}
+                        label={bankDisplayName(bankName)}
                         size="small"
                         sx={{
                           mb: 2,
@@ -988,6 +973,30 @@ const CardPage = ({ bankName, cardName, country }) => {
               )}
 
               {/* ============================================================ */}
+              {/* ANNUAL FEE BREAK-EVEN */}
+              {/* ============================================================ */}
+              {hasBreakEven(data.annualFees) && (
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: { xs: 3, md: 4 },
+                    mb: 4,
+                    borderRadius: 4,
+                    border: "1px solid",
+                    borderColor: "divider",
+                  }}
+                >
+                  <SectionHeader
+                    icon={TrendingUpIcon}
+                    title="Is the annual fee worth it?"
+                    subtitle="See how much you need to spend to earn it back"
+                    color="success"
+                  />
+                  <FeeBreakEven annualFees={data.annualFees} goals={goals} country={country} />
+                </Paper>
+              )}
+
+              {/* ============================================================ */}
               {/* MILESTONES / GOALS */}
               {/* ============================================================ */}
               {goals && goals.length > 0 && (
@@ -1073,8 +1082,8 @@ const CardPage = ({ bankName, cardName, country }) => {
         onClose={() => {
           if (user) setOpenDialog(false);
         }}
-        onGoogleSignIn={handleGoogleSignIn}
-        onAppleSignIn={handleAppleSignIn}
+        onGoogleSignIn={() => handleSignIn(signInWithGoogle)}
+        onAppleSignIn={() => handleSignIn(signInWithApple)}
         title="Sign In Required"
         message="Sign in to view detailed card benefits, fees, and exclusive features."
         icon={<CreditCardIcon sx={{ fontSize: 64, color: 'primary.main', opacity: 0.8 }} />}

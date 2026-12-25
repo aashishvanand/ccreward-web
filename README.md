@@ -50,6 +50,10 @@ cd ccreward-web
 # Install dependencies
 npm install
 
+# Download the card data into src/data (gitignored; most pages need it)
+# Set NEXT_PUBLIC_API_BASE_URL and STATIC_DATA_API_KEY in .env.local first
+npm run fetch-data
+
 # Run the development server
 npm run dev
 ```
@@ -91,6 +95,9 @@ NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=xxx
 NEXT_PUBLIC_FIREBASE_APP_ID=xxx
 NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=xxx
 NEXT_PUBLIC_CLOUDFLARE_IMAGES_ACCOUNT_HASH=your_cloudflare_images_account_hash
+# Used by `npm run fetch-data` to download the card data
+NEXT_PUBLIC_API_BASE_URL=xxx
+STATIC_DATA_API_KEY=xxx
 # Optional if you use a custom delivery domain instead of imagedelivery.net
 # NEXT_PUBLIC_CLOUDFLARE_IMAGES_DELIVERY_BASE_URL=https://imagedelivery.net/your_cloudflare_images_account_hash
 ```

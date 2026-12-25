@@ -10,8 +10,10 @@ import { useAuth } from "@/core/providers/AuthContext";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { getUserCardsShared } from "@/core/services/userCards";
+import { blockedSignInMessage } from "@/core/utils/authErrors";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { heroCandidates, HERO_CARD_COUNT } from "../heroCards";
+import { REGION_CODES } from "@/core/config/regions";
 import { useRegion } from "@/core/providers/RegionContext";
 import Header, { MinimalHeader } from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
@@ -83,7 +85,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
   const { region } = useRegion();
   // On /in and /sg the URL decides which bank and category links to show, so the server HTML
   // matches the page (the context region is still null while rendering on the server)
-  const sectionRegion = pageRegion ? pageRegion.toUpperCase() : region === "SG" ? "SG" : "IN";
+  const sectionRegion = pageRegion ? pageRegion.toUpperCase() : REGION_CODES.includes(region) ? region : "IN";
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const isTablet = useMediaQuery(theme.breakpoints.between("sm", "md"));
   const isLargeScreen = useMediaQuery(theme.breakpoints.up("lg"));
@@ -276,7 +278,9 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
   // Track user card checking flow
   useEffect(() => {
     const authenticated = isAuthenticated();
-    if (!loading && authenticated && user?.uid && !hasCheckedCards) {
+    // A check for the previous region must not redirect or count as this region's
+    let cancelled = false;
+    if (!loading && authenticated && user?.uid && region && !hasCheckedCards) {
       trackJourneyStep("checking_user_cards", {
         is_new_user:
           user.metadata?.creationTime === user.metadata?.lastSignInTime,
@@ -284,7 +288,8 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
 
       const checkUserCards = async () => {
         try {
-          const fetchedCards = await getUserCardsShared(user.uid);
+          const fetchedCards = await getUserCardsShared(user.uid, region);
+          if (cancelled) return;
 
           trackEvent("user_cards_checked", {
             cards_count: fetchedCards.length,
@@ -303,6 +308,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
             });
           }
         } catch (error) {
+          if (cancelled) return;
           trackEvent("user_cards_check_error", {
             error_message: error.message,
           });
@@ -313,15 +319,19 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
             severity: "error",
           });
         } finally {
-          setHasCheckedCards(true);
+          if (!cancelled) setHasCheckedCards(true);
         }
       };
       checkUserCards();
     }
+    return () => {
+      cancelled = true;
+    };
   }, [
     loading,
     isAuthenticated,
     user?.uid,
+    region,
     router,
     hasCheckedCards,
     trackEvent,
@@ -410,7 +420,8 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
             "Pop-up was blocked by your browser. Please enable pop-ups and try again.",
           severity: "warning",
         });
-      } else {
+      } else if (!blockedSignInMessage(error)) {
+        // AuthProvider already shows why a blocked sign-in was refused
         setAlert({
           open: true,
           message: "Failed to sign in. Please try again.",
@@ -604,7 +615,7 @@ const MobileView = ({
       <Box sx={{ position: "relative", zIndex: 10 }}>
         <MinimalHeader />
         <Box
-          component="main"
+          component="main" id="main"
           sx={{
             flexGrow: 1,
             bgcolor: "background.default",
@@ -810,7 +821,7 @@ const DesktopView = ({
       <Box className="relative z-10">
         <Header />
 
-        <Box component="main">
+        <Box component="main" id="main">
         <Box component="section" data-section="hero">
           <HeroSection
             cardImages={cardImages}

@@ -3,10 +3,14 @@ import PropTypes from 'prop-types';
 import { createContext, use, useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { getFirebaseAuth, firebaseApp } from '@/firebase';
 import { resetUsageState } from '../services/usageLimitService';
+import { clearServerLimitsCache } from '../services/api';
 import { whenIdle } from '@/core/utils/scheduler';
+import { blockedSignInMessage } from '@/core/utils/authErrors';
 import { useRouter, usePathname } from "next/navigation";
 import SignInDialog from '@/shared/components/auth/SignInDialog';
+import { BlockedSignInContext } from '@/shared/components/auth/blockedSignIn';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
+import { Alert, Snackbar } from '@mui/material';
 
 const AuthContext = createContext();
 
@@ -17,7 +21,23 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isNewUser, setIsNewUser] = useState(false);
+  // Why the server refused a sign-in, shown here so every sign-in button reports it
+  const [blockedMessage, setBlockedMessage] = useState(null);
+  const [openDialogs, setOpenDialogs] = useState(0);
   const authRef = useRef(null);
+
+  const clearBlocked = useCallback(() => setBlockedMessage(null), []);
+  const trackDialog = useCallback(() => {
+    setOpenDialogs((count) => count + 1);
+    return () => {
+      setOpenDialogs((count) => count - 1);
+      setBlockedMessage(null);
+    };
+  }, []);
+  const blockedSignIn = useMemo(
+    () => ({ message: blockedMessage, clear: clearBlocked, trackDialog }),
+    [blockedMessage, clearBlocked, trackDialog]
+  );
 
   useEffect(() => {
     let unsubscribe;
@@ -68,6 +88,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
+    setBlockedMessage(null);
     try {
       // Auth may not be initialized yet if the user clicks before the idle
       // callback has run; getFirebaseAuth() is memoized, so this is cheap.
@@ -84,6 +105,7 @@ export function AuthProvider({ children }) {
       return result.user;
     } catch (error) {
       console.error("Error signing in with Google", error);
+      setBlockedMessage(blockedSignInMessage(error));
       if (typeof window !== 'undefined') {
         try {
           const { getAnalytics, logEvent } = await import("firebase/analytics");
@@ -99,6 +121,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signInWithApple = useCallback(async () => {
+    setBlockedMessage(null);
     try {
       const { auth, appleProvider } = await getFirebaseAuth();
       const { signInWithPopup } = await import('firebase/auth');
@@ -113,6 +136,7 @@ export function AuthProvider({ children }) {
       return result.user;
     } catch (error) {
       console.error("Error signing in with Apple", error);
+      setBlockedMessage(blockedSignInMessage(error));
       if (typeof window !== 'undefined') {
         try {
           const { getAnalytics, logEvent } = await import("firebase/analytics");
@@ -132,6 +156,8 @@ export function AuthProvider({ children }) {
       const { auth } = await getFirebaseAuth();
       const { signOut } = await import('firebase/auth');
       await signOut(auth);
+      // Drop any limits fetch still in flight, so it can't restore this account's limits after sign-out.
+      clearServerLimitsCache();
       if (typeof window !== 'undefined') {
         const { getAnalytics, logEvent } = await import("firebase/analytics");
         const analytics = getAnalytics(firebaseApp);
@@ -173,6 +199,7 @@ export function AuthProvider({ children }) {
       //    any OAuth access, since OAuth tokens run on the same mcp:<uid> credentials).
       const { deleteUser } = await import('firebase/auth');
       await deleteUser(authRef.current.currentUser);
+      clearServerLimitsCache();
 
       // 2. Analytics
       if (typeof window !== 'undefined') {
@@ -234,9 +261,18 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={value}>
-      <RouteGuard>
-        {children}
-      </RouteGuard>
+      <BlockedSignInContext.Provider value={blockedSignIn}>
+        <RouteGuard>
+          {children}
+        </RouteGuard>
+      </BlockedSignInContext.Provider>
+      {blockedMessage && openDialogs === 0 && (
+        <Snackbar open anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+          <Alert severity="error" variant="filled" onClose={clearBlocked}>
+            {blockedMessage}
+          </Alert>
+        </Snackbar>
+      )}
     </AuthContext.Provider>
   );
 }

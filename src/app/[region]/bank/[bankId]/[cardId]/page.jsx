@@ -1,23 +1,24 @@
+import { REGION_SLUGS, regionName } from '@/core/config/regions';
 import CardClient from './CardClient';
-import cardsIN from '@/data/cards_in.json';
-import cardsSG from '@/data/cards_sg.json';
-import categoriesIN from '@/data/cardCategories_in.json';
-import categoriesSG from '@/data/cardCategories_sg.json';
-import summaryIN from '@/data/cardSummary_in.json';
-import summarySG from '@/data/cardSummary_sg.json';
+import { CARDS } from '@/core/data/cards';
+import { CARD_CATEGORIES } from '@/core/data/cardCategories';
+import { CARD_SUMMARIES } from '@/core/data/cardSummaries';
+import { resolveCategories } from '@/features/top-cards/resolveCategories';
 import { buildCardFacts, findCardSummary } from '@/features/card/cardFacts';
 import { notFound } from 'next/navigation';
 import { slugify, findBySlug, bankPath, cardPath, categoryPath } from '@/core/utils/slug';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
+import { bankDisplayName } from '@/core/utils/bankNames';
 
 export const dynamicParams = false;
 
 const BASE_URL = 'https://ccreward.app';
 
-const REGION_DATA = {
-  in: { cards: cardsIN, categories: categoriesIN, summaries: summaryIN, countryName: 'India' },
-  sg: { cards: cardsSG, categories: categoriesSG, summaries: summarySG, countryName: 'Singapore' },
-};
+const REGION_DATA = Object.fromEntries(REGION_SLUGS.map((slug) => [slug, {
+  cards: CARDS[slug],
+  categories: resolveCategories(CARD_CATEGORIES[slug], CARDS[slug].issuers),
+  summaries: CARD_SUMMARIES[slug],
+}]));
 
 export async function generateStaticParams() {
   return Object.entries(REGION_DATA).flatMap(([region, { cards }]) =>
@@ -43,7 +44,7 @@ function resolveCard(params) {
   const cardName = findBySlug(regionData.cards.issuers[bankKey].cards, cardId);
   if (!cardName) return null;
 
-  return { region, bankKey, cardName, ...regionData };
+  return { region, bankKey, cardName, countryName: regionName(region), ...regionData };
 }
 
 export async function generateMetadata({ params }) {
@@ -53,12 +54,13 @@ export async function generateMetadata({ params }) {
   const { region, bankKey, cardName, summaries, countryName } = resolved;
   const url = `${BASE_URL}${cardPath(region, bankKey, cardName)}`;
 
-  const title = `${bankKey} ${cardName} Credit Card Review, Benefits & Rewards - ${new Date().getFullYear()}`;
+  const bankName = bankDisplayName(bankKey);
+  const title = `${bankName} ${cardName} Credit Card in ${countryName}: Review, Benefits & Rewards - ${new Date().getFullYear()}`;
   const fees = buildCardFacts(findCardSummary(summaries, bankKey, cardName), region)
     .filter(f => f.label === 'Joining fee' || f.label === 'Annual fee');
   const description = fees.length > 0
-    ? `${bankKey} ${cardName} credit card: ${fees.map(f => `${f.label.toLowerCase()} ${f.value}`).join(', ')}. Compare lounge access, reward rates and milestone benefits, and calculate your exact rewards in ${countryName}.`
-    : `Comprehensive review of ${bankKey} ${cardName} credit card. Check joining fee, annual fee, reward rates, airport lounge access, milestone benefits and calculate your exact rewards in ${countryName}.`;
+    ? `${bankName} ${cardName} credit card: ${fees.map(f => `${f.label.toLowerCase()} ${f.value}`).join(', ')}. Compare lounge access, reward rates and milestone benefits, and calculate your exact rewards in ${countryName}.`
+    : `Comprehensive review of ${bankName} ${cardName} credit card. Check joining fee, annual fee, reward rates, airport lounge access, milestone benefits and calculate your exact rewards in ${countryName}.`;
 
   return {
     title,
@@ -134,15 +136,16 @@ export default async function CardPage({ params }) {
   const facts = buildCardFacts(findCardSummary(summaries, bankKey, cardName), region);
   const fees = facts.filter(f => f.label === 'Joining fee' || f.label === 'Annual fee');
 
+  const bankName = bankDisplayName(bankKey);
   const jsonLd = [
     {
       "@context": "https://schema.org",
       "@type": "FinancialProduct",
-      "name": `${bankKey} ${cardName}`,
-      "description": `Comprehensive review and rewards calculator for ${bankKey} ${cardName} credit card in ${countryName}. Calculate exact rewards, check lounge access, and maximize your benefits.`,
+      "name": `${bankName} ${cardName}`,
+      "description": `Comprehensive review and rewards calculator for ${bankName} ${cardName} credit card in ${countryName}. Calculate exact rewards, check lounge access, and maximize your benefits.`,
       "brand": {
         "@type": "Brand",
-        "name": bankKey
+        "name": bankName
       },
       "url": url,
       "category": "Credit Card",
@@ -159,7 +162,7 @@ export default async function CardPage({ params }) {
       "@type": "BreadcrumbList",
       "itemListElement": [
         { "@type": "ListItem", "position": 1, "name": countryName, "item": `${BASE_URL}/${region}` },
-        { "@type": "ListItem", "position": 2, "name": `${bankKey} Credit Cards`, "item": `${BASE_URL}${bankPath(region, bankKey)}` },
+        { "@type": "ListItem", "position": 2, "name": `${bankName} Credit Cards`, "item": `${BASE_URL}${bankPath(region, bankKey)}` },
         { "@type": "ListItem", "position": 3, "name": cardName, "item": url },
       ]
     }

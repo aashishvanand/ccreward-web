@@ -1,7 +1,7 @@
 "use client";
 
 // src/features/best-card/components/BestCardCalculator.jsx - Enhanced with Analytics
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Box,
   Typography,
@@ -45,8 +45,12 @@ import {
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import UsageRemainingBadge from "@/shared/components/ui/UsageRemainingBadge";
+import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
+import SignInGate from "@/shared/components/auth/SignInGate";
+import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { m } from "framer-motion";
 import { getCurrencySymbol, getNativeCurrency } from "@/core/utils";
 import CurrencyAmountField from "@/shared/components/ui/CurrencyAmountField";
@@ -109,7 +113,7 @@ const BestCardCalculator = () => {
   const { trackComponentError, trackComponentInteraction } =
     useComponentAnalytics("BestCardCalculator");
 
-  const { remaining, limit, canUse, limitMessage } =
+  const { remaining, limit, canUse } =
     useUsageLimit(RateLimitedFeature.BEST_CARD);
 
   const [userCards, setUserCards] = useState([]);
@@ -128,7 +132,9 @@ const BestCardCalculator = () => {
     severity: "info",
   });
   const [mccOptions, setMccOptions] = useState([]);
-  const { user, loading } = useAuth();
+  const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [limitOpen, setLimitOpen] = useState(false);
   const [advancedMode, setAdvancedMode] = useState(false);
   const [cardQuestions, setCardQuestions] = useState([]);
   const [additionalInputs, setAdditionalInputs] = useState({});
@@ -209,19 +215,59 @@ const BestCardCalculator = () => {
     user,
   ]);
 
+  // Cards, questions and results belong to one region: clear them when it changes
+  const startRequest = useRegionRequests();
+  const loadedRegionRef = useRef(region);
+  useEffect(() => {
+    if (!region || loadedRegionRef.current === region) return;
+    const previousRegion = loadedRegionRef.current;
+    loadedRegionRef.current = region;
+    if (previousRegion === null) {
+      // The region is only known after the first render; a currency in the link still wins
+      if (!new URLSearchParams(window.location.search).get("currency")) {
+        setSelectedCurrency(getNativeCurrency(region));
+      }
+      return;
+    }
+    // The old country's own currency follows the switch; a foreign one (USD) stays
+    setSelectedCurrency((currency) =>
+      currency === getNativeCurrency(previousRegion) ? getNativeCurrency(region) : currency
+    );
+    setUserCards([]);
+    setCardQuestions([]);
+    setAdditionalInputs({});
+    setPointsRanking([]);
+    setRankingByValue([]);
+    setRankingByMiles([]);
+    setCurrencyConversion(null);
+    setCalculationId(null);
+    setLastCalculationParams(null);
+    setIsCalculated(false);
+    setIsLoading(false);
+    // The old country's merchant, search and message go too
+    setSelectedMcc(null);
+    setMccInputValue("");
+    setMccOptions([]);
+    debouncedFetchMCC("", startMccSearch());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on a region switch
+  }, [region]);
+
   // Enhanced user cards fetching with analytics
   useEffect(() => {
+    let cancelled = false;
     const fetchUserCards = async () => {
-      if (user) {
+      if (user && region) {
         try {
           setIsCardListLoading(true);
 
           const startTime = performance.now();
           const fetchedCards = await trackAPICall(
-            () => getUserCards(),
+            () => getUserCards(region.toLowerCase()),
             "get_user_cards",
             { user_id: user.uid }
           );
+
+          if (cancelled) return;
 
           const fetchDuration = performance.now() - startTime;
 
@@ -252,9 +298,10 @@ const BestCardCalculator = () => {
               severity: "info",
             });
           } else {
-            await fetchCardQuestions(fetchedCards);
+            await fetchCardQuestions(fetchedCards, () => cancelled);
           }
         } catch (error) {
+          if (cancelled) return;
           trackComponentError("user_cards_fetch_failed", {
             error_message: error.message,
             user_id: user.uid,
@@ -266,58 +313,84 @@ const BestCardCalculator = () => {
             severity: "error",
           });
         } finally {
-          setIsCardListLoading(false);
+          if (!cancelled) setIsCardListLoading(false);
         }
       }
     };
 
     fetchUserCards();
     setHasCalculated(false);
-  }, [user, trackAPICall, trackEvent, trackComponentError, recordCustomMetric]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, region, trackAPICall, trackEvent, trackComponentError, recordCustomMetric]);
+
+  // Only the latest merchant search may change the page
+  const latestMccSearch = useRef(0);
+  // The debounced search outlives a render; read the current account
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  // Drops a running merchant search and the message left by an earlier one
+  const startMccSearch = () => {
+    setAlert((current) =>
+      current.source === "mcc" ? { ...current, open: false } : current
+    );
+    return ++latestMccSearch.current;
+  };
 
   // Enhanced MCC search with analytics
   const debouncedFetchMCC = useCallback(
-    debounce(async (value) => {
+    debounce(async (value, searchId) => {
+      if (searchId !== latestMccSearch.current) return;
       if (value && value.length >= 2) {
         setIsLoadingMcc(true);
         try {
           const mccData = await trackAPICall(
             () => fetchMCC(value),
-            "fetch_mcc",
-            { search_query: value }
+            "fetch_mcc"
           );
 
-          setMccOptions(mccData || []);
+          // A newer search took over, or the box was cleared
+          if (mccData === null || searchId !== latestMccSearch.current) return;
+          const options = Array.isArray(mccData) ? mccData : [];
+          setMccOptions(options);
+          setIsLoadingMcc(false);
 
           trackEvent("mcc_search_results", {
             query: value,
-            results_count: mccData?.length || 0,
-            has_results: (mccData?.length || 0) > 0,
+            results_count: options.length,
+            has_results: options.length > 0,
           });
         } catch (error) {
+          if (searchId !== latestMccSearch.current) return;
+          // Not the search text: this also goes to crash reports, sent even without consent
           trackComponentError("mcc_fetch_failed", {
-            search_query: value,
             error_message: error.message,
           });
 
           setMccOptions([]);
-          setAlert({
-            open: true,
-            message: "Error fetching MCC data. Please try again.",
-            severity: "error",
-          });
-        } finally {
           setIsLoadingMcc(false);
+          // Signed out, the panel above the form already asks to sign in
+          if (error.status !== 401 || userRef.current) {
+            setAlert({
+              open: true,
+              message: error.message,
+              severity: "error",
+              source: "mcc",
+            });
+          }
         }
       } else {
         setMccOptions([]);
+        setIsLoadingMcc(false);
       }
     }, 300),
     [trackAPICall, trackEvent, trackComponentError]
   );
 
   // Enhanced card questions fetching with analytics
-  const fetchCardQuestions = async (cards) => {
+  const fetchCardQuestions = async (cards, isCancelled) => {
     try {
       const startTime = performance.now();
       const cardsData = cards.map((card) => ({
@@ -330,6 +403,8 @@ const BestCardCalculator = () => {
         "fetch_best_card_questions",
         { cards_count: cardsData.length }
       );
+
+      if (isCancelled()) return;
 
       const fetchDuration = performance.now() - startTime;
 
@@ -344,6 +419,7 @@ const BestCardCalculator = () => {
 
       recordCustomMetric("card_questions_loaded", questions.length);
     } catch (error) {
+      if (isCancelled()) return;
       trackComponentError("card_questions_fetch_failed", {
         error_message: error.message,
         cards_count: cards.length,
@@ -369,7 +445,7 @@ const BestCardCalculator = () => {
       });
     }
 
-    debouncedFetchMCC(newValue);
+    debouncedFetchMCC(newValue, startMccSearch());
   };
 
   // Enhanced calculation with comprehensive analytics
@@ -382,6 +458,12 @@ const BestCardCalculator = () => {
         message: "Please enter a valid spent amount",
         severity: "error",
       });
+      return;
+    }
+
+    // Results need an account: ask before checking the wallet or calling the API
+    if (!user) {
+      setSignInOpen(true);
       return;
     }
 
@@ -398,11 +480,7 @@ const BestCardCalculator = () => {
 
     // Usage limit guard
     if (!canUse) {
-      setAlert({
-        open: true,
-        message: limitMessage,
-        severity: "warning",
-      });
+      setLimitOpen(true);
       return;
     }
 
@@ -472,6 +550,7 @@ const BestCardCalculator = () => {
     }
 
     setIsLoading(true);
+    const isStale = startRequest();
     const startTime = performance.now();
 
     try {
@@ -484,6 +563,8 @@ const BestCardCalculator = () => {
           amount: parseFloat(spentAmount),
         }
       );
+
+      if (isStale()) return;
 
       const calculationDuration = performance.now() - startTime;
 
@@ -534,6 +615,7 @@ const BestCardCalculator = () => {
         });
       }
     } catch (error) {
+      if (isStale()) return;
       const calculationDuration = performance.now() - startTime;
 
       trackFormSubmission(false, error.message);
@@ -546,7 +628,7 @@ const BestCardCalculator = () => {
 
       handleCalculationError(error);
     } finally {
-      setIsLoading(false);
+      if (!isStale()) setIsLoading(false);
     }
   }, [
     spentAmount,
@@ -568,11 +650,15 @@ const BestCardCalculator = () => {
     recordCustomMetric,
     user,
     canUse,
-    limitMessage,
+    startRequest,
   ]);
 
   const handleCalculationError = (error) => {
-    if (error.message.includes("too many requests")) {
+    if (error.limitReached) {
+      setLimitOpen(true);
+      return;
+    }
+    if (error.status === 429) {
       setAlert({
         open: true,
         message: error.message,
@@ -684,6 +770,7 @@ const BestCardCalculator = () => {
         <Header />
         {loading ? (
           <Box
+            component="main" id="main"
             sx={{
               display: "flex",
               justifyContent: "center",
@@ -696,7 +783,7 @@ const BestCardCalculator = () => {
           </Box>
         ) : (
           <Container
-            component="main"
+            component="main" id="main"
             sx={{
               mt: 4,
               mb: 4,
@@ -709,6 +796,12 @@ const BestCardCalculator = () => {
             subtitle="Find the best card to use for your next purchase." 
           />
 
+          <SignInGate
+            action="find your Best Card"
+            feature={RateLimitedFeature.BEST_CARD}
+            sx={{ mb: 3 }}
+          />
+
           <Paper
             elevation={2}
             sx={{ p: { xs: 2, sm: 4 }, borderRadius: 2 }}
@@ -718,6 +811,12 @@ const BestCardCalculator = () => {
                 <UsageRemainingBadge remaining={remaining} limit={limit} />
               </Box>
             )}
+            <LimitReachedCard
+              feature={RateLimitedFeature.BEST_CARD}
+              open={limitOpen}
+              onDismiss={() => setLimitOpen(false)}
+              sx={{ mb: 2 }}
+            />
             <Stack spacing={3}>
               <Autocomplete
                 options={mccOptions}
@@ -896,6 +995,7 @@ const BestCardCalculator = () => {
                       setCalculationId(null);
                       setLastCalculationParams(null);
                       setMccInputValue("");
+                      debouncedFetchMCC("", startMccSearch());
                     }}
                     sx={{ flex: 1, height: 48 }}
                   >
@@ -987,6 +1087,15 @@ const BestCardCalculator = () => {
             {alert.message}
           </Alert>
         )}
+        <SignInDialog
+          open={signInOpen}
+          onClose={() => setSignInOpen(false)}
+          onCancel={() => setSignInOpen(false)}
+          title="Sign in to find your Best Card"
+          message="The Best Card for this spend shows once you sign in and add your cards. It keeps your cards in sync with the ccreward app."
+          onGoogleSignIn={() => signInWithGoogle().then(() => setSignInOpen(false), () => {})}
+          onAppleSignIn={() => signInWithApple().then(() => setSignInOpen(false), () => {})}
+        />
         <Footer />
       </Box>
     </m.div>

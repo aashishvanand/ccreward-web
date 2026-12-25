@@ -45,7 +45,10 @@ const getCrashlyticsSdk = () => {
 
 // Never forward raw payloads or duplicate stack traces as attributes: request
 // bodies can contain tokens and Crashlytics already receives the error stack.
-const OMITTED_ATTRIBUTES = new Set(['request_data', 'error_stack', 'stack']);
+// Nor who hit the error: crash reports are sent even when analytics are declined,
+// and privacy policy 1.3 says they don't include the account ID. (The SDK adds its own
+// random session and installation IDs, which the policy discloses.)
+const OMITTED_ATTRIBUTES = new Set(['request_data', 'error_stack', 'stack', 'user_id', 'session_id']);
 
 // Crashlytics attributes must be primitives (string, number or boolean).
 const toCrashlyticsAttributes = (info) => {

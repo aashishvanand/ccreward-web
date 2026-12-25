@@ -34,12 +34,15 @@ const CSP_DIRECTIVES = {
         "'self'",
         'https://*.ccreward.app',
         // The Firebase JS SDK endpoints this app actually uses: Auth (identitytoolkit,
-        // securetoken), App Check installs, Performance log upload, and the Firebase
+        // securetoken), App Check installs, Performance (its settings come from
+        // firebaseremoteconfig, uploads go to firebaselogging-pa), and the Firebase
         // REST host — instead of every *.googleapis.com project.
         'https://identitytoolkit.googleapis.com',
         'https://securetoken.googleapis.com',
         'https://firebaseinstallations.googleapis.com',
         'https://firebaselogging.googleapis.com',
+        'https://firebaselogging-pa.googleapis.com',
+        'https://firebaseremoteconfig.googleapis.com',
         'https://firebase.googleapis.com',
         // Crashlytics for web: telemetry export and remote config.
         'https://clienttelemetry.googleapis.com',

@@ -1,5 +1,6 @@
 "use client";
 
+import { addCardErrorMessage } from "../addCardErrors";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Box,
@@ -125,8 +126,8 @@ function MyCardsPage() {
 
     try {
       setIsLoading(true);
-      const currentRegion = localStorage.getItem("app-region");
-      const fetchedCards = await getUserCards();
+      const currentRegion = region;
+      const fetchedCards = await getUserCards(currentRegion?.toLowerCase());
       const fetchDuration = performance.now() - startTime;
       setCards(fetchedCards);
       regionRef.current = currentRegion;
@@ -274,12 +275,12 @@ function MyCardsPage() {
   try {
     // PATCH is a full upsert — omitted fields get cleared server-side, so send
     // the card's full current state, not just the fields that changed.
-    const country = updatedCard.country || localStorage.getItem('app-region')?.toLowerCase() || 'in';
+    const country = updatedCard.country || (region || 'IN').toLowerCase();
     const apiPayload = {
       bank: updatedCard.bank,
       cardName: updatedCard.cardName,
       country,
-      ...(updatedCard.network !== undefined && { network: updatedCard.network }),
+      ...(updatedCard.network && { network: updatedCard.network }),
       ...(updatedCard.lastFourDigits !== undefined && { lastFourDigits: updatedCard.lastFourDigits }),
       ...(updatedCard.billingDate !== undefined && { billingDate: updatedCard.billingDate }),
       ...(updatedCard.limit !== undefined && { limit: updatedCard.limit }),
@@ -347,7 +348,7 @@ function MyCardsPage() {
       showAlert("This card is already in your collection.", "info");
       return;
     }
-    const country = localStorage.getItem('app-region')?.toLowerCase() || 'in';
+    const country = (region || 'IN').toLowerCase();
     const apiPayload = {
       bank: newCard.bank,
       cardName: newCard.cardName,
@@ -408,7 +409,7 @@ function MyCardsPage() {
       user_id: user.uid,
     });
     console.error("Error adding card:", error);
-    showAlert("Failed to add card. Please try again.", "error");
+    showAlert(addCardErrorMessage(error), "error");
   }
 };
 
@@ -424,7 +425,7 @@ function MyCardsPage() {
       portfolio_size_before: cards.length,
     });
     try {
-      const country = localStorage.getItem('app-region')?.toLowerCase() || 'in';
+      const country = (region || 'IN').toLowerCase();
       await deleteUserCard({ bank, cardName, country });
       setCards((prevCards) =>
         prevCards.filter(
@@ -649,6 +650,7 @@ function MyCardsPage() {
       >
         <Header />
         <Container
+          component="main" id="main"
           sx={{
             py: 4,
             flexGrow: 1,
@@ -682,14 +684,14 @@ function MyCardsPage() {
           <SpeedDialAction
             key="add"
             icon={<AddIcon />}
-            tooltipTitle="Add New Card"
+            slotProps={{ tooltip: { title: "Add New Card" } }}
             onClick={handleOpenAddDialog}
           />
           {cards.length > 0 && (
             <SpeedDialAction
               key="share"
               icon={<ShareIcon />}
-              tooltipTitle="Share Collection"
+              slotProps={{ tooltip: { title: "Share Collection" } }}
               onClick={handleOpenShareDialog}
             />
           )}
