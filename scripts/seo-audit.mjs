@@ -26,6 +26,7 @@ const DEFAULT_CHECKS = [
     ['/sg', 200],
     ['/in/top-cards', 200],
     ['/in/top-cards/online-shopping', 200],
+    ['/in/cards/no-annual-fee', 200],
     ['/in/bank/amex', 200],
     ['/in/bank/amex/platinum-reserve', 200],
     ['/sg/top-cards', 200],

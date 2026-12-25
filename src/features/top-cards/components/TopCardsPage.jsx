@@ -101,7 +101,7 @@ const ALL_CATEGORIES = [
   "Wallet Loading",
 ];
 
-const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = "", initialRegion = null, comparison = null, categoryLinks = [] }) => {
+const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = "", initialRegion = null, comparison = null, categoryLinks = [], featureLinks = [] }) => {
   const router = useRouter();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -507,6 +507,26 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
                   )}
                 </Box>
               ))}
+            </Box>
+          )}
+
+          {!category && isPageRegion && featureLinks.length > 0 && (
+            <Box component="section" aria-labelledby="cards-by-feature" sx={{ mt: 5 }}>
+              <Typography id="cards-by-feature" variant="h5" component="h2" sx={{ mb: 2 }}>
+                Cards by feature
+              </Typography>
+              <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, display: "grid", gap: 1 }}>
+                {featureLinks.map(({ name, url, count }) => (
+                  <li key={url}>
+                    <MuiLink component={Link} href={url} underline="hover" sx={{ fontWeight: 600 }}>
+                      {name}
+                    </MuiLink>{" "}
+                    <Typography component="span" variant="body2" sx={{ color: "text.secondary" }}>
+                      ({count} cards)
+                    </Typography>
+                  </li>
+                ))}
+              </Box>
             </Box>
           )}
 

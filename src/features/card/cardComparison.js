@@ -39,29 +39,31 @@ function countSentence(rows, matches, claim) {
   return `${matches.length} of these ${rows.length} cards ${verb}${intro}${listNames(names)}.`;
 }
 
-function factSentences(rows) {
+// omit: labels of facts the page is already about
+function factSentences(rows, omit = []) {
+  const known = (label, value) => (omit.includes(label) ? [] : rows.filter((r) => r.values[label] === value));
   return [
-    countSentence(rows, rows.filter((r) => r.values["Annual fee"] === "Free"), {
+    countSentence(rows, known("Annual fee", "Free"), {
       one: "has no annual fee",
       many: "have no annual fee",
     }),
-    countSentence(rows, rows.filter((r) => r.values["Foreign currency markup"] === "Nil"), {
+    countSentence(rows, known("Foreign currency markup", "Nil"), {
       one: "charges no foreign currency markup",
       many: "charge no foreign currency markup",
     }),
-    countSentence(rows, rows.filter((r) => r.values["International airport lounges"] === "Unlimited"), {
+    countSentence(rows, known("International airport lounges", "Unlimited"), {
       one: "has unlimited international lounge access",
       many: "have unlimited international lounge access",
     }),
   ];
 }
 
-function buildComparison(title, lead, rows) {
+function buildComparison(title, lead, rows, omit) {
   // A column with no known value for any card says nothing
   const columns = COLUMNS.filter((label) => rows.some((r) => r.values[label] != null));
   return {
     title,
-    summary: [lead, ...factSentences(rows)].filter(Boolean).join(" "),
+    summary: [lead, ...factSentences(rows, omit)].filter(Boolean).join(" "),
     columns,
     rows: rows.map(({ name, url, values }) => ({
       name,
@@ -92,6 +94,11 @@ export function categoryComparison(region, categoryName, cards = [], summaries =
     `ccreward's top pick for ${categoryName} in ${country} is the ${first}${followed}, ranked by reward value.`,
     rows
   );
+}
+
+/** Collection page (features/card-collections): cards that share a fact, in the given order. */
+export function collectionComparison(region, { title, lead, cards, omit }, summaries = []) {
+  return buildComparison(title, lead, buildRows(cards, summaries, region), omit);
 }
 
 /** Bank page: every card from the bank. */
