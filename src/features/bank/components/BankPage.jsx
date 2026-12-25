@@ -18,11 +18,8 @@ import {
 } from "@mui/material";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
-import CardComparisonTable from "@/features/card/components/CardComparisonTable";
-import { bankDisplayName } from "@/core/utils/bankNames";
 import TopCardsGrid from "../../top-cards/components/TopCardsGrid";
 import { useAuth } from "@/core/providers/AuthContext";
-import { blockedSignInMessage } from "@/core/utils/authErrors";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { m } from "framer-motion";
@@ -56,8 +53,7 @@ const pageVariants = {
   },
 };
 
-const BankPage = ({ bank, cards, comparison }) => {
-  const bankName = bankDisplayName(bank);
+const BankPage = ({ bank, cards }) => {
   const router = useRouter();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -282,14 +278,11 @@ const BankPage = ({ bank, cards, comparison }) => {
         sign_in_duration: Math.round(signInDuration),
       });
 
-      // AuthProvider already shows why a blocked sign-in was refused
-      if (!blockedSignInMessage(error)) {
-        setAlert({
-          open: true,
-          message: "Failed to sign in. Please try again.",
-          severity: "error",
-        });
-      }
+      setAlert({
+        open: true,
+        message: "Failed to sign in. Please try again.",
+        severity: "error",
+      });
     }
   };
 
@@ -348,7 +341,7 @@ const BankPage = ({ bank, cards, comparison }) => {
       >
         <Header />
 
-        <Container component="main" id="main" sx={{ py: 4, flexGrow: 1 }}>
+        <Container component="main" sx={{ py: 4, flexGrow: 1 }}>
           <Typography
             variant="h4"
             component="h1"
@@ -358,10 +351,11 @@ const BankPage = ({ bank, cards, comparison }) => {
               fontSize: { xs: "1.75rem", sm: "2.125rem" },
             }}
           >
-            {bankName} Credit Cards
+            {bank} Credit Cards
           </Typography>
           <Typography sx={{ color: "text.secondary", mb: 4 }}>
-            {comparison?.summary} Compare fees and lounge access below, or sign in to calculate rewards.
+            Compare all {bankCards.length} {bank} credit cards. Find the best card for your
+            spending, calculate rewards, and check lounge access and fees.
           </Typography>
 
           {bankCards.length > 0 ? (
@@ -378,8 +372,6 @@ const BankPage = ({ bank, cards, comparison }) => {
           ) : (
             <Alert severity="info">No cards found for this bank.</Alert>
           )}
-
-          <CardComparisonTable comparison={comparison} />
         </Container>
 
         <SignInDialog

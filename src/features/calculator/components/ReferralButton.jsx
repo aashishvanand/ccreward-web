@@ -3,7 +3,7 @@
 import { Button } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useRegion } from "@/core/providers/RegionContext";
-import { safeGetItem, setCachedJson } from '@/core/utils/storage';
+import { setCachedJson } from '@/core/utils/storage';
 import { toSafeHttpsUrl } from '@/core/utils/safeUrl';
 
 // Use a prefix for the cache key to make it dynamic
@@ -31,16 +31,13 @@ const ReferralButton = ({
       return;
     }
 
-    // The card or region can change while a request is running: ignore its answer then
-    let cancelled = false;
-
     const fetchReferralData = async () => {
       // Reset state when dependencies change
       setIsLoading(true);
       setReferralLink(null);
 
       try {
-        const cachedData = safeGetItem(cacheKey);
+        const cachedData = localStorage.getItem(cacheKey);
         if (cachedData) {
           const { data, timestamp } = JSON.parse(cachedData);
           if (Date.now() - timestamp < CACHE_DURATION) {
@@ -71,7 +68,6 @@ const ReferralButton = ({
 
         // Use the dynamic cache key to store the data
         setCachedJson(cacheKey, data);
-        if (cancelled) return;
 
         const cardReferral = data.find(
           (item) =>
@@ -82,14 +78,11 @@ const ReferralButton = ({
       } catch (error) {
         console.error('Error fetching referral data for region:', region, error);
       } finally {
-        if (!cancelled) setIsLoading(false);
+        setIsLoading(false);
       }
     };
 
     fetchReferralData();
-    return () => {
-      cancelled = true;
-    };
   }, [bank, cardName, region, isInitialized, cacheKey]);
 
   // Don't render button if loading, no referral link, or conditions not met

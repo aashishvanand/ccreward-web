@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { safeGetItem, setCachedJson } from '@/core/utils/storage';
+import { setCachedJson } from '@/core/utils/storage';
 
 // v2: adds `other` logos (yuu, HeyMax, Mag Miles); old cache entries don't have them
 const CACHE_KEY = 'partnerLogos_v2';
@@ -28,7 +28,7 @@ function usePartnerLogos() {
 
             try {
                 // Check cache first
-                const cachedData = safeGetItem(CACHE_KEY);
+                const cachedData = localStorage.getItem(CACHE_KEY);
                 if (cachedData) {
                     const { data, timestamp } = JSON.parse(cachedData);
                     if (Date.now() - timestamp < CACHE_EXPIRATION) {

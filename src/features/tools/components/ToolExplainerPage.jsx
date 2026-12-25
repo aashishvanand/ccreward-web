@@ -18,7 +18,6 @@ import {
 import { ArrowForward as ArrowForwardIcon, ExpandMore as ExpandMoreIcon } from "@mui/icons-material";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
-import { REGION_SLUGS, regionName } from "@/core/config/regions";
 
 const sectionSx = { p: { xs: 3, md: 4 }, mb: 4, borderRadius: 4, border: "1px solid", borderColor: "divider" };
 
@@ -29,7 +28,7 @@ function ToolExplainerPage({ tool, others = [] }) {
   return (
     <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh", bgcolor: "background.default" }}>
       <Header />
-      <Container component="main" id="main" maxWidth="md" sx={{ py: { xs: 3, md: 5 }, flexGrow: 1 }}>
+      <Container component="main" maxWidth="md" sx={{ py: { xs: 3, md: 5 }, flexGrow: 1 }}>
         <Breadcrumbs aria-label="breadcrumb" sx={{ mb: 3 }}>
           <MuiLink component={Link} href="/" underline="hover" color="inherit">
             Home
@@ -134,13 +133,16 @@ function ToolExplainerPage({ tool, others = [] }) {
                   </MuiLink>
                 </li>
               ))}
-              {REGION_SLUGS.map((slug) => (
-                <li key={slug}>
-                  <MuiLink component={Link} href={`/${slug}/top-cards`} underline="hover">
-                    {`Best credit cards in ${regionName(slug)} by category`}
-                  </MuiLink>
-                </li>
-              ))}
+              <li>
+                <MuiLink component={Link} href="/in/top-cards" underline="hover">
+                  Best credit cards in India by category
+                </MuiLink>
+              </li>
+              <li>
+                <MuiLink component={Link} href="/sg/top-cards" underline="hover">
+                  Best credit cards in Singapore by category
+                </MuiLink>
+              </li>
             </Box>
           </Paper>
         )}

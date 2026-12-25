@@ -21,7 +21,7 @@ const AccessibilityPage = () => {
     >
       <Header />
       <Container
-        component="main" id="main"
+        component="main"
         sx={{ mt: 4, mb: 4, flexGrow: 1 }}
         slots={{ root: "main" }}
       >

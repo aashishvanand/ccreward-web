@@ -517,7 +517,7 @@ const useAPITracking = () => {
       method = 'GET',
       trackPayloadSize = false,
       expectedDuration = 2000
-    } = typeof options === 'string' ? { endpoint: options } : options;
+    } = options;
 
     // Use Date.now() instead of performance.now() for better compatibility
     const startTime = Date.now();

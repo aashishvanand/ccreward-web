@@ -4,7 +4,6 @@ import { useEffect, useState, useRef } from "react";
 import { Box, Container, Typography, Grid } from "@mui/material";
 import Counter from "./Counter";
 import { useRegion } from "@/core/providers/RegionContext";
-import { REGION_NAMES, regionName } from "@/core/config/regions";
 
 // cardStats: { IN: { cards, banks }, SG: { cards, banks } }, computed on the server
 // pageRegion ('in' | 'sg') is set on /in and /sg, so their server HTML shows that country
@@ -68,15 +67,17 @@ const StatsSection = ({ cardStats, pageRegion }) => {
   }, [hasAnimated, isLoading]);
 
   const getRegionSpecificTitle = () => {
-    if (!region) return `Credit Cards from ${REGION_NAMES}`;
-    return region === 'IN'
-      ? "Comprehensive Credit Card Coverage"
-      : `${regionName(region)} Credit Card Coverage`;
+    if (!region) return "Credit Cards from India & Singapore";
+    return region === 'SG' 
+      ? "Singapore Credit Card Coverage" 
+      : "Comprehensive Credit Card Coverage";
   };
 
   const getRegionSpecificDescription = () => {
-    if (!region) return `Reward rules for credit cards from major banks in ${REGION_NAMES}, so you can see what every spend earns before you pay`;
-    return `Reward rules for credit cards from major banks in ${regionName(region)}, so you can see what every spend earns before you pay`;
+    if (!region) return "Reward rules for credit cards from major banks in India and Singapore, so you can see what every spend earns before you pay";
+    return region === 'SG' 
+      ? "Reward rules for credit cards from major banks in Singapore, so you can see what every spend earns before you pay"
+      : "Reward rules for credit cards from major banks in India, so you can see what every spend earns before you pay";
   };
 
   return (
@@ -84,7 +85,6 @@ const StatsSection = ({ cardStats, pageRegion }) => {
       <Container maxWidth="lg">
         <Typography
           variant="h3"
-          component="h2"
           align="center"
           sx={{
             mb: 6,
@@ -98,7 +98,6 @@ const StatsSection = ({ cardStats, pageRegion }) => {
 
         <Typography
           variant="h5"
-          component="p"
           align="center"
           sx={{
             mb: 6,
@@ -120,7 +119,6 @@ const StatsSection = ({ cardStats, pageRegion }) => {
             <Box sx={{ textAlign: "center" }}>
               <Typography
                 variant="h2"
-                component="p"
                 sx={{
                   fontWeight: 800,
                   fontSize: { xs: "3.5rem", sm: "4.5rem", md: "5rem" },
@@ -140,7 +138,6 @@ const StatsSection = ({ cardStats, pageRegion }) => {
               </Typography>
               <Typography
                 variant="h6"
-                component="p"
                 sx={{
                   color: "text.secondary",
                   fontSize: { xs: "1rem", sm: "1.25rem" },
@@ -155,7 +152,6 @@ const StatsSection = ({ cardStats, pageRegion }) => {
             <Box sx={{ textAlign: "center" }}>
               <Typography
                 variant="h2"
-                component="p"
                 sx={{
                   fontWeight: 800,
                   fontSize: { xs: "3.5rem", sm: "4.5rem", md: "5rem" },
@@ -175,7 +171,6 @@ const StatsSection = ({ cardStats, pageRegion }) => {
               </Typography>
               <Typography
                 variant="h6"
-                component="p"
                 sx={{
                   color: "text.secondary",
                   fontSize: { xs: "1rem", sm: "1.25rem" },

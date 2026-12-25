@@ -4,8 +4,6 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { bankPath, cardPath, categoryPath } from '../src/core/utils/slug.js';
-import { resolveCategories } from '../src/features/top-cards/resolveCategories.js';
-import { REGION_SLUGS as REGIONS } from '../src/core/config/regions.js';
 import { TOOL_SLUGS } from '../src/features/tools/toolSlugs.js';
 
 const BASE_URL = 'https://ccreward.app';
@@ -21,6 +19,8 @@ const SITEMAP_PATH = path.join(ROOT_DIR, 'public/sitemap.xml');
 // so <lastmod> only moves when a page's content actually changes, not on every
 // build (Google ignores lastmod values that are consistently inaccurate).
 const LASTMOD_PATH = path.join(__dirname, 'sitemap-lastmod.json');
+
+const REGIONS = ['in', 'sg'];
 
 function readJson(filePath) {
     try {
@@ -73,15 +73,12 @@ function generateSitemap() {
     // ===== Static pages =====
     addSourceUrl('/', ['src/app/page.jsx', 'src/app/HomeClient.jsx', 'src/features/landing', 'src/shared/constants/seo.js']);
     addSourceUrl('/faq', ['src/app/faq']);
-    for (const region of REGIONS) {
-        addSourceUrl(`/${region}/howto`, ['src/app/[region]/howto']);
-    }
+    addSourceUrl('/in/howto', ['src/app/[region]/howto']);
+    addSourceUrl('/sg/howto', ['src/app/[region]/howto']);
     addSourceUrl('/privacy', ['src/app/privacy']);
     addSourceUrl('/terms', ['src/app/terms']);
     addSourceUrl('/accessibility', ['src/app/accessibility']);
     addSourceUrl('/security', ['src/app/security', 'src/features/legal/components/SecurityPage.jsx']);
-    addSourceUrl('/support', ['src/app/support', 'src/features/support']);
-    addSourceUrl('/mcp', ['src/app/mcp', 'src/features/mcp']);
     addSourceUrl('/tools', ['src/app/tools', 'src/features/tools']);
     for (const slug of TOOL_SLUGS) {
         addSourceUrl(`/tools/${slug}`, ['src/app/tools', 'src/features/tools', 'src/shared/constants/seo.js']);
@@ -89,53 +86,28 @@ function generateSitemap() {
 
     for (const region of REGIONS) {
         const cardsData = readJson(path.join(DATA_DIR, `cards_${region}.json`));
+        const categories = readJson(path.join(DATA_DIR, `cardCategories_${region}.json`)) || {};
         if (!cardsData?.issuers) continue;
-        const categories = resolveCategories(
-            readJson(path.join(DATA_DIR, `cardCategories_${region}.json`)) || {},
-            cardsData.issuers
-        );
-
-        // Every fact in the summary: shown on card pages
-        const summaries = new Map((readJson(path.join(DATA_DIR, `cardSummary_${region}.json`)) || [])
-            .map((s) => [`${s.bank}|${s.cardName}`, s]));
-        const factsFor = (bank, card) => summaries.get(`${bank}|${card}`) ?? null;
-        // Bank and category pages only compare these (COLUMNS in src/features/card/cardComparison.js)
-        const comparedFactsFor = (bank, card) => {
-            const facts = factsFor(bank, card);
-            return facts && {
-                joiningFee: facts.joiningFee,
-                annualFee: facts.annualFee,
-                lounge: facts.lounge,
-                foreignTransactionFee: facts.foreignTransactionFee,
-            };
-        };
 
         // Region home lists banks and card counts
         addDataUrl(`/${region}`, Object.entries(cardsData.issuers).map(([bank, { cards }]) => [bank, cards.length]));
 
         // Top cards: only categories that exist for this region
-        // with the top pick of each; "Newly Added" isn't ranked, so the page shows none for it
-        addDataUrl(`/${region}/top-cards`, Object.entries(categories).map(([name, { cards }]) => [
-            name,
-            name === 'Newly Added' ? null : cards[0] ?? null,
-        ]));
+        addDataUrl(`/${region}/top-cards`, Object.keys(categories));
         for (const [name, category] of Object.entries(categories)) {
-            addDataUrl(categoryPath(region, name), {
-                cards: category.cards,
-                facts: category.cards.map((c) => comparedFactsFor(c.bank, c.cardName)),
-            });
+            addDataUrl(categoryPath(region, name), category.cards);
         }
 
         // Bank & card pages
         for (const [bank, { cards = [] }] of Object.entries(cardsData.issuers)) {
-            addDataUrl(bankPath(region, bank), { cards, facts: cards.map((card) => comparedFactsFor(bank, card)) });
+            addDataUrl(bankPath(region, bank), cards);
 
             for (const card of cards) {
                 const topPicks = Object.values(categories).map(c => [
                     c.name,
                     c.cards.findIndex(x => x.bank === bank && x.cardName === card),
                 ]);
-                addDataUrl(cardPath(region, bank, card), { cards, topPicks, facts: factsFor(bank, card) });
+                addDataUrl(cardPath(region, bank, card), { cards, topPicks });
             }
         }
     }

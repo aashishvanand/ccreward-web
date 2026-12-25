@@ -1,9 +1,8 @@
 // Build-time data for the top-cards server pages (src/data is filled by scripts/fetch-static-data.js).
-import { REGION_SLUGS } from '@/core/config/regions';
-import { CARDS } from '@/core/data/cards';
-import { CARD_CATEGORIES } from '@/core/data/cardCategories';
-import { CARD_IMAGES } from '@/core/data/cardImages';
-import { resolveCategories } from './resolveCategories';
+import categoriesIN from '@/data/cardCategories_in.json';
+import categoriesSG from '@/data/cardCategories_sg.json';
+import cardImagesIN from '@/data/cardImages_in.json';
+import cardImagesSG from '@/data/cardImages_sg.json';
 
 const cardKey = (c) => `${c.bank.toLowerCase()}|${c.cardName.toLowerCase()}`;
 
@@ -17,11 +16,11 @@ function imagesForCategories(categories, images) {
         .map(({ id, bank, cardName, orientation }) => ({ id, bank, cardName, orientation }));
 }
 
-export const TOP_CARDS_DATA = Object.fromEntries(REGION_SLUGS.map((slug) => {
-    const categories = resolveCategories(CARD_CATEGORIES[slug], CARDS[slug].issuers);
-    return [slug, { categories, images: imagesForCategories(categories, CARD_IMAGES[slug]) }];
-}));
+export const TOP_CARDS_DATA = {
+    in: { categories: categoriesIN, images: imagesForCategories(categoriesIN, cardImagesIN) },
+    sg: { categories: categoriesSG, images: imagesForCategories(categoriesSG, cardImagesSG) },
+};
 
 export function getTopCardsData(region = 'in') {
-    return TOP_CARDS_DATA[region?.toLowerCase()] ?? TOP_CARDS_DATA.in;
+    return region?.toLowerCase() === 'sg' ? TOP_CARDS_DATA.sg : TOP_CARDS_DATA.in;
 }

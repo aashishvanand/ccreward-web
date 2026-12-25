@@ -62,7 +62,7 @@ Please describe what you were doing when this error occurred:
     <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh", bgcolor: "background.default" }}>
       <Header />
       <Container
-        component="main" id="main"
+        component="main"
         sx={{
           flexGrow: 1,
           display: "flex",

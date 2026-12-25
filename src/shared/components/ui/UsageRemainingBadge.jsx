@@ -1,27 +1,21 @@
 'use client';
 
-import { Chip } from '@mui/material';
+import { Box, Typography, Chip } from '@mui/material';
 import {
   ErrorOutlined as ErrorIcon,
   LocalFireDepartment as FlameIcon,
 } from '@mui/icons-material';
 
 /**
- * Badge showing "{left} of {limit} left today".
+ * Badge showing "{remaining}/{limit} remaining today".
  *
- * - Hidden until the server has sent a limit (no typed-in numbers)
- * - Red with exclamation icon when 0 left
- * - Orange with flame icon when a fifth or less is left
+ * - Red with exclamation icon when 0 remaining
+ * - Orange with flame icon when <= 3 remaining
  * - Default color otherwise
  */
 const UsageRemainingBadge = ({ remaining, limit }) => {
-  if (limit === null || limit === undefined || remaining === null || remaining === undefined) {
-    return null;
-  }
-
   const isExhausted = remaining <= 0;
-  const lowAt = Math.max(1, Math.ceil(limit * 0.2));
-  const isLow = remaining > 0 && remaining <= lowAt;
+  const isLow = remaining > 0 && remaining <= 3;
 
   const color = isExhausted ? 'error' : isLow ? 'warning' : 'default';
 
@@ -31,7 +25,7 @@ const UsageRemainingBadge = ({ remaining, limit }) => {
     <FlameIcon fontSize="small" />
   ) : null;
 
-  const label = `${remaining} of ${limit} left today`;
+  const label = `${remaining}/${limit} remaining today`;
 
   return (
     <Chip

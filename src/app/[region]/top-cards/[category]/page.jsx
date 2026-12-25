@@ -1,4 +1,3 @@
-import { REGION_SLUGS, regionAlternates, regionName } from '@/core/config/regions';
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import TopCardsPage from '@/features/top-cards/components/TopCardsPage';
@@ -6,10 +5,6 @@ import { generateMetadata as generateMetadataHelper, pageMetadata, commonMetadat
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
 import { slugify, findBySlug, categoryPath } from '@/core/utils/slug';
 
-import { serializeJsonLd } from '@/core/utils/jsonLd';
-import { categoryComparison } from '@/features/card/cardComparison';
-import { topCardsCategoryJsonLd } from '@/features/top-cards/topCardsJsonLd';
-import { CARD_SUMMARIES } from '@/core/data/cardSummaries';
 import { TOP_CARDS_DATA as DATA, getTopCardsData as getData } from '@/features/top-cards/topCardsServerData';
 
 export const dynamicParams = false;
@@ -32,7 +27,7 @@ export async function generateMetadata({ params }) {
     const categoryName = resolveCategory(region, category);
     if (!categoryName) return {};
 
-    const countryName = regionName(region);
+    const countryName = region === 'sg' ? 'Singapore' : 'India';
 
     const isNew = categoryName === 'Newly Added';
     const title = isNew
@@ -42,9 +37,12 @@ export async function generateMetadata({ params }) {
         ? `Credit cards in ${countryName} added to ccreward in the last 3 months. Compare their rewards and benefits.`
         : `Find the best credit cards for ${categoryName} in ${countryName}. Compare top rated cards for ${categoryName} spending and maximize your rewards.`;
 
-    // hreflang only when the category exists in every region
-    const alternateLanguages = REGION_SLUGS.every((slug) => resolveCategory(slug, category))
-        ? regionAlternates((slug) => categoryPath(slug, categoryName), commonMetadata.baseUrl)
+    // hreflang only when the category exists in both regions
+    const alternateLanguages = resolveCategory('in', category) && resolveCategory('sg', category)
+        ? {
+            'en-IN': `${commonMetadata.baseUrl}${categoryPath('in', categoryName)}`,
+            'en-SG': `${commonMetadata.baseUrl}${categoryPath('sg', categoryName)}`,
+        }
         : null;
 
     return generateMetadataHelper({
@@ -63,15 +61,9 @@ export default async function TopCardsCategory({ params }) {
         notFound();
     }
 
-    const countryName = regionName(region);
     const { categories, images } = getData(region);
 
     return (
-        <>
-            <script
-                type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: serializeJsonLd(topCardsCategoryJsonLd(region, countryName, categoryName, categories[categoryName].cards)) }}
-            />
         <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
             <PerformanceWrapper name="top_cards_category_page">
                 <TopCardsPage
@@ -79,10 +71,8 @@ export default async function TopCardsCategory({ params }) {
                     initialCardImages={images}
                     initialCategory={categoryName}
                     initialRegion={region}
-                    comparison={categoryComparison(region, categoryName, categories[categoryName].cards, CARD_SUMMARIES[region])}
                 />
             </PerformanceWrapper>
         </Suspense>
-        </>
     );
 }

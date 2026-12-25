@@ -5,7 +5,6 @@ import { CheckCircleRounded } from "@mui/icons-material";
 import HeroCard from "./HeroCard";
 import SignInButtons from "@/shared/components/auth/SignInButtons";
 import { useAuth } from "@/core/providers/AuthContext";
-import { getRegionConfig } from "@/core/config/regions";
 
 const TRUST_POINTS = [
   "Merchant-specific rewards",
@@ -33,12 +32,12 @@ const Em = ({ children, underline = false }) => (
   </Box>
 );
 
-const eyebrowFor = (region) => {
-  const config = getRegionConfig(region);
-  return config
-    ? `Rewards calculator for ${config.adjective} credit cards`
+const eyebrowFor = (region) =>
+  region === "SG"
+    ? "Rewards calculator for Singapore cards"
+    : region === "IN"
+    ? "Rewards calculator for Indian credit cards"
     : "Credit card rewards calculator";
-};
 
 const HeroSection = ({
   cardImages,

@@ -17,6 +17,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import ClearIcon from "@mui/icons-material/Clear";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
+import faqs from "@/shared/constants/faq";
 import { m } from "framer-motion";
 
 // Add analytics imports
@@ -48,7 +49,7 @@ const pageVariants = {
   },
 };
 
-const FAQPage = ({ faqs }) => {
+const FAQPage = () => {
   // Analytics hooks
   const { trackButtonClick, trackFeatureUsage, trackEvent, trackSearch } =
     useAnalytics();
@@ -75,7 +76,7 @@ const FAQPage = ({ faqs }) => {
 
     recordCustomMetric("page_load_time", performance.now());
     recordCustomMetric("total_faqs_available", faqs.length);
-  }, [faqs, trackFeatureUsage, trackJourneyStep, recordCustomMetric]);
+  }, [trackFeatureUsage, trackJourneyStep, recordCustomMetric]);
 
   // Enhanced search functionality with analytics
   useEffect(() => {
@@ -105,7 +106,7 @@ const FAQPage = ({ faqs }) => {
 
       recordCustomMetric("search_results_count", filtered.length);
     }
-  }, [faqs, searchQuery, trackSearch, trackEvent, recordCustomMetric]);
+  }, [searchQuery, trackSearch, trackEvent, recordCustomMetric]);
 
   // Enhanced search input handler
   const handleSearchClear = () => setSearchQuery("");
@@ -251,7 +252,7 @@ const FAQPage = ({ faqs }) => {
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
         <Header />
-        <Container component="main" id="main" sx={{ py: 8, flexGrow: 1 }}>
+        <Container component="main" sx={{ py: 8, flexGrow: 1 }}>
           <Typography
             variant="h4"
             component="h1"

@@ -2,7 +2,6 @@ import React from "react";
 import { Box, Typography, Paper, Stack, useTheme } from "@mui/material";
 import PropTypes from "prop-types";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
-import { REGION_CODES } from "@/core/config/regions";
 
 const StepRenderer = ({ steps, videoUrl, platformColor, isMobile, region }) => {
   const theme = useTheme();
@@ -15,9 +14,11 @@ const StepRenderer = ({ steps, videoUrl, platformColor, isMobile, region }) => {
       return imageId;
     }
 
-    // "id" or one id per region in REGION_CODES order ("inId:sgId"); missing ones use the first
-    const ids = imageId.split(":");
-    const regionSpecificId = ids[REGION_CODES.indexOf(region)] ?? ids[0];
+    // Check if there's a region-specific image ID format
+    const regionSpecificId =
+      region && imageId.includes(":")
+        ? imageId.split(":")[region === "SG" ? 1 : 0]
+        : imageId;
 
     return buildCloudflareImageUrl(
       regionSpecificId,

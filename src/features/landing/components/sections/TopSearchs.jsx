@@ -16,7 +16,6 @@ import { ChevronLeft, ChevronRight } from "@mui/icons-material";
 import Image from "next/image";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { useRegion } from "@/core/providers/RegionContext";
-import CardArt from "@/shared/components/ui/CardArt";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 
 /**
@@ -127,7 +126,6 @@ const TopSearchs = ({ region: regionProp = null }) => {
         </Typography>
         <Typography
           variant="h6"
-          component="p"
           sx={{
             color: "text.secondary",
             mb: 3
@@ -224,7 +222,6 @@ const TopSearchs = ({ region: regionProp = null }) => {
                 <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
                   <Typography
                     variant="h6"
-                    component="p"
                     sx={{
                       fontSize: "1.2rem",
                       fontWeight: 600,
@@ -242,9 +239,7 @@ const TopSearchs = ({ region: regionProp = null }) => {
                 </Box>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
                   {cardImage ? (
-                    <CardArt
-                      component={Image}
-                      placeholderProps={{ compact: true, sx: { width: 60, height: 40, borderRadius: 1, flexShrink: 0 } }}
+                    <Image
                       src={buildCloudflareImageUrl(cardImage.id, "w=200")}
                       alt={`${card.bank} ${card.cardName}`}
                       width={cardImage.orientation === "horizontal" ? 80 : 50}
@@ -275,7 +270,6 @@ const TopSearchs = ({ region: regionProp = null }) => {
                   <Box sx={{ flex: 1 }}>
                     <Typography
                       variant="subtitle1"
-                      component="h3"
                       sx={{ fontWeight: 600, lineHeight: 1.2 }}
                     >
                       {card.bank}

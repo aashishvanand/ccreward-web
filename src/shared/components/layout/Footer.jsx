@@ -84,7 +84,6 @@ const EXPLORE_LINKS = [
   // Region-specific: resolved in Footer to /in/howto or /sg/howto
   { href: "/howto", label: "How-to Guides" },
   { href: "/faq", label: "FAQs" },
-  { href: "/support", label: "Support" },
 ];
 
 const LEGAL_LINKS = [
@@ -295,7 +294,7 @@ function Footer() {
             <Typography
               variant="caption"
               component="p"
-              sx={{ color: "text.secondary", mt: 2 }}
+              sx={{ color: "text.secondary", mt: 2, opacity: 0.8 }}
             >
               ccreward is an independent tool and is not affiliated with,
               endorsed by, or sponsored by any bank or card issuer. Bank names,

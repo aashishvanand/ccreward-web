@@ -8,7 +8,7 @@ import NextLink from '@/shared/components/NextLink';
 /**
  * The analytics choice notice (opt-out model). Shown only while the choice is
  * undecided; Accept stores 'granted', Decline stores 'denied' (which stops
- * Google Analytics, Firebase Performance and Microsoft Clarity — see core/services/consent.js).
+ * Google Analytics and Microsoft Clarity — see core/services/consent.js).
  * The footer's "Analytics choices" link clears the stored value so this
  * notice reappears.
  */
@@ -50,8 +50,8 @@ function ConsentBanner() {
       }}
     >
       <Typography variant="body2" sx={{ flex: '1 1 300px', minWidth: 0 }}>
-        We use privacy-friendly analytics (Google Analytics, Firebase Performance and
-        Microsoft Clarity) to understand how the site is used. You can decline — and change your choice
+        We use privacy-friendly analytics (Google Analytics and Microsoft Clarity) to
+        understand how the site is used. You can decline — and change your choice
         later from the footer.{' '}
         <MuiLink component={NextLink} href="/privacy">Privacy&nbsp;policy</MuiLink>
       </Typography>

@@ -10,13 +10,13 @@ import {
 } from "react";
 import RegionSelectionModal from '../../shared/components/layout/RegionSelectionModal';
 import { isCrawler } from '../utils/deviceUtils';
-import { safeGetItem, safeSetItem } from '../utils/storage';
-import { REGIONS, REGION_SLUGS } from '../config/regions';
+import { safeSetItem } from '../utils/storage';
 
-export { REGIONS };
-
-// "/in", "/in/...", "/sg", ...
-const REGION_PATH = new RegExp(`^/(${REGION_SLUGS.join("|")})(?:/|$)`, "i");
+// Define supported regions
+export const REGIONS = {
+  IN: "India",
+  SG: "Singapore",
+};
 
 // Create the context with default values
 const RegionContext = createContext({
@@ -60,8 +60,12 @@ export function RegionProvider({ children }) {
     try {
       const upperCaseRegion = newRegion.toUpperCase();
 
-      safeSetItem("app-region", upperCaseRegion);
-      safeSetItem("user-set-region", "true");
+      try {
+        localStorage.setItem("app-region", upperCaseRegion);
+        localStorage.setItem("user-set-region", "true");
+      } catch (storageError) {
+        console.warn("Failed to save region to localStorage:", storageError);
+      }
 
       setRegion(upperCaseRegion);
       setHasUserSetRegion(true);
@@ -127,7 +131,7 @@ export function RegionProvider({ children }) {
         const urlParams = new URLSearchParams(window.location.search);
         // /in/... and /sg/... pages are region-specific: the path wins, so the
         // content matches the URL and crawlers never see the region picker.
-        const pathRegion = window.location.pathname.match(REGION_PATH)?.[1];
+        const pathRegion = window.location.pathname.match(/^\/(in|sg)(?:\/|$)/i)?.[1];
         const urlRegion = pathRegion || urlParams.get('region');
 
         if (urlRegion && isValidRegion(urlRegion)) {
@@ -135,7 +139,7 @@ export function RegionProvider({ children }) {
            // The API layer and the calculator read app-region, so keep it in step
            // with the URL; otherwise a visitor saved as SG gets SG API data on an
            // /in page. A changed region no longer counts as the visitor's own choice.
-           if (safeGetItem("app-region") !== upperUrlRegion) {
+           if (localStorage.getItem("app-region") !== upperUrlRegion) {
              safeSetItem("app-region", upperUrlRegion);
              safeSetItem("user-set-region", "false");
            }
@@ -149,8 +153,8 @@ export function RegionProvider({ children }) {
            return;
         }
 
-        const savedRegion = safeGetItem("app-region");
-        const userSetRegion = safeGetItem("user-set-region") === "true";
+        const savedRegion = localStorage.getItem("app-region");
+        const userSetRegion = localStorage.getItem("user-set-region") === "true";
 
         if (savedRegion && isValidRegion(savedRegion)) {
           setRegion(savedRegion.toUpperCase());

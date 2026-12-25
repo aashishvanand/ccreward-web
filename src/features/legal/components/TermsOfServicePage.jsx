@@ -122,7 +122,7 @@ const TermsOfServicePage = () => {
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
         <Header />
-        <Container component="main" id="main" sx={{ mt: 4, mb: 4, flexGrow: 1 }}>
+        <Container component="main" sx={{ mt: 4, mb: 4, flexGrow: 1 }}>
 <Typography variant="h4" component="h1" gutterBottom>
             Terms of Service
           </Typography>

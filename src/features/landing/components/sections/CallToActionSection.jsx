@@ -21,7 +21,6 @@ const CallToActionSection = ({
         <Stack spacing={3} sx={{ alignItems: "center", textAlign: "center" }}>
           <Typography
             variant="h3"
-            component="h2"
             sx={{
               fontWeight: "bold",
               fontSize: { xs: "2rem", sm: "2.5rem", md: "3rem" },
@@ -31,7 +30,6 @@ const CallToActionSection = ({
           </Typography>
           <Typography
             variant="h6"
-            component="p"
             sx={{
               maxWidth: "600px",
               mx: "auto",

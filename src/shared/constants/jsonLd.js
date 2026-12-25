@@ -1,4 +1,3 @@
-import { REGION_CONFIG, REGION_NAMES } from '../../core/config/regions';
 import { SAME_AS } from './seo';
 import { APP_STORE_URL, PLAY_STORE_URL } from '../../core/utils/deviceUtils';
 
@@ -19,7 +18,7 @@ export const baseJsonLd = {
         "@type": "WebSite",
         "url": "https://ccreward.app",
         "name": "ccreward",
-        "description": `Credit card reward calculator for ${REGION_NAMES}: compare reward points, cashback and miles across banks and find the best card for every spend.`
+        "description": "Credit card reward calculator for India and Singapore: compare reward points, cashback and miles across banks and find the best card for every spend."
       }
     ]
   };
@@ -40,9 +39,12 @@ export const appsJsonLd = {
           "@type": "Offer",
           "price": "0",
           "priceCurrency": "INR",
-          "areaServed": Object.values(REGION_CONFIG).map(({ name }) => ({ "@type": "Country", "name": name }))
+          "areaServed": [
+            { "@type": "Country", "name": "India" },
+            { "@type": "Country", "name": "Singapore" }
+          ]
         },
-        "description": `Calculate the reward points, cashback or miles any purchase earns on credit cards from banks in ${REGION_NAMES}, matched by merchant category code (MCC) with caps and exclusions applied.`,
+        "description": "Calculate the reward points, cashback or miles any purchase earns on credit cards from banks in India and Singapore, matched by merchant category code (MCC) with caps and exclusions applied.",
         "featureList": [
           "Credit card reward calculator across banks",
           "Best card finder for each merchant",
@@ -55,18 +57,16 @@ export const appsJsonLd = {
         "name": "ccreward iOS",
         "operatingSystem": "iOS",
         "applicationCategory": "FinanceApplication",
-        "description": `ccreward helps you calculate and maximize your credit card rewards. Compare cards from major banks in ${REGION_NAMES}.`,
-        "downloadUrl": APP_STORE_URL,
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
+        "description": "ccreward helps you calculate and maximize your credit card rewards. Compare cards from major banks in India and Singapore.",
+        "downloadUrl": APP_STORE_URL
       },
       {
         "@type": "SoftwareApplication",
         "name": "ccreward Android",
         "operatingSystem": "Android",
         "applicationCategory": "FinanceApplication",
-        "description": `ccreward helps you calculate and maximize your credit card rewards. Compare cards from major banks in ${REGION_NAMES}.`,
-        "downloadUrl": PLAY_STORE_URL,
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
+        "description": "ccreward helps you calculate and maximize your credit card rewards. Compare cards from major banks in India and Singapore.",
+        "downloadUrl": PLAY_STORE_URL
       }
     ]
   };

@@ -2,7 +2,7 @@
   "name": "ccreward-web",
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": "./worker/index.ts",
-  "compatibility_date": "2026-12-15",
+  "compatibility_date": "2026-03-06",
   "compatibility_flags": [
     "nodejs_compat"
   ],

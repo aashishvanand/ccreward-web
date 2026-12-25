@@ -1,8 +1,7 @@
 import { getTurnstileToken } from './turnstile';
-import { handleSuccessHeaders, handleLimitExceeded, applyServerLimits, getFeatureMeta, mapBackendFeatureName } from './usageLimitService';
-import { formatResetTime } from '../utils/resetTime';
+import { handleSuccessHeaders, handleLimitExceeded } from './usageLimitService';
 import { initAppCheck } from '@/firebase';
-import { safeGetItem, safeSetItem } from '@/core/utils/storage';
+import { safeSetItem } from '@/core/utils/storage';
 
 /**
  * Firebase App Check token (Turnstile-backed custom provider) for the API, so it can
@@ -210,7 +209,7 @@ const requestOnce = async (config) => {
     }
 
     if (response.ok) {
-        handleSuccessHeaders(responseHeaders, config.url);
+        handleSuccessHeaders(responseHeaders);
         return { data: body, headers: responseHeaders, status: response.status };
     }
 
@@ -264,7 +263,7 @@ const request = async (config) => {
             if (error.response?.status === 429) {
                 const code = error.response.data?.code || error.response.data?.error;
                 if (code === 'FEATURE_LIMIT_EXCEEDED') {
-                    handleLimitExceeded(error.response.headers, error.response.data, config.url);
+                    handleLimitExceeded(error.response.headers);
                 }
             }
 
@@ -287,20 +286,12 @@ export const api = {
     delete: (url, config = {}) => request({ ...config, method: 'delete', url, data: config.data }),
 };
 
-// An error with our own words. It keeps what kind of failure it was (status, isNetwork,
-// isTimeout) but not the response, so the server's text is never shown by mistake.
-const friendlyError = (message, error) => Object.assign(new Error(message), {
-    status: error.response?.status,
-    isNetwork: Boolean(error.isNetwork),
-    isTimeout: Boolean(error.isTimeout),
-});
-
 // Handle API errors
 const handleApiError = (error) => {
     console.error("API Error:", error.response ? error.response.data : error.message);
 
     if (error.code === 'ECONNABORTED') {
-        throw friendlyError("Request timed out. Please check your internet connection and try again.", error);
+        throw new Error("Request timed out. Please check your internet connection and try again.");
     }
 
     // Currency-specific errors from v4 API
@@ -308,7 +299,7 @@ const handleApiError = (error) => {
         const body = error.response.data;
         const code = body?.code || body?.error;
         if (code === 'UNSUPPORTED_CURRENCY') {
-            throw friendlyError("Unsupported currency. Please select a valid currency and try again.", error);
+            throw new Error("Unsupported currency. Please select a valid currency and try again.");
         }
     }
 
@@ -316,41 +307,30 @@ const handleApiError = (error) => {
         const body = error.response.data;
         const code = body?.code || body?.error;
         if (code === 'EXCHANGE_RATES_UNAVAILABLE') {
-            throw friendlyError("Exchange rates are temporarily unavailable. Please try again later or use your local currency.", error);
+            throw new Error("Exchange rates are temporarily unavailable. Please try again later or use your local currency.");
         }
     }
 
     if (error.response && error.response.status === 429) {
         const body = error.response.data;
-        // A feature's daily free limit (featureLimiter in ccreward-api): match the code, not
-        // the wording, and show the server's reset time in the visitor's own time zone
-        if ((body?.code || body?.error) === 'FEATURE_LIMIT_EXCEEDED') {
-            const feature = mapBackendFeatureName(body.feature);
-            const unit = feature ? getFeatureMeta(feature).unitName : 'uses';
-            const resetText = formatResetTime(body.resetAt);
-            const limitError = friendlyError(
-                `You've used today's free ${unit}.`
-                + (resetText ? ` They reset at ${resetText}.` : '')
-                + ' Get the ccreward app or Premium for more.',
-                error
-            );
-            limitError.limitReached = { feature, resetAt: body.resetAt || null, upgrade: Boolean(body.upgrade) };
-            throw limitError;
+        const message = body?.message || body?.error || '';
+        if (typeof message === 'string' && message.toLowerCase().includes('daily limit')) {
+            throw new Error("Daily limit reached. Please use the ccreward app for more.");
         }
         const limit = body?.limit;
         const period = body?.period;
         if (limit && period) {
-            throw friendlyError(`Too many requests. Limited to ${limit} per ${period}.`, error);
+            throw new Error(`Too many requests. Limited to ${limit} per ${period}.`);
         }
-        throw friendlyError("Too many requests right now. Please wait a minute and try again.", error);
+        throw new Error("You've made too many requests. Please take a coffee break and try again later.");
     }
 
     if (error.response && error.response.status === 401) {
-        throw friendlyError("Please sign in first, then try again.", error);
+        throw new Error("Please sign in first, then try again.");
     }
 
     if (!error.response && error.request) {
-        throw friendlyError("Network error. Please check your internet connection.", error);
+        throw new Error("Network error. Please check your internet connection.");
     }
 
     throw error;
@@ -358,7 +338,10 @@ const handleApiError = (error) => {
 
 // Helper function to get data from cache
 const getFromCache = (key) => {
-    const cached = safeGetItem(key);
+    if (typeof localStorage === 'undefined') {
+        return null;
+    }
+    const cached = localStorage.getItem(key);
     if (cached) {
         try {
             const { data, timestamp } = JSON.parse(cached);
@@ -381,18 +364,21 @@ const setToCache = (key, data) => {
 
 // Helper function to check if region is initialized
 const isRegionInitialized = () => {
-    return !!safeGetItem('app-region');
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    return !!localStorage.getItem('app-region');
 };
 
 // Enhanced getCountryCode that waits for region to be initialized
 const getCountryCode = () => {
-    if (typeof window === 'undefined') {
+    if (typeof localStorage === 'undefined') {
         return null; // Return null during SSR
     }
 
-    const region = safeGetItem('app-region');
+    const region = localStorage.getItem('app-region');
     if (!region) {
-        console.warn('Region not initialized');
+        console.warn('Region not initialized in localStorage');
         return null; // Return null if region not initialized
     }
 
@@ -478,9 +464,7 @@ export const fetchCards = async (bank) => {
 // Abort controller for MCC requests — a new search cancels the previous one
 let mccAbortController = null;
 
-// Fetch MCC (Merchant Category Code) data.
-// Returns null when a newer search replaced this one: callers ignore it. Throws on failure, with
-// a message fit to show, so an error or a used-up limit doesn't look like "no results".
+// Fetch MCC (Merchant Category Code) data
 export const fetchMCC = async (search) => {
     // Check if region is initialized
     if (!isRegionInitialized()) {
@@ -502,21 +486,17 @@ export const fetchMCC = async (search) => {
         });
         return response.data;
     } catch (error) {
-        if (error.cancelled) return null;
+        if (error.cancelled) {
+            // Request canceled
+            return [];
+        }
 
         if (error.message === 'Region not initialized') {
             return [];
         }
 
-        try {
-            return handleApiError(error);
-        } catch (shown) {
-            // Callers keep a signed-out 401 quiet or ask to sign in first, so whoever reads
-            // this message is signed in: "Please sign in first" would be wrong
-            throw shown instanceof ApiError || shown.status === 401
-                ? friendlyError("Couldn't search merchants. Please try again.", error)
-                : shown;
-        }
+        console.error('Error fetching MCC data:', error);
+        return [];
     }
 };
 
@@ -525,30 +505,25 @@ let cardQuestionsAbortController = null;
 
 // Fetch card questions for a specific bank and card
 export const fetchCardQuestions = async (bank, card) => {
-    const region = getCountryCode();
-    if (!region) return [];
+    const cacheKey = `questions_${bank}_${card}`;
 
-    // Some cards have the same name in two countries (AMEX Gold), with different questions
-    const cacheKey = `questions_${region}_${bank}_${card}`;
-
-    // Cancel any in-flight request first, even for a cache hit: a late answer for the
-    // previous card must not replace this one's questions
-    if (cardQuestionsAbortController) {
-        cardQuestionsAbortController.abort();
-    }
-
+    // Check cache first before cancelling — a cache hit needs no network request
     const cachedData = getFromCache(cacheKey);
     if (cachedData) {
         return cachedData;
     }
 
+    // Cancel any in-flight card questions request
+    if (cardQuestionsAbortController) {
+        cardQuestionsAbortController.abort();
+    }
     cardQuestionsAbortController = new AbortController();
 
     try {
         const response = await request({
             method: 'get',
             url: '/cardQuestions',
-            params: { bank, card, country: region },
+            params: { bank, card },
             signal: cardQuestionsAbortController.signal,
         });
         setToCache(cacheKey, response.data);
@@ -705,47 +680,7 @@ export const fetchCardGoals = async (bank, card, country) => {
 
 // ─── User Cards (v4) ────────────────────────────────────────────────
 // All /v4/user/cards endpoints require Firebase JWT (set by the request core).
-// Only the authenticated user can access their own cards. The country a card belongs to is also
-// sent as ?country=, so the query can't follow a region picked in another tab.
-
-// This account's daily limits from the server (GET /v4/config/limits, signed in only).
-// Stored as the last-known values the limit UI reads; failures keep the old values.
-let serverLimitsPromise = null;
-export const refreshServerLimits = ({ force = false } = {}) => {
-    if (serverLimitsPromise && !force) return serverLimitsPromise;
-    const thisRequest = request({ method: 'get', url: '/config/limits' })
-        .then(({ data, headers }) => {
-            // An older request finishing late must not overwrite a newer account's limits
-            if (serverLimitsPromise === thisRequest) {
-                applyServerLimits(data, headers?.['x-feature-reset']);
-            }
-            return data;
-        })
-        .catch((error) => {
-            if (serverLimitsPromise === thisRequest) serverLimitsPromise = null;
-            console.warn('Could not load limits:', error?.message);
-            return null;
-        });
-    serverLimitsPromise = thisRequest;
-    return thisRequest;
-};
-
-/** Forget the fetched limits (sign-out): a request still in flight then stores nothing. */
-export const clearServerLimitsCache = () => {
-    serverLimitsPromise = null;
-};
-
-// MCP credit packs and prices for a country, from the server (GET /v4/payments/packages).
-// Returns { currency, packages: [{ id, credits, amountMinor }] } or null on failure.
-export const fetchCreditPackages = async (country) => {
-    try {
-        const { data } = await request({ method: 'get', url: '/payments/packages', params: { country } });
-        return data && Array.isArray(data.packages) ? data : null;
-    } catch (error) {
-        console.warn('Could not load credit packs:', error?.message);
-        return null;
-    }
-};
+// Only the authenticated user can access their own cards.
 
 /**
  * Add a card to the user's portfolio.
@@ -753,7 +688,7 @@ export const fetchCreditPackages = async (country) => {
  */
 export const addUserCard = async (cardData) => {
     try {
-        const response = await api.post('/v4/user/cards', cardData, { params: { country: cardData.country } });
+        const response = await api.post('/v4/user/cards', cardData);
         return response.data;
     } catch (error) {
         return handleApiError(error);
@@ -767,7 +702,7 @@ export const addUserCard = async (cardData) => {
  */
 export const updateUserCard = async (cardData) => {
     try {
-        const response = await api.patch('/v4/user/cards', cardData, { params: { country: cardData.country } });
+        const response = await api.patch('/v4/user/cards', cardData);
         return response.data;
     } catch (error) {
         return handleApiError(error);
@@ -782,7 +717,6 @@ export const deleteUserCard = async ({ bank, cardName, country }) => {
     try {
         const response = await api.delete('/v4/user/cards', {
             data: { bank, cardName, country },
-            params: { country },
         });
         return response.data;
     } catch (error) {
@@ -792,15 +726,15 @@ export const deleteUserCard = async ({ bank, cardName, country }) => {
 
 /**
  * Get all cards for the authenticated user.
- * GET /v4/user/cards?country= — pass the region on screen; without one the request
- * core uses the saved region.
+ * GET /v4/user/cards — the request core already appends the
+ * user's current region as `?country=`, so no country needs to be passed here.
  * Returns a flat array (unwrapped from the `{ cards, count }` envelope), with
  * a synthesized `id` (`${bank}_${cardName}`) added to each card so existing
  * UI code that keyed off Firestore's document-key `id` keeps working.
  */
-export const getUserCards = async (country) => {
+export const getUserCards = async () => {
     try {
-        const response = await api.get('/v4/user/cards', { params: { country } });
+        const response = await api.get('/v4/user/cards');
         const cards = response.data?.cards ?? [];
         return cards.map((card) => ({ ...card, id: `${card.bank}_${card.cardName}` }));
     } catch (error) {
@@ -813,7 +747,7 @@ export const getUserCards = async (country) => {
 // feedback schema accepts are copied through, and empty values are dropped.
 const FEEDBACK_FIELDS = [
     'vote', 'userFeedback', 'calculationId', 'calculationPayload',
-    'merchantName', 'mccCode', 'country', 'bin', 'bank', 'cardName', 'network', 'feedback',
+    'merchantName', 'mccCode', 'country', 'bin', 'bank', 'cardName', 'feedback',
 ];
 
 export const submitFeedback = async (payload = {}) => {

@@ -12,7 +12,6 @@ import {
 } from "@mui/material";
 import { Public as PublicIcon } from "@mui/icons-material";
 import { useRegion, REGIONS } from "@/core/providers/RegionContext";
-import { REGION_CONFIG } from "@/core/config/regions";
 
 const RegionSelector = () => {
   // ✅ USE CONTEXT ONLY - NO DIRECT LOCALSTORAGE ACCESS
@@ -82,7 +81,7 @@ const RegionSelector = () => {
           aria-expanded={open ? "true" : undefined}
           onClick={handleClick}
           color="inherit"
-          aria-label={`Region: ${regionName} (${region}). Change region`}
+          aria-label="select region"
           size="small"
           sx={{
             display: "flex",
@@ -119,7 +118,7 @@ const RegionSelector = () => {
             disabled={region === code} // Disable the currently selected region
           >
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              {REGION_CONFIG[code].flag} {name}
+              {code === "IN" ? "🇮🇳" : "🇸🇬"} {name}
               {region === code && !hasUserSetRegion && (
                 <Typography variant="caption" sx={{ ml: 1, color: "text.secondary" }}>
                   (Auto)

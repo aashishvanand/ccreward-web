@@ -7,8 +7,8 @@ import { useRegion } from "@/core/providers/RegionContext";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 import { bankPath } from "@/core/utils/slug";
 import { bankDisplayName } from "@/core/utils/bankNames";
-import { regionName as nameOf } from "@/core/config/regions";
-import { BANK_IMAGES } from "@/core/data/bankImages";
+import bankImagesIN from "@/data/bankImages_in.json";
+import bankImagesSG from "@/data/bankImages_sg.json";
 
 /**
  * region: "IN" | "SG" from the page (falls back to the visitor's region).
@@ -18,10 +18,10 @@ import { BANK_IMAGES } from "@/core/data/bankImages";
 const BankSection = ({ region: regionProp, banksWithoutLogo = [], tileBg = "background.paper" }) => {
   const { region: contextRegion } = useRegion();
   const region = regionProp || contextRegion;
-  const regionName = nameOf(region) ? `in ${nameOf(region)}` : "";
-  const code = nameOf(region) ? region.toLowerCase() : "in";
+  const regionName = region === "SG" ? "in Singapore" : region === "IN" ? "in India" : "";
+  const code = region === "SG" ? "sg" : "in";
   // Bundled at build time by scripts/fetch-static-data.js, so the logos render with the page
-  const bankData = BANK_IMAGES[code];
+  const bankData = region === "SG" ? bankImagesSG : bankImagesIN;
   const banks = [
     ...bankData.map((b) => ({ key: b.id, bank: b.bank, imageId: b.id })),
     ...banksWithoutLogo.map((b) => ({ key: `nologo-${b.bank}`, bank: b.bank, imageId: null })),
@@ -37,7 +37,7 @@ const BankSection = ({ region: regionProp, banksWithoutLogo = [], tileBg = "back
   return (
     <Box sx={{ py: 8 }}>
       <Container maxWidth="lg">
-        <Typography variant="h3" component="h2" align="center" gutterBottom sx={{ mb: 6 }}>
+        <Typography variant="h3" align="center" gutterBottom sx={{ mb: 6 }}>
           Supported Banks{regionName ? ` ${regionName}` : ""}
         </Typography>
         <Grid
@@ -116,7 +116,7 @@ const BankSection = ({ region: regionProp, banksWithoutLogo = [], tileBg = "back
                       </Box>
                     )}
                   </Box>
-                  <Typography variant="subtitle2" component="span" align="center" sx={{ lineHeight: 1.3 }}>
+                  <Typography variant="subtitle2" align="center" sx={{ lineHeight: 1.3 }}>
                     {bankDisplayName(bank.bank)}
                   </Typography>
                 </Card>

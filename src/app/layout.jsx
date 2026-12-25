@@ -1,4 +1,3 @@
-import { REGION_NAMES } from '@/core/config/regions';
 import './globals.css'
 import Script from "next/script";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
@@ -18,7 +17,7 @@ export const metadata = {
     default: 'Credit Card Rewards Calculator & Best Card Finder | ccreward',
     template: '%s | ccreward',
   },
-  description: `Free credit card reward calculator for ${REGION_NAMES}: compare reward points, cashback and air miles across HDFC, ICICI, SBI, Axis, AMEX, DBS, UOB and more, and find the best card for every spend.`,
+  description: 'Free credit card reward calculator for India and Singapore: compare reward points, cashback and air miles across HDFC, ICICI, SBI, Axis, AMEX, DBS, UOB and more, and find the best card for every spend.',
   keywords: keywordsFor(),
   applicationName: 'ccreward',
   openGraph: {

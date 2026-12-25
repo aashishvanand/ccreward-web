@@ -9,9 +9,10 @@ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } fr
 import type { ImageConfig } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { slugify, safeDecode } from "../src/core/utils/slug.js";
-import { REGION_SLUGS } from "../src/core/config/regions.js";
-import { CARDS } from "../src/core/data/cards.js";
-import { CARD_CATEGORIES } from "../src/core/data/cardCategories.js";
+import cardsIN from "../src/data/cards_in.json";
+import cardsSG from "../src/data/cards_sg.json";
+import categoriesIN from "../src/data/cardCategories_in.json";
+import categoriesSG from "../src/data/cardCategories_sg.json";
 
 // Local Env override for this worker — matches the vinext image-optimization
 // API shape. The global Env (from worker-configuration.d.ts) uses the stricter
@@ -42,10 +43,10 @@ interface Env {
 //   "/sg/bank/sc/simply-cash"           -> "/sg/bank/sc/simplycash"          (renamed: same words, different spacing)
 // Only redirects to pages that exist: anything else falls through to a real 404,
 // since a 301 to a 404 is reported as a 404 anyway and wastes a crawl.
-type Region = string;
-const REGIONS: Region[] = REGION_SLUGS;
+const REGIONS = ["in", "sg"] as const;
+type Region = (typeof REGIONS)[number];
 
-const SLUG_ROUTE = new RegExp(`^/(${REGIONS.join("|")})/(bank|top-cards)/(.+?)/?$`);
+const SLUG_ROUTE = /^\/(in|sg)\/(bank|top-cards)\/(.+?)\/?$/;
 const HASH_SUFFIX = /:[a-z0-9]{4,8}(?::\d+)?$/i;
 
 // "simply-cash" and "simplycash" name the same card
@@ -53,9 +54,10 @@ const compact = (slug: string) => slug.replace(/-/g, "");
 
 const toSlugMap = (names: string[]) => new Map(names.map((name) => [compact(slugify(name)), slugify(name)]));
 
-const SLUG_INDEX = Object.fromEntries(
-  REGIONS.map((region) => [region, buildIndex(CARDS[region], CARD_CATEGORIES[region])])
-);
+const SLUG_INDEX: Record<Region, { banks: Map<string, { slug: string; cards: Map<string, string> }>; categories: Map<string, string> }> = {
+  in: buildIndex(cardsIN, categoriesIN),
+  sg: buildIndex(cardsSG, categoriesSG),
+};
 
 function buildIndex(cards: { issuers: Record<string, { cards: string[] }> }, categories: Record<string, unknown>) {
   return {

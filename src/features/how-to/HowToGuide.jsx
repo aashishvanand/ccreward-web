@@ -258,7 +258,6 @@ const HowToGuide = ({ initialGuidesData }) => {
       >
         <Header />
         <Box
-          component="main" id="main"
           sx={{
             display: "flex",
             justifyContent: "center",
@@ -285,7 +284,6 @@ const HowToGuide = ({ initialGuidesData }) => {
       >
         <Header />
         <Container
-          component="main" id="main"
           sx={{
             display: "flex",
             justifyContent: "center",
@@ -328,7 +326,7 @@ const HowToGuide = ({ initialGuidesData }) => {
         <Header />
 
         <Container
-          component="main" id="main"
+          component="main"
           maxWidth="lg"
           sx={{
             flexGrow: 1,

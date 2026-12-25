@@ -11,33 +11,44 @@ import {
   Card,
   CardContent,
   Chip,
-  Radio,
-  RadioGroup,
   Alert,
   useTheme,
   alpha,
 } from "@mui/material";
 import { LocationOn, VpnKey } from "@mui/icons-material";
-import { REGION_CODES, REGION_CONFIG, REGION_NAMES } from "@/core/config/regions";
-
-const regions = REGION_CODES.map((code) => ({
-  code,
-  name: REGION_CONFIG[code].name,
-  flag: REGION_CONFIG[code].flag,
-  description: `Access ${REGION_CONFIG[code].adjective} credit cards and rewards`,
-}));
 
 const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
   const [selectedRegion, setSelectedRegion] = useState(null);
   const [showVpnNotice, setShowVpnNotice] = useState(false);
   const theme = useTheme();
 
+  const regions = [
+    {
+      code: "IN",
+      name: "India",
+      flag: "🇮🇳",
+      description: "Access Indian credit cards and rewards",
+      popular: true,
+    },
+    {
+      code: "SG",
+      name: "Singapore",
+      flag: "🇸🇬",
+      description: "Access Singapore credit cards and rewards",
+      popular: true,
+    },
+  ];
+
   useEffect(() => {
-    // Show the notice when the detected country isn't supported
-    if (detectedCountry && !REGION_CODES.includes(detectedCountry)) {
+    // Show VPN notice if detected country is not IN or SG
+    if (detectedCountry && !["IN", "SG"].includes(detectedCountry)) {
       setShowVpnNotice(true);
     }
   }, [detectedCountry]);
+
+  const handleRegionSelect = (regionCode) => {
+    setSelectedRegion(regionCode);
+  };
 
   const handleConfirm = () => {
     if (selectedRegion) {
@@ -53,7 +64,7 @@ const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
 
   const getNoticeMessage = () => {
     if (detectedCountry) {
-      return `We detected you're browsing from ${detectedCountry}. Since ccreward currently supports ${REGION_NAMES}, please select the region most relevant to you.`;
+      return `We detected you're browsing from ${detectedCountry}. Since ccreward currently supports India and Singapore, please select the region most relevant to you.`;
     }
     return "We couldn't detect your location. Please select your region to continue.";
   };
@@ -130,27 +141,17 @@ const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
           </Alert>
         )}
 
-        {/* Region options: native radios, so Tab, arrow keys and screen readers work */}
-        <RadioGroup
-          aria-labelledby="region-dialog-title"
-          name="region"
-          value={selectedRegion}
-          onChange={(event) => setSelectedRegion(event.target.value)}
-          sx={{ mb: 3, flexWrap: 'nowrap' }}
-        >
-          {regions.map((region, index) => (
+        {/* Region Options */}
+        <Box sx={{ mb: 3 }}>
+          {regions.map((region) => (
             <Card
               key={region.code}
-              component="label"
               sx={{
-                display: 'block',
-                flexShrink: 0,
                 mb: 2,
                 cursor: 'pointer',
                 border: 2,
                 borderColor: selectedRegion === region.code ? 'primary.main' : 'divider',
-                // the 'background.paper' path follows the active colour scheme; t.palette is always the light one
-                backgroundColor: selectedRegion === region.code ? (t) => alpha(t.palette.primary.main, 0.12) : 'background.paper',
+                backgroundColor: (t) => selectedRegion === region.code ? alpha(t.palette.primary.main, 0.12) : t.palette.background.paper,
                 transition: 'transform 0.3s ease-in-out, border-color 0.3s ease-in-out, box-shadow 0.3s ease-in-out, background-color 0.3s ease-in-out',
                 transform: selectedRegion === region.code ? 'scale(1.02)' : 'scale(1)',
                 boxShadow: selectedRegion === region.code ? 4 : 1,
@@ -159,45 +160,81 @@ const RegionSelectionModal = ({ open, onRegionSelect, detectedCountry }) => {
                   backgroundColor: (t) => alpha(t.palette.primary.main, selectedRegion === region.code ? 0.12 : 0.08),
                   transform: 'scale(1.01)',
                   boxShadow: 3,
-                },
-                '&:has(:focus-visible)': {
-                  outline: '3px solid',
-                  outlineColor: 'primary.main',
-                  outlineOffset: '2px',
-                },
+                }
               }}
+              onClick={() => handleRegionSelect(region.code)}
             >
-              <CardContent component="span" sx={{ display: 'flex', alignItems: 'center', gap: 3, p: 3, '&:last-child': { pb: 3 } }}>
-                <Typography component="span" aria-hidden="true" sx={{ fontSize: '2.5rem', lineHeight: 1.2 }}>
-                  {region.flag}
-                </Typography>
-                <Box component="span" sx={{ flex: 1 }}>
-                  <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <Typography variant="h6" component="span" sx={{ fontWeight: 600 }}>
-                      {region.name}
-                    </Typography>
-                    <Chip
-                      component="span"
-                      label="Supported"
-                      size="small"
-                      color="success"
-                      variant="filled"
-                      sx={{ fontSize: '0.75rem', height: 20, fontWeight: 600 }}
-                    />
-                  </Box>
-                  <Typography
-                    variant="body2"
+              <CardContent sx={{ p: 3, '&:last-child': { pb: 3 } }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                  <Typography 
+                    variant="h3" 
                     component="span"
-                    sx={{ display: 'block', color: "text.secondary", fontSize: '0.9rem' }}
+                    sx={{ fontSize: '2.5rem' }}
                   >
-                    {region.description}
+                    {region.flag}
                   </Typography>
+                  <Box sx={{ flex: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                      <Typography 
+                        variant="h6" 
+                        component="h3"
+                        sx={{ fontWeight: 600 }}
+                      >
+                        {region.name}
+                      </Typography>
+                      {region.popular && (
+                        <Chip
+                          label="Supported"
+                          size="small"
+                          color="success"
+                          variant="filled"
+                          sx={{ 
+                            fontSize: '0.75rem',
+                            height: 20,
+                            fontWeight: 600
+                          }}
+                        />
+                      )}
+                    </Box>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.9rem'
+                      }}>
+                      {region.description}
+                    </Typography>
+                  </Box>
+                  {selectedRegion === region.code && (
+                    <Box
+                      sx={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '50%',
+                        backgroundColor: 'primary.main',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: 2,
+                      }}
+                    >
+                      <Typography 
+                        variant="caption" 
+                        sx={{ 
+                          color: 'white', 
+                          fontSize: 16,
+                          fontWeight: 'bold'
+                        }}
+                      >
+                        ✓
+                      </Typography>
+                    </Box>
+                  )}
                 </Box>
-                <Radio value={region.code} autoFocus={index === 0} />
               </CardContent>
             </Card>
           ))}
-        </RadioGroup>
+        </Box>
       </DialogContent>
       <DialogActions sx={{ p: 4, pt: 0 }}>
         <Box sx={{ width: '100%' }}>

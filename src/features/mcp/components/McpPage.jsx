@@ -34,7 +34,7 @@ function McpPage() {
         <Header />
         {/* The heading renders even while auth loads (always the case on the server),
             so crawlers don't see an empty page and report a soft 404. */}
-        <Container component="main" id="main" maxWidth="md" sx={{ mt: 4, mb: 4, flexGrow: 1 }}>
+        <Container component="main" maxWidth="md" sx={{ mt: 4, mb: 4, flexGrow: 1 }}>
           <Stack spacing={4}>
             <PageHeader
               title="MCP Access"

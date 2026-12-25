@@ -29,7 +29,7 @@ const AiAppsCallout = () => (
     </Stack>
     <Box sx={{ mt: 1.5 }}>
       <Typography variant="caption" sx={{ color: "text.secondary" }}>
-        Every ccreward account gets free calls each day. Your daily number is on the API key page.
+        Every ccreward account gets 10 free calls a day.
       </Typography>
     </Box>
   </Paper>

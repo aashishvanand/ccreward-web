@@ -2,7 +2,6 @@
 
 import PropTypes from "prop-types";
 import { Card } from "@mui/material";
-import CardArt from "@/shared/components/ui/CardArt";
 import Image from "next/image";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 
@@ -53,8 +52,7 @@ const HeroCard = ({ card, index, isMobile, isTablet, isLargeScreen }) => {
         },
       }}
     >
-      <CardArt
-        component={Image}
+      <Image
         src={buildCloudflareImageUrl(card.id, "w=400")}
         alt={`${card.bank} ${card.cardName}`}
         fill

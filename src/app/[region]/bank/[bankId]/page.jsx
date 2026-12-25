@@ -1,33 +1,30 @@
-import { regionName } from '@/core/config/regions';
 import BankClient from './BankClient';
-import { CARDS } from '@/core/data/cards';
-import { CARD_SUMMARIES } from '@/core/data/cardSummaries';
-import { bankComparison } from '@/features/card/cardComparison';
+import cardsIN from '@/data/cards_in.json';
+import cardsSG from '@/data/cards_sg.json';
 import { notFound } from 'next/navigation';
 import { slugify, findBySlug, bankPath, cardPath } from '@/core/utils/slug';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
-import { bankDisplayName } from '@/core/utils/bankNames';
 
 export const dynamicParams = false;
 
 export async function generateStaticParams() {
-  return Object.entries(CARDS).flatMap(([region, { issuers }]) =>
-    Object.keys(issuers).map(bank => ({ region, bankId: slugify(bank) }))
-  );
+  return [
+    ...Object.keys(cardsIN.issuers).map(bank => ({ region: 'in', bankId: slugify(bank) })),
+    ...Object.keys(cardsSG.issuers).map(bank => ({ region: 'sg', bankId: slugify(bank) })),
+  ];
 }
 
 export async function generateMetadata({ params }) {
   const { region, bankId } = await params;
-  const cardsData = CARDS[region];
-  const countryName = regionName(region);
+  const cardsData = region === 'sg' ? cardsSG : cardsIN;
+  const countryName = region === 'sg' ? 'Singapore' : 'India';
 
   const bank = findBySlug(Object.keys(cardsData.issuers), bankId);
   if (!bank) return {};
   const cards = cardsData.issuers[bank].cards || [];
 
-  const bankName = bankDisplayName(bank);
-  const title = `${bankName} Credit Cards in ${countryName} - Best ${bankName} Cards of ${new Date().getFullYear()}`;
-  const description = `Compare all ${cards.length} ${bankName} credit cards in ${countryName}. Find the best ${bankName} card for your spending, calculate rewards, check lounge access and maximize your benefits with ccreward.`;
+  const title = `${bank} Credit Cards - Best ${bank} Cards of ${new Date().getFullYear()}`;
+  const description = `Compare all ${cards.length} ${bank} credit cards in ${countryName}. Find the best ${bank} card for your spending, calculate rewards, check lounge access and maximize your benefits with ccreward.`;
   const url = `https://ccreward.app${bankPath(region, bank)}`;
 
   return {
@@ -50,10 +47,14 @@ export async function generateMetadata({ params }) {
   };
 }
 
+function getCardsData(region) {
+  return region === 'sg' ? cardsSG : cardsIN;
+}
+
 export default async function BankPage({ params }) {
   const { region, bankId } = await params;
-  const cardsData = CARDS[region];
-  const countryName = regionName(region);
+  const cardsData = getCardsData(region);
+  const countryName = region === 'sg' ? 'Singapore' : 'India';
 
   const bank = findBySlug(Object.keys(cardsData.issuers), bankId);
   if (!bank) {
@@ -61,12 +62,11 @@ export default async function BankPage({ params }) {
   }
   const cards = cardsData.issuers[bank].cards || [];
 
-  const bankName = bankDisplayName(bank);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    "name": `${bankName} Credit Cards in ${countryName}`,
-    "description": `Compare and find the best ${bankName} credit cards in ${countryName}. ${cards.length} cards available.`,
+    "name": `${bank} Credit Cards in ${countryName}`,
+    "description": `Compare and find the best ${bank} credit cards in ${countryName}. ${cards.length} cards available.`,
     "url": `https://ccreward.app${bankPath(region, bank)}`,
     "mainEntity": {
       "@type": "ItemList",
@@ -75,7 +75,7 @@ export default async function BankPage({ params }) {
         "@type": "ListItem",
         "position": index + 1,
         "url": `https://ccreward.app${cardPath(region, bank, card)}`,
-        "name": `${bankName} ${card}`
+        "name": `${bank} ${card}`
       }))
     }
   };
@@ -86,11 +86,7 @@ export default async function BankPage({ params }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
-      <BankClient
-        bank={bank}
-        cards={cards}
-        comparison={bankComparison(region, bank, cards, CARD_SUMMARIES[region])}
-      />
+      <BankClient bank={bank} cards={cards} />
     </>
   );
 }

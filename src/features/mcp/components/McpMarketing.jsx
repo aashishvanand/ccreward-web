@@ -51,11 +51,10 @@ function McpMarketing() {
             </Stack>
           ))}
         </Stack>
-        {/* No typed limits: the daily numbers come from ccreward-api (FEATURE_LIMITS.mcpCalls)
-            and show on the dashboard after sign-in. The 1-year credit expiry mirrors
-            grantCredits in ccreward-api src/routes/webhook.ts. */}
+        {/* Numbers mirror ccreward-api: FEATURE_LIMITS.mcpCalls (src/config/limits.ts) and the
+            1-year expiry on purchased credits (grantCredits in src/routes/webhook.ts) */}
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          Every signed-in account gets free tool calls each day, and more with ccreward Premium,
+          Every signed-in account gets 10 free tool calls a day (50 with ccreward Premium),
           shared across all your AI apps. After that, calls use credits, which you can buy in
           packs once you sign in. Credits last a year.
         </Typography>

@@ -73,34 +73,13 @@ const schedulePrune = () => {
     }
 };
 
-// Settings (not cached data) that couldn't be stored, so they hold until the page is closed
-const memory = new Map();
-const keepInMemory = (key, value) => {
-    if (typeof window === 'undefined') return;
-    if (!CACHE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) memory.set(key, String(value));
-};
-
-/** localStorage.getItem that never throws, with this page's value when storage is blocked. */
-export const safeGetItem = (key) => {
-    if (memory.has(key)) return memory.get(key);
-    try {
-        return getStorage()?.getItem(key) ?? null;
-    } catch {
-        return null;
-    }
-};
-
 /**
  * localStorage.setItem that never throws. If storage is full, clears stale
  * cache entries (then all cache entries) and retries. Returns true on success.
  */
 export const safeSetItem = (key, value) => {
-    memory.delete(key);
     const storage = getStorage();
-    if (!storage) {
-        keepInMemory(key, value);
-        return false;
-    }
+    if (!storage) return false;
     schedulePrune();
     try {
         storage.setItem(key, value);
@@ -117,7 +96,6 @@ export const safeSetItem = (key, value) => {
             // Try the next, more aggressive pass
         }
     }
-    keepInMemory(key, value);
     return false;
 };
 

@@ -1,7 +1,7 @@
 // src/features/transfer-calculator/components/TransferCalculator.jsx
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Box,
   Container,
@@ -33,7 +33,6 @@ import {
 import { useAuth } from "@/core/providers/AuthContext";
 import SignInButtons from "@/shared/components/auth/SignInButtons";
 import { useRegion } from "@/core/providers/RegionContext";
-import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { getUserCards } from "@/core/services/api";
 import {
   fetchBanks,
@@ -44,7 +43,6 @@ import QuickCardSelector from "@/shared/components/ui/QuickCardSelector";
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import UsageRemainingBadge from "@/shared/components/ui/UsageRemainingBadge";
-import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
@@ -78,20 +76,12 @@ const pageVariants = {
   },
 };
 
-// Whole numbers from 1 up, digits only: Number() alone also reads "0x10" and "1e3".
-// NaN for anything else.
-const parsePoints = (text) => {
-  const value = /^\d+$/.test(text.trim()) ? Number(text) : NaN;
-  return Number.isSafeInteger(value) && value > 0 ? value : NaN;
-};
-
 const TransferCalculator = () => {
   const theme = useTheme();
   const { region, isInitialized } = useRegion();
   const { user, isAuthenticated, loading, signInWithGoogle, signInWithApple } = useAuth();
-  const { remaining, limit, canUse } =
+  const { remaining, limit, canUse, limitMessage } =
     useUsageLimit(RateLimitedFeature.TRANSFERS);
-  const [limitOpen, setLimitOpen] = useState(false);
 
   const [alert, setAlert] = useState({
     open: false,
@@ -134,41 +124,17 @@ const TransferCalculator = () => {
   }, [trackFeatureUsage, trackFormStart, region]);
 
   useEffect(() => {
-    if (!user || loading || !region) return;
-    let cancelled = false;
-    // Drop the previous region's cards while this region's load
-    setUserCards([]);
-    getUserCards(region.toLowerCase())
-      .then((cards) => {
-        if (!cancelled) setUserCards(cards);
-      })
+    if (!user || loading) return;
+    getUserCards()
+      .then(setUserCards)
       .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [user, loading, region]);
+  }, [user, loading]);
 
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     setSelectedBank(bank);
     setSelectedCard(cardName);
     setCalculationResult(null);
   }, []);
-
-  // Bank, card and result belong to one region: clear them on a switch, but not when the
-  // region first becomes known (a link may have selected a card)
-  const startRequest = useRegionRequests();
-  const previousRegionRef = useRef(null);
-  useEffect(() => {
-    const previousRegion = previousRegionRef.current;
-    previousRegionRef.current = region;
-    if (!previousRegion || previousRegion === region) return;
-    setSelectedBank("");
-    setSelectedCard("");
-    setBanks([]);
-    setCards([]);
-    setCalculationResult(null);
-    setIsCalculating(false);
-  }, [region]);
 
   // Handle URL parameters for deep linking
   useEffect(() => {
@@ -180,24 +146,21 @@ const TransferCalculator = () => {
     const pointsParam = params.get("points");
 
     if (pointsParam && !points) {
-      const parsed = parsePoints(pointsParam);
-      if (!Number.isNaN(parsed)) {
+      const parsed = parseInt(pointsParam, 10);
+      if (!isNaN(parsed) && parsed > 0) {
         setPoints(parsed.toString());
       }
     }
 
     if (bankParam && !selectedBank) {
-      const isStale = startRequest();
       const applyDeepLinkParams = async () => {
         try {
           const fetchedBanks = await fetchBanks();
-          if (isStale()) return;
           if (fetchedBanks.includes(bankParam)) {
             setSelectedBank(bankParam);
 
             if (cardParam) {
               const fetchedCards = await fetchCards(bankParam);
-              if (isStale()) return;
               if (fetchedCards.includes(cardParam)) {
                 setCards(fetchedCards);
                 setSelectedCard(cardParam);
@@ -214,49 +177,39 @@ const TransferCalculator = () => {
 
   // Load banks when region is initialized
   useEffect(() => {
-    let cancelled = false;
     const loadBanks = async () => {
       if (isInitialized) {
         setIsLoadingBanks(true);
         try {
           const fetchedBanks = await fetchBanks();
-          if (!cancelled) setBanks(fetchedBanks);
+          setBanks(fetchedBanks);
         } catch (error) {
-          if (!cancelled) showAlert("Failed to load banks. Please try again.", "error");
+          showAlert("Failed to load banks. Please try again.", "error");
         } finally {
-          if (!cancelled) setIsLoadingBanks(false);
+          setIsLoadingBanks(false);
         }
       }
     };
     loadBanks();
-    return () => {
-      cancelled = true;
-    };
   }, [isInitialized, region]);
 
   // Load cards when bank changes
   useEffect(() => {
-    let cancelled = false;
     const loadCards = async () => {
       if (selectedBank && isInitialized) {
         setIsLoadingCards(true);
         setCards([]);
         try {
           const fetchedCards = await fetchCards(selectedBank);
-          if (!cancelled) setCards(fetchedCards);
+          setCards(fetchedCards);
         } catch (error) {
-          if (!cancelled) showAlert("Failed to load cards. Please try again.", "error");
+          showAlert("Failed to load cards. Please try again.", "error");
         } finally {
-          if (!cancelled) setIsLoadingCards(false);
+          setIsLoadingCards(false);
         }
-      } else {
-        setIsLoadingCards(false);
       }
     };
     loadCards();
-    return () => {
-      cancelled = true;
-    };
   }, [selectedBank, isInitialized, region]);
 
   const showAlert = (message, severity = "info") => {
@@ -276,18 +229,11 @@ const TransferCalculator = () => {
   };
 
   const handlePointsChange = (event) => {
-    setPoints(event.target.value);
+    const value = Math.max(1, Number(event.target.value));
+    setPoints(value.toString());
   };
 
-  const amount = parsePoints(points);
-  const invalidPoints = points !== "" && Number.isNaN(amount);
-
   const handleCalculate = async () => {
-    if (invalidPoints) {
-      showAlert("Enter a positive whole number of points.", "error");
-      return;
-    }
-
     if (!selectedBank || !selectedCard || !points || !region) {
       showAlert(
         "Please select a bank, card, and enter points amount.",
@@ -303,17 +249,16 @@ const TransferCalculator = () => {
 
     // Usage limit guard
     if (!canUse) {
-      setLimitOpen(true);
+      showAlert(limitMessage, "warning");
       return;
     }
 
     setIsCalculating(true);
-    const isStale = startRequest();
     setCalculationResult(null);
     trackButtonClick("calculate_transfers", {
       bank: selectedBank,
       card: selectedCard,
-      points: amount,
+      points: Number(points),
       region,
     });
 
@@ -321,21 +266,17 @@ const TransferCalculator = () => {
       const result = await calculateTransferPartners({
         bank: selectedBank,
         card: selectedCard,
-        points: amount,
+        points: Number(points),
         // Also return other programs and partners reachable via another program
         include_indirect: true,
       });
-      if (isStale()) return;
       setCalculationResult(result);
       trackFormSubmission(true);
-      trackConversion("transfer_calculation", amount);
+      trackConversion("transfer_calculation", Number(points));
       recordCustomMetric("transfer_partners_found", result.total_partners);
     } catch (error) {
-      if (isStale()) return;
       console.error("Error calculating transfers:", error);
-      if (error.limitReached) {
-        setLimitOpen(true);
-      } else if (error.response?.data?.code === "NO_TRANSFER_CURRENCY") {
+      if (error.response?.data?.code === "NO_TRANSFER_CURRENCY") {
         showAlert(
           error.response.data.error ||
             "The selected card does not have a transferable points currency.",
@@ -350,7 +291,7 @@ const TransferCalculator = () => {
       }
       trackFormSubmission(false, error.message);
     } finally {
-      if (!isStale()) setIsCalculating(false);
+      setIsCalculating(false);
     }
   };
 
@@ -532,7 +473,6 @@ const TransferCalculator = () => {
         {/* --- MODIFICATION START --- */}
         {loading ? (
           <Box
-            component="main" id="main"
             sx={{
               display: "flex",
               justifyContent: "center",
@@ -545,7 +485,7 @@ const TransferCalculator = () => {
           </Box>
         ) : (
           <Container
-            component="main" id="main"
+            component="main"
             maxWidth="md"
             sx={{ mt: 4, mb: 4, flexGrow: 1 }}
           >
@@ -576,12 +516,6 @@ const TransferCalculator = () => {
                   <UsageRemainingBadge remaining={remaining} limit={limit} />
                 </Box>
               )}
-              <LimitReachedCard
-                feature={RateLimitedFeature.TRANSFERS}
-                open={limitOpen}
-                onDismiss={() => setLimitOpen(false)}
-                sx={{ mb: 2 }}
-              />
               <Stack spacing={3}>
                 <Autocomplete
                   fullWidth
@@ -643,16 +577,9 @@ const TransferCalculator = () => {
                 <TextField
                   fullWidth
                   label="Points to Transfer"
-                  // Not type="number": browsers report malformed drafts ("1e", "-") as "",
-                  // which hides them from validation and from the clear button.
-                  type="text"
+                  type="number"
                   value={points}
                   onChange={handlePointsChange}
-                  onBlur={() => {
-                    if (points && !invalidPoints) setPoints(String(amount));
-                  }}
-                  error={invalidPoints}
-                  helperText={invalidPoints ? "Enter a positive whole number of points." : undefined}
                   required
                   slotProps={{
                     input: {
@@ -672,7 +599,8 @@ const TransferCalculator = () => {
                         </InputAdornment>
                       ),
                       inputProps: {
-                        inputMode: "numeric",
+                        min: 1,
+                        step: 1,
                       },
                     }
                   }}

@@ -1,10 +1,12 @@
 // Server-side data for the landing page's browse links (bank and category pages), passed down as
 // props so the server HTML for /in and /sg links to the right region's pages without bundling
 // the full card lists into the client.
-import { REGION_CODES } from '@/core/config/regions';
-import { CARDS } from '@/core/data/cards';
-import { CARD_CATEGORIES } from '@/core/data/cardCategories';
-import { BANK_IMAGES } from '@/core/data/bankImages';
+import cardsIN from '@/data/cards_in.json';
+import cardsSG from '@/data/cards_sg.json';
+import categoriesIN from '@/data/cardCategories_in.json';
+import categoriesSG from '@/data/cardCategories_sg.json';
+import bankImagesIN from '@/data/bankImages_in.json';
+import bankImagesSG from '@/data/bankImages_sg.json';
 
 function forRegion(cards, categories, bankImages) {
     const withLogo = new Set(bankImages.map((b) => b.bank.toLowerCase()));
@@ -18,8 +20,8 @@ function forRegion(cards, categories, bankImages) {
 }
 
 export function getLandingBrowseData() {
-    return Object.fromEntries(REGION_CODES.map((code) => {
-        const slug = code.toLowerCase();
-        return [code, forRegion(CARDS[slug], CARD_CATEGORIES[slug], BANK_IMAGES[slug])];
-    }));
+    return {
+        IN: forRegion(cardsIN, categoriesIN, bankImagesIN),
+        SG: forRegion(cardsSG, categoriesSG, bankImagesSG),
+    };
 }

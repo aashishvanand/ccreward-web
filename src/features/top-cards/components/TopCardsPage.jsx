@@ -1,10 +1,8 @@
 "use client";
 // src/features/top-cards/components/TopCardsPage.jsx - Enhanced with Analytics
 import { useState, useEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
-import { blockedSignInMessage } from "@/core/utils/authErrors";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
@@ -12,14 +10,12 @@ import useCardImagesData from "@/core/hooks/useCardImagesData";
 import useCardCategories, {
   getCardsForCategory,
 } from "@/core/hooks/useCardCategories";
-import CardComparisonTable from "@/features/card/components/CardComparisonTable";
 import TopCardsGrid from "./TopCardsGrid";
 import { categoryPath } from "@/core/utils/slug";
 import {
   Box,
   Container,
   Typography,
-  Link as MuiLink,
   Select,
   MenuItem,
   Button,
@@ -101,7 +97,7 @@ const ALL_CATEGORIES = [
   "Wallet Loading",
 ];
 
-const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = "", initialRegion = null, comparison = null, categoryLinks = [] }) => {
+const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = "", initialRegion = null }) => {
   const router = useRouter();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -135,11 +131,6 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
   // categoriesData follows the context region, so switching IN → SG drops IN-only
   // categories that would push a /sg/top-cards/... URL with no route.
   const categories = ALL_CATEGORIES.filter((cat) => cat in (categoriesData || {}));
-  // Comparison and category links are built for the page's own region. The region selector
-  // changes region without navigating, so hide them when it no longer matches.
-  const isPageRegion = !currentRegion || currentRegion.toLowerCase() === initialRegion?.toLowerCase();
-  // Also hidden while the dropdown navigates to another category
-  const pageComparison = isPageRegion && category === initialCategory ? comparison : null;
   const [isValidating, setIsValidating] = useState(false);
 
   // Track page load
@@ -360,14 +351,11 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
           : "none",
       });
 
-      // AuthProvider already shows why a blocked sign-in was refused
-      if (!blockedSignInMessage(error)) {
-        setAlert({
-          open: true,
-          message: "Failed to sign in. Please try again.",
-          severity: "error",
-        });
-      }
+      setAlert({
+        open: true,
+        message: "Failed to sign in. Please try again.",
+        severity: "error",
+      });
     }
   };
 
@@ -419,7 +407,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
         <Header />
-        <Container component="main" id="main" sx={{ py: 4, flexGrow: 1 }}>
+        <Container component="main" sx={{ py: 4, flexGrow: 1 }}>
           <Alert severity="error">
             Error loading categories. Please try again later.
           </Alert>
@@ -441,13 +429,13 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
       >
         <Header />
 
-        <Container component="main" id="main" sx={{ py: 4, flexGrow: 1 }}>
+        <Container component="main" sx={{ py: 4, flexGrow: 1 }}>
           <Typography
             variant="h4"
             component="h1"
             sx={{
               fontWeight: "bold",
-              mb: pageComparison ? 1 : 4,
+              mb: 4,
               fontSize: { xs: "1.75rem", sm: "2.125rem" },
             }}
           >
@@ -455,10 +443,6 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
               ? "Newly Added Credit Cards"
               : category ? `Best Credit Cards for ${category}` : "Top Cards by Category"}
           </Typography>
-
-          {pageComparison && (
-            <Typography sx={{ color: "text.secondary", mb: 4 }}>{pageComparison.summary}</Typography>
-          )}
 
           <Select
             inputProps={{ "aria-label": "Payment category" }}
@@ -477,38 +461,6 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
               </MenuItem>
             ))}
           </Select>
-
-          {/* Index page: plain links, since the dropdown gives crawlers nothing to follow */}
-          {!category && isPageRegion && categoryLinks.length > 0 && (
-            <Box
-              component="ul"
-              sx={{
-                listStyle: "none",
-                p: 0,
-                m: 0,
-                display: "grid",
-                gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" },
-                gap: 2,
-              }}
-            >
-              {categoryLinks.map(({ name, url, topPick }) => (
-                <Box
-                  component="li"
-                  key={url}
-                  sx={{ p: 2, borderRadius: 2, border: "1px solid", borderColor: "divider" }}
-                >
-                  <MuiLink component={Link} href={url} underline="hover" sx={{ fontWeight: 600 }}>
-                    {name}
-                  </MuiLink>
-                  {topPick && (
-                    <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
-                      Top pick: {topPick}
-                    </Typography>
-                  )}
-                </Box>
-              ))}
-            </Box>
-          )}
 
           {isLoading ? (
             <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
@@ -541,8 +493,6 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
               )}
             </>
           )}
-
-          <CardComparisonTable comparison={pageComparison} />
         </Container>
 
         <SignInDialog

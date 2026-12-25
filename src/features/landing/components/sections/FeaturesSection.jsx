@@ -45,7 +45,6 @@ const FeaturesSection = ({ cardBg = "background.paper" }) => {
       <Container maxWidth="lg">
         <Typography
           variant="h3"
-          component="h2"
           align="center"
           gutterBottom
           sx={{

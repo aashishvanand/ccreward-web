@@ -18,7 +18,6 @@ import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
 import CalculatorForm from "./CalculatorForm";
 import AddToMyCardsButton from "../../cards/components/AddToMyCardsButton";
-import { addCardErrorMessage } from "../../cards/addCardErrors";
 import QuickCardSelector from "@/shared/components/ui/QuickCardSelector";
 import { ReportMissingButton, ReportIncorrectButton } from "@/shared/components/ui/ReportButtons";
 import FeedbackButtons from "@/shared/components/ui/FeedbackButtons";
@@ -32,14 +31,10 @@ import CalculationResults from "./CalculationResults";
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import UsageRemainingBadge from "@/shared/components/ui/UsageRemainingBadge";
-import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
-import SignInGate from "@/shared/components/auth/SignInGate";
-import SignInDialog from "@/shared/components/auth/SignInDialog";
 import dynamic from "next/dynamic";
 const Confetti = dynamic(() => import("react-confetti"), { ssr: false });
 import ReferralButton from "./ReferralButton";
 import { useRegion } from "@/core/providers/RegionContext";
-import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { m } from "framer-motion";
 import {
   useAnalytics,
@@ -70,9 +65,7 @@ const pageVariants = {
 function Calculator() {
   const theme = useTheme();
   const { region, isInitialized, isLoading } = useRegion();
-  const { user, isAuthenticated, loading, signInWithGoogle, signInWithApple } = useAuth();
-  const [signInOpen, setSignInOpen] = useState(false);
-  const [limitOpen, setLimitOpen] = useState(false);
+  const { user, isAuthenticated, loading } = useAuth();
   const [userCards, setUserCards] = useState([]);
   const [isFetchingUserData, setIsFetchingUserData] = useState(true);
   const [isCalculating, setIsCalculating] = useState(false);
@@ -89,7 +82,7 @@ function Calculator() {
     useState(false);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
 
-  const { remaining, limit, canUse } =
+  const { remaining, limit, canUse, limitMessage } =
     useUsageLimit(RateLimitedFeature.CALCULATOR);
 
   const {
@@ -112,7 +105,6 @@ function Calculator() {
   const [calculationId, setCalculationId] = useState(null);
   const [calculationPerformed, setCalculationPerformed] = useState(false);
   const lastCalculationInputs = useRef(null);
-  const startRequest = useRegionRequests();
   const { trackButtonClick, trackFeatureUsage, trackConversion } =
     useAnalytics();
   const { recordCustomMetric } = usePagePerformance("calculator");
@@ -125,21 +117,18 @@ function Calculator() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
     const fetchUserCards = async () => {
       if (user) {
         setIsFetchingUserData(true);
         try {
-          const fetchedCards = await getUserCards(region.toLowerCase());
-          if (cancelled) return;
+          const fetchedCards = await getUserCards();
           setUserCards(fetchedCards);
           setError(null);
         } catch (err) {
-          if (cancelled) return;
           console.error("Error fetching cards:", err);
           setError("Failed to fetch user cards. Please try again later.");
         } finally {
-          if (!cancelled) setIsFetchingUserData(false);
+          setIsFetchingUserData(false);
         }
       } else {
         setIsFetchingUserData(false);
@@ -147,44 +136,28 @@ function Calculator() {
     };
 
     if (!loading) {
-      if (!user) {
-        setIsFetchingUserData(false);
-      } else if (region) {
+      if (!!user) {
         fetchUserCards();
+      } else {
+        setIsFetchingUserData(false);
       }
     }
-    return () => {
-      cancelled = true;
-    };
-  }, [user, loading, region]);
-
-  // The form clears itself on a region switch; the old country's result goes with it
-  useEffect(() => {
-    setCalculationResult(null);
-    setCalculationId(null);
-    setCalculationPerformed(false);
-    setIsCalculating(false);
-    lastCalculationInputs.current = null;
-  }, [region]);
+  }, [user, loading]);
 
   const handleAddCard = useCallback(async () => {
-    if (user && region) {
-      const isStale = startRequest();
+    if (user) {
       try {
-        const country = region.toLowerCase();
+        const country = localStorage.getItem('app-region')?.toLowerCase() || 'in';
         const apiPayload = {
           bank: selectedBank,
           cardName: selectedCard,
           country,
         };
         await addUserCard(apiPayload);
-        // After a region switch the list on screen is another country's
-        if (!isStale()) {
-          setUserCards((prevCards) => [
-            ...prevCards,
-            { ...apiPayload, id: `${selectedBank}_${selectedCard}` },
-          ]);
-        }
+        setUserCards((prevCards) => [
+          ...prevCards,
+          { ...apiPayload, id: `${selectedBank}_${selectedCard}` },
+        ]);
         setAlert({
           open: true,
           message: "Card added to your collection successfully!",
@@ -194,25 +167,12 @@ function Calculator() {
         console.error("Error adding card:", error);
         setAlert({
           open: true,
-          message: addCardErrorMessage(error),
+          message: error.message || "Failed to add card. Please try again.",
           severity: "error",
         });
       }
     }
-  }, [user, region, selectedBank, selectedCard, startRequest]);
-
-  // Loading problems in the form (banks, cards, questions, merchants). Stable: the form's
-  // effects depend on it.
-  const handleFormError = useCallback((message, severity = "error", source = "form") => {
-    setAlert({ open: true, message, severity, source });
-  }, []);
-
-  // The form is loading again: its earlier message no longer applies
-  const handleFormErrorClear = useCallback((source) => {
-    setAlert((current) =>
-      current.source === source ? { ...current, open: false } : current
-    );
-  }, []);
+  }, [user, selectedBank, selectedCard]);
 
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     handleBankChange(bank);
@@ -239,15 +199,13 @@ function Calculator() {
       return;
     }
 
-    // Results need an account: ask before calling the API instead of failing with a 401
-    if (!user) {
-      setSignInOpen(true);
-      return;
-    }
-
     // Usage limit guard
     if (!canUse) {
-      setLimitOpen(true);
+      setAlert({
+        open: true,
+        message: limitMessage,
+        severity: "warning",
+      });
       return;
     }
 
@@ -282,7 +240,6 @@ function Calculator() {
     }
 
     setIsCalculating(true);
-    const isStale = startRequest();
     try {
       const result = await calculateRewards({
         bank: selectedBank,
@@ -293,7 +250,6 @@ function Calculator() {
         answers: additionalInputs,
         country: region.toLowerCase(),
       });
-      if (isStale()) return;
 
       trackFormSubmission(true);
       trackConversion("reward_calculation", parseFloat(spentAmount));
@@ -319,13 +275,12 @@ function Calculator() {
         setHasCalculated(true);
       }
     } catch (error) {
-      if (isStale()) return;
       console.error("Error calculating rewards:", error);
       trackFormSubmission(false, error.message);
       recordCustomMetric("calculation_error", 1);
       handleCalculationError(error);
     } finally {
-      if (!isStale()) setIsCalculating(false);
+      setIsCalculating(false);
     }
   }, [
     spentAmount,
@@ -338,20 +293,14 @@ function Calculator() {
     isLoadingQuestions,
     region,
     canUse,
-    user,
-    startRequest,
+    limitMessage,
   ]);
 
   const handleCalculationError = (error) => {
-    if (error.limitReached) {
-      setLimitOpen(true);
-      return;
-    }
-
     let errorMessage = "Error calculating rewards. Please try again.";
     let severity = "error";
 
-    if (error.status === 429) {
+    if (error.message?.includes("too many requests")) {
       errorMessage =
         "You've made too many requests. Please take a break and try again later.";
       severity = "warning";
@@ -360,8 +309,6 @@ function Calculator() {
         error.response.data.error ||
         error.response.data.message ||
         error.response.data;
-    } else if (error.status) {
-      errorMessage = error.message;
     } else if (!error.response) {
       errorMessage = "Network error. Please check your connection.";
     }
@@ -402,7 +349,7 @@ function Calculator() {
         <Header />
 
         <Container
-          component="main" id="main"
+          component="main"
           maxWidth="lg"
           sx={{
             mt: 4,
@@ -420,8 +367,6 @@ function Calculator() {
             />
 
             <ErrorAlert message={error} onClose={() => setError(null)} />
-
-            <SignInGate action="calculate your rewards" feature={RateLimitedFeature.CALCULATOR} />
 
             {!loading && !isFetchingUserData && userCards.length > 0 ? (
               <Paper elevation={2} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 2 }}>
@@ -447,13 +392,6 @@ function Calculator() {
                 </Box>
               )}
 
-              <LimitReachedCard
-                feature={RateLimitedFeature.CALCULATOR}
-                open={limitOpen}
-                onDismiss={() => setLimitOpen(false)}
-                sx={{ mb: 2 }}
-              />
-
               {loading || isFetchingUserData ? (
                 <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
                   <CircularProgress />
@@ -476,8 +414,6 @@ function Calculator() {
                       onAdditionalInputChange={handleAdditionalInputChange}
                       onCalculate={handleCalculate}
                       onClear={handleClearAll}
-                      onError={handleFormError}
-                      onErrorClear={handleFormErrorClear}
                       isLoadingQuestions={isLoadingQuestions}
                       setIsLoadingQuestions={setIsLoadingQuestions}
                       isCalculating={isCalculating}
@@ -521,16 +457,6 @@ function Calculator() {
             </Paper>
           </Stack>
         </Container>
-        <SignInDialog
-          open={signInOpen}
-          onClose={() => setSignInOpen(false)}
-          onCancel={() => setSignInOpen(false)}
-          title="Sign in to see your rewards"
-          message="Your rewards for this spend show once you sign in. It keeps your cards in sync with the ccreward app."
-          onGoogleSignIn={() => signInWithGoogle().then(() => setSignInOpen(false), () => {})}
-          onAppleSignIn={() => signInWithApple().then(() => setSignInOpen(false), () => {})}
-        />
-
         <MissingBankCardForm
           open={missingFormOpen}
           onClose={() => setMissingFormOpen(false)}

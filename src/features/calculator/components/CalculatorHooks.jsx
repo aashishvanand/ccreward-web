@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback } from "react";
 import { getNativeCurrency } from "@/core/utils/currency";
 import { useRegion } from "@/core/providers/RegionContext";
 
@@ -12,18 +12,6 @@ export const useCardSelection = () => {
   const [spentAmount, setSpentAmount] = useState("");
   const [selectedCurrency, setSelectedCurrency] = useState(getNativeCurrency(region));
   const [additionalInputs, setAdditionalInputs] = useState({});
-
-  // The region is only known after the first render, and can change later. The previous
-  // region's own currency follows it; a foreign one the visitor picked (USD) stays.
-  const currencyRegionRef = useRef(region);
-  useEffect(() => {
-    const previousRegion = currencyRegionRef.current;
-    if (!region || previousRegion === region) return;
-    currencyRegionRef.current = region;
-    setSelectedCurrency((currency) =>
-      currency === getNativeCurrency(previousRegion) ? getNativeCurrency(region) : currency
-    );
-  }, [region]);
 
   const handleBankChange = useCallback((newBank) => {
     setSelectedBank(newBank);

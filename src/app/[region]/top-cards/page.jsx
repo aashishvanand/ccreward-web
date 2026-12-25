@@ -1,23 +1,20 @@
-import { regionName, regionStaticParams, regionAlternates } from '@/core/config/regions';
 import { Suspense } from 'react';
 import TopCardsPage from '@/features/top-cards/components/TopCardsPage';
 import { generateMetadata as generateMetadataHelper, pageMetadata, commonMetadata } from '@/shared/components/seo';
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
 
-import { bankDisplayName } from '@/core/utils/bankNames';
-import { categoryPath } from '@/core/utils/slug';
-import { serializeJsonLd } from '@/core/utils/jsonLd';
-import { topCardsJsonLd } from '@/features/top-cards/topCardsJsonLd';
 import { getTopCardsData as getData } from '@/features/top-cards/topCardsServerData';
 
-// Unknown regions (/us/howto, /IN/top-cards) are 404s, not duplicate pages
-export const dynamicParams = false;
-
-export const generateStaticParams = regionStaticParams;
+export async function generateStaticParams() {
+    return [
+        { region: 'in' },
+        { region: 'sg' },
+    ];
+}
 
 export async function generateMetadata({ params }) {
     const { region } = await params;
-    const countryName = regionName(region);
+    const countryName = region.toLowerCase() === 'sg' ? 'Singapore' : 'India';
 
     let title = `Top Credit Cards in ${countryName} - Compare Best Rewards Cards`;
     let description = `Discover and compare the best credit cards in ${countryName}. Find cards with the highest rewards, cashback, and benefits for your spending habits.`;
@@ -27,39 +24,26 @@ export async function generateMetadata({ params }) {
         title,
         description,
         path: `/${region}/top-cards`,
-        alternateLanguages: regionAlternates((slug) => `/${slug}/top-cards`, commonMetadata.baseUrl),
+        alternateLanguages: {
+            'en-IN': `${commonMetadata.baseUrl}/in/top-cards`,
+            'en-SG': `${commonMetadata.baseUrl}/sg/top-cards`,
+        },
     });
 }
 
 export default async function TopCards({ params }) {
     const { region } = await params;
 
-    const countryName = regionName(region);
-    const { categories, images } = getData(region);
+    // Ensure accurate region passing
+    const targetRegion = region || 'in';
 
-    // "Newly Added" is sorted by date, so its first card isn't a top pick
-    const categoryLinks = Object.entries(categories).map(([name, { cards: [top] }]) => ({
-        name,
-        url: categoryPath(region, name),
-        topPick: top && name !== 'Newly Added' ? `${bankDisplayName(top.bank)} ${top.cardName}` : null,
-    }));
+    const { categories, images } = getData(targetRegion.toLowerCase());
 
     return (
-        <>
-            <script
-                type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: serializeJsonLd(topCardsJsonLd(region, countryName, categories)) }}
-            />
         <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
             <PerformanceWrapper name="top_cards_page">
-                <TopCardsPage
-                    initialCategories={categories}
-                    initialCardImages={images}
-                    initialRegion={region}
-                    categoryLinks={categoryLinks}
-                />
+                <TopCardsPage initialCategories={categories} initialCardImages={images} initialRegion={targetRegion} />
             </PerformanceWrapper>
         </Suspense>
-        </>
     );
 }
