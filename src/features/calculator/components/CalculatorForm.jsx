@@ -24,6 +24,7 @@ import { debounce } from "@/core/utils/functions";
 import PropTypes from "prop-types";
 import { useSearchParams } from "next/navigation";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useAuth } from "@/core/providers/AuthContext";
 
 const CalculatorForm = ({
   selectedBank,
@@ -46,6 +47,10 @@ const CalculatorForm = ({
 }) => {
   const theme = useTheme();
   const { region, isInitialized } = useRegion(); // Add isInitialized from RegionContext
+  const { user } = useAuth();
+  // Requests outlive a render; read the current account
+  const userRef = useRef(user);
+  userRef.current = user;
   const previousRegion = useRef(null);
   const [banks, setBanks] = useState([]);
   const [cards, setCards] = useState([]);
@@ -73,6 +78,8 @@ const CalculatorForm = ({
       onCardChange("");
       setCards([]);
       setCardQuestions(null);
+      onMccChange(null); // or the hidden merchant would still count in a calculation
+      setMccOptions([]);
       clearMccSearch();
     }
     loadBanks();
@@ -240,7 +247,7 @@ const CalculatorForm = ({
       console.error("Error fetching card questions:", error);
       setCardQuestions(null);
       // Signed out, the panel above the form already asks to sign in
-      if (error.status !== 401) {
+      if (error.status !== 401 || userRef.current) {
         onError?.("Failed to load this card's questions. Please try again.");
       }
     }
@@ -277,7 +284,9 @@ const CalculatorForm = ({
           } else {
             setMccOptions([]);
             // Signed out, the panel above the form already asks to sign in
-            if (error.status !== 401) onError?.(error.message, "error", "mcc");
+            if (error.status !== 401 || userRef.current) {
+              onError?.(error.message, "error", "mcc");
+            }
           }
           setIsLoadingMcc(false);
         }

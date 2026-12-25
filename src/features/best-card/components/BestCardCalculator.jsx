@@ -244,6 +244,12 @@ const BestCardCalculator = () => {
     setLastCalculationParams(null);
     setIsCalculated(false);
     setIsLoading(false);
+    // The old country's merchant, search and message go too
+    setSelectedMcc(null);
+    setMccInputValue("");
+    setMccOptions([]);
+    debouncedFetchMCC("", startMccSearch());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only on a region switch
   }, [region]);
 
   // Enhanced user cards fetching with analytics
@@ -321,6 +327,9 @@ const BestCardCalculator = () => {
 
   // Only the latest merchant search may change the page
   const latestMccSearch = useRef(0);
+  // The debounced search outlives a render; read the current account
+  const userRef = useRef(user);
+  userRef.current = user;
 
   // Drops a running merchant search and the message left by an earlier one
   const startMccSearch = () => {
@@ -363,7 +372,7 @@ const BestCardCalculator = () => {
           setMccOptions([]);
           setIsLoadingMcc(false);
           // Signed out, the panel above the form already asks to sign in
-          if (error.status !== 401) {
+          if (error.status !== 401 || userRef.current) {
             setAlert({
               open: true,
               message: error.message,

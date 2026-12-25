@@ -635,7 +635,6 @@ const logSearchQuery = (query, results = []) => {
     if (searchTrace) {
         setTimeout(() => {
             stopPerformanceTrace(searchTrace, {
-                search_term: query.substring(0, 50),
                 results_count: results.length
             });
         }, 100);
@@ -676,9 +675,9 @@ const logCalculation = (calculationData = {}) => {
 
     if (calculationTrace) {
         setTimeout(() => {
+            // Timing data only: what the visitor typed doesn't belong in Firebase Performance
             stopPerformanceTrace(calculationTrace, {
                 calculation_type: calculationData.type || 'rewards_calculation',
-                amount: calculationData.amount || 0,
                 card_count: calculationData.cardCount || 0
             });
         }, 100);
