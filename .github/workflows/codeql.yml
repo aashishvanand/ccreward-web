@@ -6,6 +6,9 @@ on:
     branches: [ "dev", "prod" ]
   schedule:
     - cron: '41 15 * * 6'
+permissions:
+  contents: read
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
