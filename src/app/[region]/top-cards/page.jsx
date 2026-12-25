@@ -5,7 +5,9 @@ import { generateMetadata as generateMetadataHelper, pageMetadata, commonMetadat
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
 
 import { bankDisplayName } from '@/core/utils/bankNames';
-import { categoryPath } from '@/core/utils/slug';
+import { categoryPath, collectionPath } from '@/core/utils/slug';
+import { CARD_SUMMARIES } from '@/core/data/cardSummaries';
+import { getCollections } from '@/features/card-collections/collections';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
 import { topCardsJsonLd } from '@/features/top-cards/topCardsJsonLd';
 import { getTopCardsData as getData } from '@/features/top-cards/topCardsServerData';
@@ -44,6 +46,12 @@ export default async function TopCards({ params }) {
         topPick: top && name !== 'Newly Added' ? `${bankDisplayName(top.bank)} ${top.cardName}` : null,
     }));
 
+    const featureLinks = getCollections(CARD_SUMMARIES[region]).map(({ slug, name, cards }) => ({
+        name,
+        url: collectionPath(region, slug),
+        count: cards.length,
+    }));
+
     return (
         <>
             <script
@@ -57,6 +65,7 @@ export default async function TopCards({ params }) {
                     initialCardImages={images}
                     initialRegion={region}
                     categoryLinks={categoryLinks}
+                    featureLinks={featureLinks}
                 />
             </PerformanceWrapper>
         </Suspense>

@@ -3,7 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { bankPath, cardPath, categoryPath } from '../src/core/utils/slug.js';
+import { bankPath, cardPath, categoryPath, collectionPath } from '../src/core/utils/slug.js';
+import { getCollections } from '../src/features/card-collections/collections.js';
 import { resolveCategories } from '../src/features/top-cards/resolveCategories.js';
 import { REGION_SLUGS as REGIONS } from '../src/core/config/regions.js';
 import { TOOL_SLUGS } from '../src/features/tools/toolSlugs.js';
@@ -124,6 +125,13 @@ function generateSitemap() {
                 cards: category.cards,
                 facts: category.cards.map((c) => comparedFactsFor(c.bank, c.cardName)),
             });
+        }
+
+        // Cards that share a fact (no annual fee, ...)
+        for (const { slug, cards } of getCollections([...summaries.values()])) {
+            addDataUrl(collectionPath(region, slug), cards.map((c) => ({
+                bank: c.bank, cardName: c.cardName, facts: comparedFactsFor(c.bank, c.cardName),
+            })));
         }
 
         // Bank & card pages
