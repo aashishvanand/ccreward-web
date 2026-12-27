@@ -139,8 +139,8 @@ const BillingDates = ({ cards, uid, region, onAddStatementDay }) => {
             <Button
               variant="contained"
               startIcon={<CalendarIcon />}
-              onClick={async () => {
-                const owner = `${await accountTag(uid)}_${region}`;
+              onClick={() => {
+                const owner = `${accountTag(uid)}_${region}`;
                 downloadCalendar(billsCalendar(bills.map(({ card }) => ({ card, dueDays: dueDaysOf(card) })), owner, today));
               }}
             >

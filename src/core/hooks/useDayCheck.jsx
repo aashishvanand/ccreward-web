@@ -2,9 +2,10 @@
 
 import { useEffect, useRef } from "react";
 
+// A second past midnight: a timer that fires slightly early would still see the old day
 const untilMidnight = () => {
   const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1) - now;
 };
 
 /**
@@ -25,7 +26,11 @@ export const useDayCheck = (check) => {
     };
     wait();
     const checkVisible = () => {
-      if (document.visibilityState === "visible") latest.current();
+      if (document.visibilityState !== "visible") return;
+      latest.current();
+      // The sleep also delayed the timer
+      clearTimeout(timer);
+      wait();
     };
     document.addEventListener("visibilitychange", checkVisible);
     window.addEventListener("focus", checkVisible);

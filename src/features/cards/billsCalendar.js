@@ -28,11 +28,12 @@ const fold = (line) => {
 
 /**
  * Tells accounts apart in event ids without naming them: two people with the same card can add
- * their files to one shared calendar.
+ * their files to one shared calendar. A plain hash (DJB2): crypto.subtle is missing on http pages.
  */
-export const accountTag = async (uid) => {
-    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(uid));
-    return [...new Uint8Array(hash).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+export const accountTag = (uid) => {
+    let hash = 5381;
+    for (const character of uid) hash = (hash * 33) ^ character.codePointAt(0);
+    return (hash >>> 0).toString(16).padStart(8, '0');
 };
 
 /** bills: [{ card, dueDays }]. owner: the account's tag and country. today: from calendarDay. */
