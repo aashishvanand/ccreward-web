@@ -13,9 +13,12 @@ const cardKey = ({ region, bank, cardName }) => `${region}|${bank}|${cardName}`.
 export const currentMonth = (today = new Date()) =>
     `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
+/** The choices as text: "Yes" can come to mean another amount while its value stays the same. */
+const optionsText = ({ options }) => JSON.stringify((options ?? []).map(({ label, value }) => [label, value]));
+
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** This month's { [card key]: { [question name]: { type, label, value } } }. */
+/** This month's { [card key]: { [question name]: { type, label, options, value } } }. */
 const loadMonth = (uid) => {
     try {
         const saved = JSON.parse(safeGetItem(storageKey(uid)));
@@ -45,17 +48,19 @@ export const askedAnswers = (questions, answers, mcc) => {
 };
 
 /**
- * { [question name]: value } for the saved answers that still fit: the same question is asked and
- * still offers that option.
+ * { [question name]: value } for the saved answers that still fit: the same question is asked, with
+ * the same options.
  */
 export const loadCardAnswers = (uid, card, questions) => {
     if (!uid) return {};
     const saved = loadMonth(uid)[cardKey(card)];
     if (!isObject(saved)) return {};
     const answers = {};
-    for (const { name, type, label, options } of questions) {
+    for (const question of questions) {
+        const { name, type, label, options } = question;
         const answer = Object.hasOwn(saved, name) ? saved[name] : null;
         if (!answer || answer.type !== type || answer.label !== label) continue;
+        if (answer.options !== optionsText(question)) continue;
         // The option as it's sent now
         const option = options?.find(({ value }) => String(value) === String(answer.value));
         if (option) answers[name] = option.value;
@@ -72,7 +77,9 @@ export const saveCardAnswer = (uid, card, question, value) => {
     const cards = loadMonth(uid);
     const { [question.name]: _old, ...answers } = cards[cardKey(card)] ?? {};
     if (value !== null && value !== undefined && value !== '') {
-        answers[question.name] = { type: question.type, label: question.label, value };
+        answers[question.name] = {
+            type: question.type, label: question.label, options: optionsText(question), value,
+        };
     }
     safeSetItem(storageKey(uid), JSON.stringify({
         month: currentMonth(),

@@ -5,7 +5,7 @@
  */
 
 // ISO 4217 numbers, which EMVCo uses instead of letters
-const CURRENCY_BY_NUMBER = { 356: 'INR', 702: 'SGD', 840: 'USD', 978: 'EUR', 826: 'GBP' };
+const CURRENCY_BY_NUMBER = new Map([['356', 'INR'], ['702', 'SGD'], ['840', 'USD'], ['978', 'EUR'], ['826', 'GBP']]);
 
 /** EMVCo fields: 2 digits of tag, 2 of length, then the value, repeated. */
 const parseTags = (text) => {
@@ -48,7 +48,7 @@ export const parsePaymentQr = (text) => {
             name: present(tags['59']),
             mcc: toMcc(tags['52']),
             amount: toAmount(tags['54']),
-            currency: CURRENCY_BY_NUMBER[tags['53']] ?? null,
+            currency: CURRENCY_BY_NUMBER.get(tags['53']) ?? null,
             country: present(tags['58'])?.toUpperCase() ?? null,
         };
     }

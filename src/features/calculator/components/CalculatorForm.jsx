@@ -116,7 +116,7 @@ const CalculatorForm = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedBank, selectedCard, isInitialized]);
+  }, [selectedBank, selectedCard, isInitialized, user?.uid]); // questions need an account, and saved answers belong to one
 
   // URL parameter handling - now respects region initialization
   useEffect(() => {

@@ -43,7 +43,7 @@ const QrPictureReader = () => {
     const [isOver, setIsOver] = useState(false);
     const [message, setMessage] = useState('');
     const [merchant, setMerchant] = useState(null); // from parsePaymentQr, with an mcc
-    const [category, setCategory] = useState(null); // { mcc, name }
+    const [category, setCategory] = useState(null); // { mcc, region, name }
     const inputRef = useRef(null);
     // Only the latest picture may change the page
     const latest = useRef(0);
@@ -88,17 +88,18 @@ const QrPictureReader = () => {
 
     const mcc = merchant?.mcc;
     useEffect(() => {
-        if (!mcc || !user) return undefined;
+        if (!mcc || !user || !region) return undefined;
         const controller = new AbortController();
         fetchMCC(mcc, controller.signal).then(
             (options) => {
                 const match = Array.isArray(options) && options.find((option) => option.mcc === mcc);
-                if (match && !controller.signal.aborted) setCategory({ mcc, name: match.name });
+                if (match && !controller.signal.aborted) setCategory({ mcc, region, name: match.name });
             },
             () => {} // the code itself is what matters
         );
         return () => controller.abort();
-    }, [mcc, user]);
+    }, [mcc, user, region]);
+    const categoryName = category?.mcc === mcc && category?.region === region ? category?.name : null;
 
     const handleDrop = (event) => {
         event.preventDefault();
@@ -175,7 +176,7 @@ const QrPictureReader = () => {
                         <Typography variant="h6" component="p">{merchant.name ?? 'Merchant'}</Typography>
                         <Typography>
                             Category code: <strong>{merchant.mcc}</strong>
-                            {category?.mcc === merchant.mcc && ` (${category.name})`}
+                            {categoryName && ` (${categoryName})`}
                         </Typography>
                         {merchant.amount && <Typography>Amount: {formatAmount(merchant)}</Typography>}
                     </Box>

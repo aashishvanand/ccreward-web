@@ -50,6 +50,7 @@ import SignInGate from "@/shared/components/auth/SignInGate";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useAccountLeft } from "@/core/hooks/useAccountLeft";
 import { useNewMonth } from "@/core/hooks/useNewMonth";
 import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { askedAnswers, isQuestionAsked, loadCardAnswers, saveCardAnswer } from "@/core/utils/cardAnswers";
@@ -161,6 +162,17 @@ const BestCardCalculator = () => {
       ? rankingByMiles
       : rankingByValue;
 
+  const forgetAnswers = () => {
+    setAdditionalInputs({});
+    setSavedNames({});
+  };
+  useAccountLeft(user?.uid, forgetAnswers);
+  // "This month" answers no longer hold
+  const checkNewMonth = useNewMonth(forgetAnswers);
+
+  // The category code in the link, until it's looked up or the visitor picks their own
+  const linkedMcc = useRef(null);
+
   // Handle URL parameters for deep linking
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -179,22 +191,34 @@ const BestCardCalculator = () => {
       setSelectedCurrency(currencyParam.toUpperCase());
     }
 
-    if (mccParam && !selectedMcc) {
-      const searchMcc = async () => {
-        try {
-          const mccData = await fetchMCC(mccParam);
-          if (mccData && mccData.length > 0) {
-            const exactMatch = mccData.find((m) => m.mcc === mccParam) || mccData[0];
-            setSelectedMcc(exactMatch);
-            setMccInputValue(`${exactMatch.mcc} - ${exactMatch.name}`);
-          }
-        } catch (error) {
-          console.error("Error fetching MCC from URL param:", error);
-        }
-      };
-      searchMcc();
-    }
+    linkedMcc.current = mccParam;
   }, []);
+
+  // The lookup needs an account and a region, which can both come after the page opens
+  useEffect(() => {
+    const code = linkedMcc.current;
+    if (!code || !user || !region) return undefined;
+    const controller = new AbortController();
+    const fillIn = (options) => {
+      if (controller.signal.aborted || linkedMcc.current !== code) return;
+      linkedMcc.current = null;
+      const match = Array.isArray(options) && options.find((option) => option.mcc === code);
+      if (match) {
+        setSelectedMcc(match);
+        setMccInputValue(`${match.mcc} - ${match.name}`);
+      } else {
+        // Without it the comparison would quietly ignore the merchant
+        setAlert({
+          open: true,
+          message: "We couldn't fill in the merchant from your link. Search for it in the form.",
+          severity: "warning",
+          source: "mcc",
+        });
+      }
+    };
+    fetchMCC(code, controller.signal).then(fillIn, () => fillIn(null));
+    return () => controller.abort();
+  }, [user, region]);
 
   // Track page load and initialization
   useEffect(() => {
@@ -452,7 +476,8 @@ const BestCardCalculator = () => {
     }
   };
 
-  const handleMccInputChange = (event, newValue) => {
+  const handleMccInputChange = (event, newValue, reason) => {
+    if (reason === "input") linkedMcc.current = null;
     setMccInputValue(newValue);
 
     trackFieldInteraction("mcc_search", "input_change");
@@ -515,13 +540,14 @@ const BestCardCalculator = () => {
       calculation_amount: parseFloat(spentAmount),
     });
 
+    const inputs = checkNewMonth() ? {} : additionalInputs;
     const answers = {};
     const questions = questionsByCard(cardQuestions);
     const cards = userCards
       .filter((card) => card.bank && card.cardName)
       .map((card) => {
         const cardKey = `${card.bank} - ${card.cardName}`;
-        const cardAnswers = askedAnswers(questions[cardKey] ?? [], additionalInputs[cardKey] ?? {}, selectedMcc?.mcc);
+        const cardAnswers = askedAnswers(questions[cardKey] ?? [], inputs[cardKey] ?? {}, selectedMcc?.mcc);
 
         if (Object.keys(cardAnswers).length > 0) {
           const nonEmptyAnswers = Object.entries(cardAnswers).reduce(
@@ -671,6 +697,7 @@ const BestCardCalculator = () => {
     user,
     canUse,
     startRequest,
+    checkNewMonth,
   ]);
 
   const handleCalculationError = (error) => {
@@ -734,6 +761,7 @@ const BestCardCalculator = () => {
   const handleAdditionalInputChange = useCallback(
     (cardKey, inputKey, value, question) => {
       trackFieldInteraction("advanced_input", "change");
+      checkNewMonth(); // or a later check would take this answer for last month's
       saveCardAnswer(user?.uid, { region, bank: question.bank, cardName: question.cardName }, question, value);
       setSavedNames((prev) => ({
         ...prev,
@@ -748,14 +776,8 @@ const BestCardCalculator = () => {
         },
       }));
     },
-    [trackFieldInteraction, user, region]
+    [trackFieldInteraction, user, region, checkNewMonth]
   );
-
-  // "This month" answers no longer hold
-  useNewMonth(() => {
-    setAdditionalInputs({});
-    setSavedNames({});
-  });
 
   // Cards with a question for the selected merchant
   const askedCards = Object.entries(questionsByCard(cardQuestions)).filter(([cardKey, questions]) =>
@@ -1015,6 +1037,7 @@ const BestCardCalculator = () => {
                   <Button
                     variant="outlined"
                     onClick={() => {
+                      linkedMcc.current = null;
                       setSelectedMcc(null);
                       setSpentAmount("");
                       setSelectedCurrency(getNativeCurrency(region));
