@@ -61,18 +61,20 @@ const MilestonesTable = ({ uid, region }) => {
   const [announcement, setAnnouncement] = useState("");
 
   useEffect(() => {
-    let cancelled = false;
+    // Stops the load when the account or country changes, so one account's cards are never
+    // sent under another's sign-in
+    const controller = new AbortController();
+    const { signal } = controller;
     const load = async () => {
       const cards = (await getUserCardsShared(uid, region)).filter((card) => card.bank && card.cardName);
-      const results = cards.length ? await fetchGoalsForCards(cards, region.toLowerCase()) : [];
-      if (!cancelled) setRows(buildMilestoneRows(cards, results, bankDisplayName));
+      if (signal.aborted) return;
+      const results = cards.length ? await fetchGoalsForCards(cards, region.toLowerCase(), signal) : [];
+      if (results && !signal.aborted) setRows(buildMilestoneRows(cards, results, bankDisplayName));
     };
     load().catch((err) => {
-      if (!cancelled) setError(err.message || "Couldn't load your milestones. Please try again.");
+      if (!signal.aborted) setError(err.message || "Couldn't load your milestones. Please try again.");
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [uid, region, attempt]);
 
   if (error) {
@@ -114,7 +116,7 @@ const MilestonesTable = ({ uid, region }) => {
     );
   }
 
-  const digits = amountInput.replaceAll(",", "");
+  const digits = amountInput.replace(/,/g, "");
   const maxAmount = digits ? Number(digits) : null;
   const filtered = Boolean(period) || maxAmount !== null;
   const shown = selectRows(rows, { period, maxAmount, ...sort });
@@ -199,7 +201,12 @@ const MilestonesTable = ({ uid, region }) => {
                       direction={active && sort.direction === "descending" ? "desc" : "asc"}
                       onClick={() => handleSort(column)}
                       aria-description="Sortable"
-                      sx={{ font: "inherit", minHeight: 24 }}
+                      sx={{
+                        font: "inherit",
+                        minHeight: 24,
+                        // MUI removes the browser's own focus outline
+                        "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2, borderRadius: 0.5 },
+                      }}
                     >
                       {column.label}
                     </TableSortLabel>

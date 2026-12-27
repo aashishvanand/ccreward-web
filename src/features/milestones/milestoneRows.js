@@ -34,7 +34,7 @@ export const buildMilestoneRows = (cards, results, displayBank) =>
         amount: Number.isFinite(goal.spendsNeeded) ? goal.spendsNeeded : null,
         period: goal.period ?? null,
         only,
-        excluded: goal.excludedMCCs ?? [],
+        excluded: [...new Set(goal.excludedMCCs ?? [])],
       };
     });
   });

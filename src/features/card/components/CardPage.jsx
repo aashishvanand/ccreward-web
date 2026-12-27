@@ -595,8 +595,12 @@ const CardPage = ({ bankName, cardName, country, facts = [] }) => {
 
   const domesticLounge = loungeAccess(data?.airportLoungeAccess?.domestic, "Domestic airport lounges");
   const internationalLounge = loungeAccess(data?.airportLoungeAccess?.international, "International airport lounges");
-  const railwayLounge = accessOrFact(data?.railwayLoungeAccess, "Railway lounges");
-  const golf = accessOrFact(data?.golfAccess, "Golf");
+  const railwayAccess = accessOrFact(data?.railwayLoungeAccess, "Railway lounges");
+  const golfAccess = accessOrFact(data?.golfAccess, "Golf");
+  // "None" isn't a perk, but the public page says so: it goes in a line of its own
+  const railwayLounge = railwayAccess === "None" ? null : railwayAccess;
+  const golf = golfAccess === "None" ? null : golfAccess;
+  const notIncluded = [railwayAccess === "None" && "railway lounges", golfAccess === "None" && "golf"].filter(Boolean);
   const hasOtherPerks =
     isAccessAvailable(railwayLounge) || isAccessAvailable(golf) || isAccessAvailable(data?.limoAccess);
 
@@ -948,6 +952,11 @@ const CardPage = ({ bankName, cardName, country, facts = [] }) => {
                     </Box>
                   </Grid>
                 </Grid>
+                {notIncluded.length > 0 && (
+                  <Typography variant="body2" sx={{ color: "text.secondary", mt: 2 }}>
+                    Not included: {notIncluded.join(", ")}
+                  </Typography>
+                )}
               </Paper>
 
               {/* ============================================================ */}

@@ -711,23 +711,26 @@ const GOALS_BATCH_SIZE = 50;
 
 // Fetch the goals of many cards at once. Returns one entry per card, in the same order:
 // { goals, error }. error is set for a card the API doesn't know; the others still load.
-export const fetchGoalsForCards = async (cards, country) => {
-    const batches = [];
-    for (let i = 0; i < cards.length; i += GOALS_BATCH_SIZE) {
-        batches.push(cards.slice(i, i + GOALS_BATCH_SIZE).map(({ bank, cardName }) => ({ bank, cardName })));
-    }
+// Returns null when the caller cancelled it. Cancel it when the account changes: a request is
+// signed as whoever is signed in when it's sent, and these are one account's cards.
+export const fetchGoalsForCards = async (cards, country, signal) => {
+    const byCard = new Map();
     try {
-        const responses = await Promise.all(
-            batches.map((batch) => api.post('/v4/goals', { cards: batch, country }, { params: { country } }))
-        );
-        const byCard = new Map(
-            responses.flatMap(({ data }) => data).map((entry) => [`${entry.bank}|${entry.cardName}`, entry])
-        );
+        // One at a time: Turnstile tokens are handed out in turn, and waiting for one counts
+        // towards the request's timeout
+        for (let i = 0; i < cards.length; i += GOALS_BATCH_SIZE) {
+            const batch = cards.slice(i, i + GOALS_BATCH_SIZE).map(({ bank, cardName }) => ({ bank, cardName }));
+            const { data } = await api.post('/v4/goals', { cards: batch, country }, { params: { country }, signal });
+            // An empty or odd answer is a failure, not cards that couldn't be found
+            if (!Array.isArray(data)) throw new ApiError('Unexpected goals response');
+            data.forEach((entry) => byCard.set(`${entry?.bank}|${entry?.cardName}`, entry));
+        }
         return cards.map(({ bank, cardName }) => {
             const entry = byCard.get(`${bank}|${cardName}`);
             return { goals: entry?.goals ?? [], error: entry ? entry.error ?? null : 'Missing' };
         });
     } catch (error) {
+        if (error.cancelled) return null;
         try {
             return handleApiError(error);
         } catch (shown) {
