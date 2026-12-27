@@ -26,15 +26,24 @@ const fold = (line) => {
     return folded;
 };
 
-/** bills: [{ card, dueDays }]. today: from calendarDay. */
-export const billsCalendar = (bills, region, today, now = new Date()) => {
+/**
+ * Tells accounts apart in event ids without naming them: two people with the same card can add
+ * their files to one shared calendar.
+ */
+export const accountTag = async (uid) => {
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(uid));
+    return [...new Uint8Array(hash).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
+/** bills: [{ card, dueDays }]. owner: the account's tag and country. today: from calendarDay. */
+export const billsCalendar = (bills, owner, today, now = new Date()) => {
     const stamp = now.toISOString().replace(/[-:]|\.\d+/g, '');
     const events = bills.flatMap(({ card, dueDays }) =>
         nextBills(card.billingDate, dueDays, today, BILLS_PER_CARD).flatMap(({ statement, due }) => {
             const title = escapeText(`${bankDisplayName(card.bank)} ${card.cardName} bill due`);
             const days = dueDays === 1 ? '1 day' : `${dueDays} days`;
             // By statement month: adding a newer file can update an event instead of repeating it
-            const id = encodeURIComponent(`${region}_${cardId(card)}_${dateText(statement).slice(0, 6)}`);
+            const id = encodeURIComponent(`${owner}_${cardId(card)}_${dateText(statement).slice(0, 6)}`);
             return [
                 'BEGIN:VEVENT',
                 `UID:bill-${id}@ccreward.app`,

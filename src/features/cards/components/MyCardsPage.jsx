@@ -93,6 +93,11 @@ function MyCardsPage() {
     severity: "info",
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // The account and country the cards on screen belong to
+  const cardsScope = useRef(null);
+  // Only the latest load may change the page
+  const latestLoad = useRef(0);
   const portfolioRef = useRef(null);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
@@ -126,7 +131,15 @@ function MyCardsPage() {
     recordCustomMetric("page_load_time", performance.now());
   }, []);
 
+  const userRef = useRef(user);
+  userRef.current = user;
+  const selectedRegion = useRef(region);
+  selectedRegion.current = region;
+
   const fetchUserCards = useCallback(async () => {
+    // Asked for before the account or country changed, e.g. after adding a card there
+    if (user?.uid !== userRef.current?.uid || region !== selectedRegion.current) return;
+    const load = ++latestLoad.current;
     if (!user) {
       setIsLoading(false);
       return;
@@ -140,8 +153,17 @@ function MyCardsPage() {
 
     try {
       setIsLoading(true);
+      setLoadFailed(false);
       const currentRegion = region;
+      const scope = `${user.uid}_${currentRegion}`;
+      if (cardsScope.current !== scope) {
+        // If this load fails, another country's cards must not stay: a change or a deletion
+        // would go to the wrong one
+        cardsScope.current = scope;
+        setCards([]);
+      }
       const fetchedCards = await getUserCards(currentRegion?.toLowerCase());
+      if (load !== latestLoad.current) return;
       const fetchDuration = performance.now() - startTime;
       setCards(fetchedCards);
       regionRef.current = currentRegion;
@@ -171,6 +193,8 @@ function MyCardsPage() {
         });
       }
     } catch (error) {
+      if (load !== latestLoad.current) return;
+      setLoadFailed(true);
       const fetchDuration = performance.now() - startTime;
       trackComponentError("cards_fetch_failed", {
         error_message: error.message,
@@ -181,7 +205,7 @@ function MyCardsPage() {
       console.error("❌ Error fetching cards:", error);
       showAlert("Error fetching cards. Please try again later.", "error");
     } finally {
-      setIsLoading(false);
+      if (load === latestLoad.current) setIsLoading(false);
     }
   }, [user, region, trackEvent, trackComponentError, recordCustomMetric]);
 
@@ -541,15 +565,15 @@ function MyCardsPage() {
   }, [cards.length, trackCustomEngagement]);
 
   useEffect(() => {
-  // Only track when cards length is 0 and user is authenticated
-  if (cards.length === 0 && user?.uid) {
+  // Only when the account really has no cards here, not while they load
+  if (cards.length === 0 && user?.uid && !isLoading && !loadFailed) {
     trackEvent("empty_portfolio_viewed", {
       user_id: user?.uid,
       is_new_user: isNewUser,
       region,
     });
   }
-}, [cards.length, user?.uid, isNewUser, region, trackEvent]);
+}, [cards.length, user?.uid, isLoading, loadFailed, isNewUser, region, trackEvent]);
 
 
   // Not in the list when the reload after adding failed or the country has changed
@@ -563,6 +587,14 @@ function MyCardsPage() {
       return (
         <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
           <CircularProgress />
+        </Box>
+      );
+    }
+    if (cards.length === 0 && loadFailed) {
+      return (
+        <Box sx={{ textAlign: "center", py: 8 }}>
+          <Typography sx={{ mb: 2 }}>We couldn&apos;t load your cards.</Typography>
+          <Button variant="contained" onClick={fetchUserCards}>Try again</Button>
         </Box>
       );
     }

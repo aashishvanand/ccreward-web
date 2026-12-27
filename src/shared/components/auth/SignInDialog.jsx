@@ -10,6 +10,7 @@ import {
   Button,
 } from '@mui/material';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
+import EmailSignInNote from './EmailSignInNote';
 import SignInButtons from './SignInButtons';
 import { BlockedSignInContext } from './blockedSignIn';
 
@@ -70,6 +71,7 @@ const SignInDialog = ({
           fullWidth
           size="large"
         />
+        <EmailSignInNote sx={{ textAlign: 'center', mt: 1 }} />
         {onCancel ? (
           <Button
             fullWidth

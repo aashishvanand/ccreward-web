@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -13,11 +13,12 @@ import {
   Typography,
 } from "@mui/material";
 import { CalendarMonth as CalendarIcon, ExpandMore as ExpandMoreIcon } from "@mui/icons-material";
+import { useDayCheck } from "@/core/hooks/useDayCheck";
 import { bankDisplayName } from "@/core/utils/bankNames";
 import { cardId } from "@/core/utils/cardValues";
 import { loadDueDays, MAX_DUE_DAYS, saveDueDays } from "@/core/utils/dueDays";
 import { calendarDay, daysUntil, upcomingDates } from "../billingDates";
-import { billsCalendar } from "../billsCalendar";
+import { accountTag, billsCalendar } from "../billsCalendar";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
@@ -31,18 +32,10 @@ const dateWithDays = (date, today) => {
 
 const cardLabel = ({ bank, cardName }) => `${bankDisplayName(bank)} ${cardName}`;
 
-/** Today, kept right on a page that is opened again on a later day. */
+/** Today, kept right on a page left open into a later day. */
 const useToday = () => {
   const [today, setToday] = useState(() => calendarDay());
-  useEffect(() => {
-    const check = () => setToday((shown) => (daysUntil(calendarDay(), shown) === 0 ? shown : calendarDay()));
-    document.addEventListener("visibilitychange", check);
-    window.addEventListener("focus", check);
-    return () => {
-      document.removeEventListener("visibilitychange", check);
-      window.removeEventListener("focus", check);
-    };
-  }, []);
+  useDayCheck(() => setToday((shown) => (daysUntil(calendarDay(), shown) === 0 ? shown : calendarDay())));
   return today;
 };
 
@@ -146,9 +139,10 @@ const BillingDates = ({ cards, uid, region, onAddStatementDay }) => {
             <Button
               variant="contained"
               startIcon={<CalendarIcon />}
-              onClick={() =>
-                downloadCalendar(billsCalendar(bills.map(({ card }) => ({ card, dueDays: dueDaysOf(card) })), region, today))
-              }
+              onClick={async () => {
+                const owner = `${await accountTag(uid)}_${region}`;
+                downloadCalendar(billsCalendar(bills.map(({ card }) => ({ card, dueDays: dueDaysOf(card) })), owner, today));
+              }}
             >
               Add to calendar
             </Button>
