@@ -18,10 +18,13 @@ import {
 import { Close as CloseIcon, CreditCard as CreditCardIcon, Delete as DeleteIcon } from "@mui/icons-material";
 import CardNetworkSelector from "./CardNetworkSelector";
 import CardDetailFields, { detailFieldId } from "./CardDetailFields";
-import { applyDetails, detailErrors, detailsToForm } from "../cardDetails";
+import { applyDetails, changedDetails, detailErrors, detailsToForm } from "../cardDetails";
 import { useRegion } from "@/core/providers/RegionContext";
 
-/** onSave resolves to false when the card couldn't be saved; the dialog then stays open. */
+/**
+ * onSave(card, changes) gets only the details changed here, a cleared one as null. It resolves to
+ * false when the card couldn't be saved; the dialog then stays open.
+ */
 const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
   const theme = useTheme();
   const { region } = useRegion();
@@ -56,11 +59,17 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
       document.getElementById(detailFieldId(firstInvalid))?.focus();
       return;
     }
+    const updated = applyDetails(cardDetails, form);
+    const changes = changedDetails(card, updated);
+    if (!Object.keys(changes).length) {
+      onClose();
+      return;
+    }
     const thisSession = session.current;
     setIsSaving(true);
     let saved = false;
     try {
-      saved = await onSave(applyDetails(cardDetails, form));
+      saved = await onSave(updated, changes);
     } finally {
       if (session.current === thisSession) {
         setIsSaving(false);

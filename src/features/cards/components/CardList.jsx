@@ -152,8 +152,8 @@ const CardList = ({ cards = [], onDeleteCard, onUpdateCard }) => {
     setDetailsModalOpen(true);
   };
 
-  const handleUpdateCard = (updatedCard) => {
-    return onUpdateCard?.(updatedCard);
+  const handleUpdateCard = (updatedCard, changes) => {
+    return onUpdateCard?.(updatedCard, changes);
   };
 
   const handleDeleteCard = (bank, cardName) => {
