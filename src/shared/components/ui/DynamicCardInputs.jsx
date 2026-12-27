@@ -83,7 +83,7 @@ const DynamicCardInputs = ({
     );
 
   const renderInput = (input) => {
-    if (!isQuestionAsked(input, currentInputs, selectedMcc?.mcc)) {
+    if (!isQuestionAsked(input, currentInputs, selectedMcc?.mcc, dynamicInputs)) {
       return null;
     }
 

@@ -759,7 +759,7 @@ const BestCardCalculator = () => {
 
   // Cards with a question for the selected merchant
   const askedCards = Object.entries(questionsByCard(cardQuestions)).filter(([cardKey, questions]) =>
-    questions.some((q) => isQuestionAsked(q, additionalInputs[cardKey] ?? {}, selectedMcc?.mcc))
+    questions.some((q) => isQuestionAsked(q, additionalInputs[cardKey] ?? {}, selectedMcc?.mcc, questions))
   );
   // Shown while the questions are folded away, because these answers count in the result
   const savedCount = askedCards.reduce(

@@ -12,9 +12,11 @@ const parseTags = (text) => {
     const tags = {};
     let at = 0;
     while (at + 4 <= text.length) {
-        const length = Number(text.slice(at + 2, at + 4));
-        const end = at + 4 + length;
-        if (!Number.isInteger(length) || end > text.length) break;
+        const length = text.slice(at + 2, at + 4);
+        // Digits only: "-4" would never move forward
+        if (!/^\d{2}$/.test(length)) break;
+        const end = at + 4 + Number(length);
+        if (end > text.length) break;
         tags[text.slice(at, at + 2)] = text.slice(at + 4, end);
         at = end;
     }

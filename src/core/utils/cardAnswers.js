@@ -25,17 +25,22 @@ const loadMonth = (uid) => {
     }
 };
 
-/** True when the question is asked for this merchant and these answers. */
-export const isQuestionAsked = (question, answers, mcc) => {
+/**
+ * True when the question is asked for this merchant and these answers. questions: all of the
+ * card's, because a follow-up isn't asked when the question it depends on isn't.
+ */
+export const isQuestionAsked = (question, answers, mcc, questions) => {
     const { applicableMCCs, dependsOn } = question;
     if (applicableMCCs?.length && !applicableMCCs.includes(mcc)) return false;
     if (!dependsOn) return true;
+    const parents = questions.filter(({ name }) => name === dependsOn.question);
+    if (parents.length && !parents.some((parent) => isQuestionAsked(parent, answers, mcc, questions))) return false;
     return dependsOn.question in answers && String(answers[dependsOn.question]) === String(dependsOn.value);
 };
 
 /** Only the answers whose question is on the page: a saved one for another merchant must not count. */
 export const askedAnswers = (questions, answers, mcc) => {
-    const asked = new Set(questions.filter((q) => isQuestionAsked(q, answers, mcc)).map((q) => q.name));
+    const asked = new Set(questions.filter((q) => isQuestionAsked(q, answers, mcc, questions)).map((q) => q.name));
     return Object.fromEntries(Object.entries(answers).filter(([name]) => asked.has(name)));
 };
 
