@@ -7,6 +7,7 @@ import { clearServerLimitsCache } from '../services/api';
 import { isAnalyticsDenied } from '../services/consent';
 import { whenIdle } from '@/core/utils/scheduler';
 import { clearCardAnswers } from '@/core/utils/cardAnswers';
+import { clearDueDays } from '@/core/utils/dueDays';
 import { clearPointsBalances } from '@/core/utils/pointsBalances';
 import { blockedSignInMessage } from '@/core/utils/authErrors';
 import { useRouter, usePathname } from "next/navigation";
@@ -110,6 +111,7 @@ export function AuthProvider({ children }) {
             // Also runs for a sign-out in another tab and after deleting the account
             clearPointsBalances();
             clearCardAnswers();
+            clearDueDays();
           }
           setLoading(false);
         });
