@@ -1,5 +1,5 @@
 // Plain table logic for the milestones page: one row per milestone, and one row for a card
-// that has none or couldn't be found.
+// that has none, couldn't be found or didn't load.
 
 export const PERIODS = [
   { value: "monthly", label: "Monthly" },
@@ -17,9 +17,10 @@ export const periodLabel = (period) => PERIODS.find(({ value }) => value === per
 /** results: from fetchGoalsForCards, one per card in the same order. */
 export const buildMilestoneRows = (cards, results, displayBank) =>
   cards.flatMap(({ bank, cardName }, cardIndex) => {
-    const { goals, error } = results[cardIndex];
+    const { goals, error, failed } = results[cardIndex];
     const base = { bank, cardName, card: `${displayBank(bank)} ${cardName}` };
     const cardKey = `${bank}|${cardName}`;
+    if (failed) return [{ ...base, key: cardKey, status: "failed" }];
     if (error || !goals.length) {
       return [{ ...base, key: cardKey, status: error ? "error" : "none" }];
     }

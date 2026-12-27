@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -38,6 +38,12 @@ const COLUMNS = [
   { id: "period", label: "Period" },
 ];
 
+const STATUS_TEXT = {
+  error: "We couldn't find this card, so its milestones aren't shown.",
+  failed: "Couldn't load this card's milestones.",
+  none: "No milestones listed for this card.",
+};
+
 const ExcludedCategories = ({ codes }) => {
   if (!codes.length) return "None listed";
   if (codes.length <= 2) return codes.map(mccLabel).join(", ");
@@ -51,28 +57,48 @@ const ExcludedCategories = ({ codes }) => {
   );
 };
 
+const cardKey = ({ bank, cardName }) => `${bank}|${cardName}`;
+
+// MilestonesPage gives this a key per account and country, so its state never outlives either
 const MilestonesTable = ({ uid, region }) => {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const loadedRef = useRef(new Map()); // results that loaded, by card
+  const tableRef = useRef(null);
   const [period, setPeriod] = useState("");
   const [amountInput, setAmountInput] = useState("");
   const [sort, setSort] = useState({ sortBy: "card", direction: "ascending" });
   const [announcement, setAnnouncement] = useState("");
 
   useEffect(() => {
-    // Stops the load when the account or country changes, so one account's cards are never
-    // sent under another's sign-in
+    // Stops the load when the account or country changes
     const controller = new AbortController();
     const { signal } = controller;
     const load = async () => {
       const cards = (await getUserCardsShared(uid, region)).filter((card) => card.bank && card.cardName);
       if (signal.aborted) return;
-      const results = cards.length ? await fetchGoalsForCards(cards, region.toLowerCase(), signal) : [];
-      if (results && !signal.aborted) setRows(buildMilestoneRows(cards, results, bankDisplayName));
+      // After a partial failure, "Try again" asks only for the cards that didn't load
+      const missing = cards.filter((card) => !loadedRef.current.has(cardKey(card)));
+      if (missing.length) {
+        const results = await fetchGoalsForCards(missing, region.toLowerCase(), { uid, signal });
+        if (!results || signal.aborted) return;
+        missing.forEach((card, i) => {
+          if (!results[i].failed) loadedRef.current.set(cardKey(card), results[i]);
+        });
+      }
+      const all = cards.map((card) => loadedRef.current.get(cardKey(card)) ?? { goals: [], failed: true });
+      setRows(buildMilestoneRows(cards, all, bankDisplayName));
+      setRetrying(false);
+      // The "Try again" button is gone now, so keep keyboard users near the results
+      if (attempt > 0 && all.every((result) => !result.failed)) tableRef.current?.focus();
     };
     load().catch((err) => {
-      if (!signal.aborted) setError(err.message || "Couldn't load your milestones. Please try again.");
+      if (signal.aborted) return;
+      setRetrying(false);
+      // With some cards already shown, the table and its own "Try again" stay
+      if (!loadedRef.current.size) setError(err.message || "Couldn't load your milestones. Please try again.");
     });
     return () => controller.abort();
   }, [uid, region, attempt]);
@@ -122,6 +148,7 @@ const MilestonesTable = ({ uid, region }) => {
   const shown = selectRows(rows, { period, maxAmount, ...sort });
   const total = rows.filter((row) => row.status === "goal").length;
   const count = shown.filter((row) => row.status === "goal").length;
+  const failedCount = rows.filter((row) => row.status === "failed").length;
 
   const handleSort = ({ id, label }) => {
     const direction = sort.sortBy === id && sort.direction === "ascending" ? "descending" : "ascending";
@@ -171,8 +198,30 @@ const MilestonesTable = ({ uid, region }) => {
         </Typography>
       </Box>
       <Box component="span" role="status" sx={visuallyHidden}>{announcement}</Box>
+      {failedCount > 0 && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              loading={retrying}
+              onClick={() => {
+                setRetrying(true);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </Button>
+          }
+        >
+          Couldn&apos;t load milestones for {failedCount} {failedCount === 1 ? "card" : "cards"}.
+        </Alert>
+      )}
 
       <TableContainer
+        ref={tableRef}
         component={Paper}
         variant="outlined"
         // Scrolls sideways on phones, so it must be reachable by keyboard
@@ -243,10 +292,8 @@ const MilestonesTable = ({ uid, region }) => {
                     <TableCell><ExcludedCategories codes={row.excluded} /></TableCell>
                   </>
                 ) : (
-                  <TableCell colSpan={4} sx={{ color: row.status === "error" ? "error.main" : "text.secondary" }}>
-                    {row.status === "error"
-                      ? "We couldn't find this card, so its milestones aren't shown."
-                      : "No milestones listed for this card."}
+                  <TableCell colSpan={4} sx={{ color: row.status === "none" ? "text.secondary" : "error.main" }}>
+                    {STATUS_TEXT[row.status]}
                   </TableCell>
                 )}
               </TableRow>

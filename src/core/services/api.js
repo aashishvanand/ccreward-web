@@ -117,6 +117,11 @@ const requestOnce = async (config) => {
     // together; App Check and Turnstile never block: without them the request still goes out.
     const callerAuth = Boolean(config.headers?.Authorization);
     const user = callerAuth ? null : await getCurrentUser();
+    // A request carrying one account's data is only ever signed as that account. The ID token
+    // below comes from this same user, so a later account switch can't change the signer.
+    if (config.onlyAsUid !== undefined && user?.uid !== config.onlyAsUid) {
+        throw new ApiError('Request cancelled', { cancelled: true });
+    }
     const authenticated = callerAuth || Boolean(user);
     const { getIdToken } = user ? await getAuthModule() : {};
 
@@ -710,35 +715,46 @@ export const fetchCardGoals = async (bank, card, country) => {
 const GOALS_BATCH_SIZE = 50;
 
 // Fetch the goals of many cards at once. Returns one entry per card, in the same order:
-// { goals, error }. error is set for a card the API doesn't know; the others still load.
-// Returns null when the caller cancelled it. Cancel it when the account changes: a request is
-// signed as whoever is signed in when it's sent, and these are one account's cards.
-export const fetchGoalsForCards = async (cards, country, signal) => {
+// { goals, error, failed }. error is set for a card the API doesn't know, failed for a card whose
+// batch didn't load; the others still load. Throws only when no batch loaded.
+// Returns null when the caller cancelled it, or when uid (whose cards these are) isn't the
+// account that is signed in any more.
+export const fetchGoalsForCards = async (cards, country, { uid, signal } = {}) => {
+    const keyOf = ({ bank, cardName }) => `${bank}|${cardName}`;
     const byCard = new Map();
-    try {
-        // One at a time: Turnstile tokens are handed out in turn, and waiting for one counts
-        // towards the request's timeout
-        for (let i = 0; i < cards.length; i += GOALS_BATCH_SIZE) {
-            const batch = cards.slice(i, i + GOALS_BATCH_SIZE).map(({ bank, cardName }) => ({ bank, cardName }));
-            const { data } = await api.post('/v4/goals', { cards: batch, country }, { params: { country }, signal });
+    const failed = new Set();
+    let firstError = null;
+    let anyLoaded = false;
+    // One at a time: Turnstile tokens are handed out in turn, and waiting for one counts
+    // towards the request's timeout
+    for (let i = 0; i < cards.length; i += GOALS_BATCH_SIZE) {
+        const batch = cards.slice(i, i + GOALS_BATCH_SIZE).map(({ bank, cardName }) => ({ bank, cardName }));
+        try {
+            const { data } = await api.post('/v4/goals', { cards: batch, country }, { params: { country }, signal, onlyAsUid: uid });
             // An empty or odd answer is a failure, not cards that couldn't be found
             if (!Array.isArray(data)) throw new ApiError('Unexpected goals response');
-            data.forEach((entry) => byCard.set(`${entry?.bank}|${entry?.cardName}`, entry));
+            data.forEach((entry) => entry && byCard.set(keyOf(entry), entry));
+            anyLoaded = true;
+        } catch (error) {
+            if (error.cancelled) return null;
+            firstError ??= error;
+            batch.forEach((card) => failed.add(keyOf(card)));
         }
-        return cards.map(({ bank, cardName }) => {
-            const entry = byCard.get(`${bank}|${cardName}`);
-            return { goals: entry?.goals ?? [], error: entry ? entry.error ?? null : 'Missing' };
-        });
-    } catch (error) {
-        if (error.cancelled) return null;
+    }
+    if (firstError && !anyLoaded) {
         try {
-            return handleApiError(error);
+            return handleApiError(firstError);
         } catch (shown) {
             throw shown instanceof ApiError
-                ? friendlyError("Couldn't load your milestones. Please try again.", error)
+                ? friendlyError("Couldn't load your milestones. Please try again.", firstError)
                 : shown;
         }
     }
+    return cards.map((card) => {
+        const entry = byCard.get(keyOf(card));
+        if (!entry && failed.has(keyOf(card))) return { goals: [], error: null, failed: true };
+        return { goals: entry?.goals ?? [], error: entry ? entry.error ?? null : 'Missing', failed: false };
+    });
 };
 
 // Search cards by name in one country (signed in only): [{ bank, card }], best match first.

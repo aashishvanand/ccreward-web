@@ -708,7 +708,7 @@ function Header() {
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
               {renderNavItems()}
 
-              {isAuthenticated() && <CardSearch />}
+              {isAuthenticated() && <CardSearch key={user?.uid} />}
 
               {/* Theme Toggle */}
               <Tooltip title={`Switch to ${nextThemeLabel}`} arrow>
@@ -813,7 +813,7 @@ function Header() {
             </Box>
           )}
 
-          {isMobile && isAuthenticated() && <CardSearch />}
+          {isMobile && isAuthenticated() && <CardSearch key={user?.uid} />}
 
           {/* Mobile Menu Button */}
           {isMobile && (
