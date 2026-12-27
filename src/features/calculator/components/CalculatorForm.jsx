@@ -39,6 +39,8 @@ const CalculatorForm = ({
   onSpentAmountChange,
   onCurrencyChange,
   onAdditionalInputChange,
+  onQuestionsLoaded,
+  savedNames,
   onCalculate,
   onClear,
   onError,
@@ -114,7 +116,7 @@ const CalculatorForm = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedBank, selectedCard, isInitialized]);
+  }, [selectedBank, selectedCard, isInitialized, user?.uid]); // questions need an account, and saved answers belong to one
 
   // URL parameter handling - now respects region initialization
   useEffect(() => {
@@ -230,6 +232,7 @@ const CalculatorForm = ({
       const questions = await fetchCardQuestions(selectedBank, selectedCard);
       if (isCancelled() || questions === null) return; // Replaced by a newer request
       setCardQuestions(questions);
+      onQuestionsLoaded(questions, { region, bank: selectedBank, cardName: selectedCard });
       setRegionError(false); // Clear any previous region errors
     } catch (error) {
       if (!isCancelled()) handleQuestionsFetchError(error);
@@ -490,6 +493,7 @@ const CalculatorForm = ({
             onChange={onAdditionalInputChange}
             currentInputs={additionalInputs}
             selectedMcc={selectedMcc}
+            savedNames={savedNames}
           />
         )
       )}
@@ -534,6 +538,8 @@ CalculatorForm.propTypes = {
   onSpentAmountChange: PropTypes.func.isRequired,
   onCurrencyChange: PropTypes.func.isRequired,
   onAdditionalInputChange: PropTypes.func.isRequired,
+  onQuestionsLoaded: PropTypes.func.isRequired,
+  savedNames: PropTypes.instanceOf(Set),
   onCalculate: PropTypes.func.isRequired,
   onClear: PropTypes.func.isRequired,
   onError: PropTypes.func,

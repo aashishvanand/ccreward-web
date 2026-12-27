@@ -39,7 +39,10 @@ import dynamic from "next/dynamic";
 const Confetti = dynamic(() => import("react-confetti"), { ssr: false });
 import ReferralButton from "./ReferralButton";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useAccountLeft } from "@/core/hooks/useAccountLeft";
+import { useNewMonth } from "@/core/hooks/useNewMonth";
 import { useRegionRequests } from "@/core/hooks/useRegionRequests";
+import { askedAnswers, loadCardAnswers, saveCardAnswer } from "@/core/utils/cardAnswers";
 import { m } from "framer-motion";
 import {
   useAnalytics,
@@ -105,8 +108,16 @@ function Calculator() {
     handleSpentAmountChange,
     handleCurrencyChange,
     handleAdditionalInputChange,
+    fillAdditionalInputs,
     resetAllFields,
   } = useCardSelection();
+
+  // The selected card's questions, and which of them were answered on an earlier visit
+  const [cardQuestions, setCardQuestions] = useState([]);
+  const [savedNames, setSavedNames] = useState(() => new Set());
+  // The questions load outlives a render; read the current answers
+  const inputsRef = useRef(additionalInputs);
+  inputsRef.current = additionalInputs;
 
   const [calculationResult, setCalculationResult] = useState(null);
   const [calculationId, setCalculationId] = useState(null);
@@ -214,6 +225,37 @@ function Calculator() {
     );
   }, []);
 
+  const handleQuestionsLoaded = (loaded, card) => {
+    const questions = Array.isArray(loaded) ? loaded : loaded?.questions ?? [];
+    const saved = loadCardAnswers(user?.uid, card, questions);
+    setCardQuestions(questions);
+    // Already answered on this page, just before signing in: that answer wins
+    const given = inputsRef.current;
+    setSavedNames((names) => new Set(Object.keys(saved).filter((name) => names.has(name) || !(name in given))));
+    fillAdditionalInputs({ ...saved, ...given });
+  };
+
+  const forgetAnswers = () => {
+    fillAdditionalInputs({});
+    setSavedNames(new Set());
+  };
+  useAccountLeft(user?.uid, forgetAnswers);
+  // "This month" answers no longer hold
+  const checkNewMonth = useNewMonth(forgetAnswers);
+
+  const handleAnswer = (name, value, question) => {
+    checkNewMonth(); // or a later check would take this answer for last month's
+    handleAdditionalInputChange(name, value);
+    setSavedNames((names) => new Set([...names].filter((saved) => saved !== name)));
+    saveCardAnswer(user?.uid, { region, bank: selectedBank, cardName: selectedCard }, question, value);
+  };
+
+  // What the calculation uses, and what a report about it shows
+  const answers = useMemo(
+    () => askedAnswers(cardQuestions, additionalInputs, selectedMcc?.mcc),
+    [cardQuestions, additionalInputs, selectedMcc]
+  );
+
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     handleBankChange(bank);
     handleCardChange(cardName);
@@ -258,13 +300,14 @@ function Calculator() {
       has_mcc: !!selectedMcc,
     });
 
+    const currentAnswers = checkNewMonth() ? {} : answers;
     const currentInputs = {
       bank: selectedBank,
       card: selectedCard,
       mcc: selectedMcc ? selectedMcc.mcc : null,
       amount: parseFloat(spentAmount),
       currency: selectedCurrency,
-      additionalInputs,
+      additionalInputs: currentAnswers,
       country: region.toLowerCase(),
     };
 
@@ -290,7 +333,7 @@ function Calculator() {
         mcc: selectedMcc ? selectedMcc.mcc : null,
         amount: parseFloat(spentAmount),
         currency: selectedCurrency,
-        answers: additionalInputs,
+        answers: currentAnswers,
         country: region.toLowerCase(),
       });
       if (isStale()) return;
@@ -333,13 +376,14 @@ function Calculator() {
     selectedCard,
     selectedMcc,
     selectedCurrency,
-    additionalInputs,
+    answers,
     hasCalculated,
     isLoadingQuestions,
     region,
     canUse,
     user,
     startRequest,
+    checkNewMonth,
   ]);
 
   const handleCalculationError = (error) => {
@@ -378,9 +422,9 @@ function Calculator() {
     card: selectedCard,
     mcc: selectedMcc ? `${selectedMcc.mcc} - ${selectedMcc.name}` : "Not selected",
     spentAmount,
-    additionalInputs,
+    additionalInputs: answers,
     calculationResult,
-  }), [selectedBank, selectedCard, selectedMcc, spentAmount, additionalInputs, calculationResult]);
+  }), [selectedBank, selectedCard, selectedMcc, spentAmount, answers, calculationResult]);
 
   return (
     <m.div
@@ -473,7 +517,9 @@ function Calculator() {
                       onMccChange={handleMccChange}
                       onSpentAmountChange={handleSpentAmountChange}
                       onCurrencyChange={handleCurrencyChange}
-                      onAdditionalInputChange={handleAdditionalInputChange}
+                      onAdditionalInputChange={handleAnswer}
+                      onQuestionsLoaded={handleQuestionsLoaded}
+                      savedNames={savedNames}
                       onCalculate={handleCalculate}
                       onClear={handleClearAll}
                       onError={handleFormError}

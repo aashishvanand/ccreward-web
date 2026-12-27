@@ -6,6 +6,7 @@ import { resetUsageState } from '../services/usageLimitService';
 import { clearServerLimitsCache } from '../services/api';
 import { isAnalyticsDenied } from '../services/consent';
 import { whenIdle } from '@/core/utils/scheduler';
+import { clearCardAnswers } from '@/core/utils/cardAnswers';
 import { clearPointsBalances } from '@/core/utils/pointsBalances';
 import { blockedSignInMessage } from '@/core/utils/authErrors';
 import { useRouter, usePathname } from "next/navigation";
@@ -108,6 +109,7 @@ export function AuthProvider({ children }) {
             setIsNewUser(false);
             // Also runs for a sign-out in another tab and after deleting the account
             clearPointsBalances();
+            clearCardAnswers();
           }
           setLoading(false);
         });

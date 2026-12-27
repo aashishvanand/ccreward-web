@@ -52,6 +52,10 @@ export const useCardSelection = () => {
     setAdditionalInputs((prev) => ({ ...prev, [key]: value }));
   }, []);
 
+  const fillAdditionalInputs = useCallback((answers) => {
+    setAdditionalInputs(answers);
+  }, []);
+
   const resetAllFields = useCallback(() => {
     setSelectedBank("");
     setSelectedCard("");
@@ -74,6 +78,7 @@ export const useCardSelection = () => {
     handleSpentAmountChange,
     handleCurrencyChange,
     handleAdditionalInputChange,
+    fillAdditionalInputs,
     resetAllFields,
   };
 };
