@@ -17,23 +17,46 @@ import {
 } from "@mui/material";
 import { Close as CloseIcon, CreditCard as CreditCardIcon, Delete as DeleteIcon } from "@mui/icons-material";
 import CardNetworkSelector from "./CardNetworkSelector";
+import CardDetailFields, { detailFieldId } from "./CardDetailFields";
+import { applyDetails, detailErrors, detailsToForm } from "../cardDetails";
+import { useRegion } from "@/core/providers/RegionContext";
 
+/** onSave resolves to false when the card couldn't be saved; the dialog then stays open. */
 const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
   const theme = useTheme();
+  const { region } = useRegion();
   const [cardDetails, setCardDetails] = useState(null);
+  const [form, setForm] = useState(null);
+  // Fields the user has left, which may show their error
+  const [touched, setTouched] = useState({});
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (card && open) {
       // A card saved without a network stays without one until the user picks it
       setCardDetails({ ...card });
+      setForm(detailsToForm(card));
+      setTouched({});
+      setIsSaving(false);
     }
   }, [card, open]);
 
   if (!open || !card || !cardDetails) return null;
 
-  const handleSave = () => { 
-    onSave(cardDetails); 
-    onClose(); 
+  const errors = detailErrors(form, card);
+  const shownErrors = Object.fromEntries(Object.entries(errors).filter(([field]) => touched[field]));
+
+  const handleSave = async () => {
+    const [firstInvalid] = Object.keys(errors);
+    if (firstInvalid) {
+      setTouched(Object.fromEntries(Object.keys(errors).map((field) => [field, true])));
+      document.getElementById(detailFieldId(firstInvalid))?.focus();
+      return;
+    }
+    setIsSaving(true);
+    const saved = await onSave(applyDetails(cardDetails, form));
+    setIsSaving(false);
+    if (saved !== false) onClose();
   };
   
   const handleDelete = () => {
@@ -120,11 +143,21 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
               />
             </Paper>
           </Box>
+
+          <CardDetailFields
+            form={form}
+            errors={shownErrors}
+            onChange={(field, value) => setForm((prev) => ({ ...prev, [field]: value }))}
+            onBlur={(field) => setTouched((prev) => ({ ...prev, [field]: true }))}
+            region={card.country?.toUpperCase() || region}
+            savedSince={card.since}
+          />
         </Stack>
       </DialogContent>
       <DialogActions sx={{ p: 3, pt: 0, justifyContent: "space-between" }}>
         <Button 
           onClick={handleDelete} 
+          disabled={isSaving}
           color="error"
           startIcon={<DeleteIcon />}
           sx={{ 
@@ -144,6 +177,7 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
           </Button>
           <Button 
             onClick={handleSave} 
+            disabled={isSaving}
             variant="contained"
             sx={{
               px: 4,
@@ -152,7 +186,7 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
               boxShadow: '0 3px 5px 2px rgba(33, 203, 243, .3)',
             }}
           >
-            Save Changes
+            {isSaving ? "Saving…" : "Save Changes"}
           </Button>
         </Box>
       </DialogActions>
