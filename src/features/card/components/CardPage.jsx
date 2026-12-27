@@ -56,6 +56,7 @@ import { formatRegionMoney } from "@/core/config/regions";
 import Footer from "@/shared/components/layout/Footer";
 import Header from "@/shared/components/layout/Header";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
+import { cardVerdict } from "../cardFacts";
 import FeeBreakEven, { hasBreakEven } from "./FeeBreakEven";
 
 // ============================================================================
@@ -485,7 +486,9 @@ const MilestoneCard = ({ goal, index, country }) => {
 // MAIN COMPONENT
 // ============================================================================
 
-const CardPage = ({ bankName, cardName, country }) => {
+// facts: what the signed-out page shows (buildCardFacts). Signing in must not hide any of them,
+// so they fill in whatever the card details leave out.
+const CardPage = ({ bankName, cardName, country, facts = [] }) => {
   const { user, loading: authLoading, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
   const theme = useTheme();
@@ -578,24 +581,37 @@ const CardPage = ({ bankName, cardName, country }) => {
     }
   };
 
-  // Computed values for lounge access
-  const domesticLounge = useMemo(
-    () => renderAccessValue(data?.airportLoungeAccess?.domestic),
-    [data]
-  );
-  const internationalLounge = useMemo(
-    () => renderAccessValue(data?.airportLoungeAccess?.international),
-    [data]
-  );
+  const factValue = (label) => facts.find((fact) => fact.label === label)?.value;
+  const accessOrFact = (access, label) => (isAccessAvailable(access) ? access : factValue(label));
+  const feeOrFact = (amount, label) => {
+    const fee = formatCurrency(amount, country);
+    return fee === "N/A" ? factValue(label) ?? fee : fee;
+  };
+  // "None" is what the lounge badges already say as "Not Available"
+  const loungeAccess = (access, label) => {
+    const value = accessOrFact(access, label);
+    return renderAccessValue(value === "None" ? null : value);
+  };
 
-  // Check if there are any travel perks
-  const hasOtherPerks = useMemo(() => {
-    return (
-      isAccessAvailable(data?.railwayLoungeAccess) ||
-      isAccessAvailable(data?.golfAccess) ||
-      isAccessAvailable(data?.limoAccess)
-    );
-  }, [data]);
+  const domesticLounge = loungeAccess(data?.airportLoungeAccess?.domestic, "Domestic airport lounges");
+  const internationalLounge = loungeAccess(data?.airportLoungeAccess?.international, "International airport lounges");
+  const railwayAccess = accessOrFact(data?.railwayLoungeAccess, "Railway lounges");
+  const golfAccess = accessOrFact(data?.golfAccess, "Golf");
+  // "None" isn't a perk, but the public page says so: it goes in a line of its own
+  const railwayLounge = railwayAccess === "None" ? null : railwayAccess;
+  const golf = golfAccess === "None" ? null : golfAccess;
+  const notIncluded = [railwayAccess === "None" && "railway lounges", golfAccess === "None" && "golf"].filter(Boolean);
+  const hasOtherPerks =
+    isAccessAvailable(railwayLounge) || isAccessAvailable(golf) || isAccessAvailable(data?.limoAccess);
+
+  const verdict = cardVerdict(data?.verdict);
+  const markup = factValue("Foreign currency markup");
+  const segment = factValue("Segment");
+  const hasIncome = Boolean(data?.incomeRequirement && data.incomeRequirement !== "NA");
+  const minIncome = hasIncome ? formatCurrency(data.incomeRequirement, country) : factValue("Minimum income");
+  // Four fee tiles go two by two; three share a row
+  const feeTileSize = markup && minIncome ? 6 : { xs: 6, sm: 4 };
+  const extraTileSize = markup && minIncome ? 6 : { xs: 12, sm: 4 };
 
   // ============================================================================
   // RENDER
@@ -772,7 +788,7 @@ const CardPage = ({ bankName, cardName, country }) => {
                         component="h1"
                         sx={{
                           fontWeight: 800,
-                          mb: 3,
+                          mb: verdict || segment ? 1.5 : 3,
                           fontSize: { xs: "1.75rem", sm: "2.25rem", md: "2.5rem" },
                           lineHeight: 1.2,
                         }}
@@ -780,27 +796,49 @@ const CardPage = ({ bankName, cardName, country }) => {
                         {cardName}
                       </Typography>
 
+                      {(verdict || segment) && (
+                        <Box sx={{ mb: 3 }}>
+                          {verdict && (
+                            <Typography>
+                              <Box component="span" sx={{ color: "text.secondary" }}>ccreward&apos;s verdict: </Box>
+                              <Box component="span" sx={{ fontWeight: 700 }}>{verdict}</Box>
+                            </Typography>
+                          )}
+                          {segment && (
+                            <Typography variant="body2" sx={{ color: "text.secondary", mt: verdict ? 0.5 : 0 }}>
+                              Segment: {segment}
+                            </Typography>
+                          )}
+                        </Box>
+                      )}
+
                       {/* Fee Cards */}
                       <Grid container spacing={2}>
-                        <Grid size={{ xs: 6, sm: 4 }}>
+                        <Grid size={feeTileSize}>
                           <StatCard
                             label="Joining Fee"
-                            value={formatCurrency(data.joiningFees, country)}
+                            value={feeOrFact(data.joiningFees, "Joining fee")}
                             color="primary"
                           />
                         </Grid>
-                        <Grid size={{ xs: 6, sm: 4 }}>
+                        <Grid size={feeTileSize}>
                           <StatCard
                             label="Annual Fee"
-                            value={formatCurrency(data.annualFees, country)}
+                            value={feeOrFact(data.annualFees, "Annual fee")}
                             color="secondary"
                           />
                         </Grid>
-                        {data.incomeRequirement && data.incomeRequirement !== "NA" && (
-                          <Grid size={{ xs: 12, sm: 4 }}>
+                        {/* Left out when it isn't known, never shown as zero */}
+                        {markup && (
+                          <Grid size={extraTileSize}>
+                            <StatCard label="Foreign currency markup" value={markup} color="info" />
+                          </Grid>
+                        )}
+                        {minIncome && (
+                          <Grid size={extraTileSize}>
                             <StatCard
                               label="Min. Income"
-                              value={formatCurrency(data.incomeRequirement, country)}
+                              value={minIncome}
                               icon={WorkOutlinedIcon}
                               color="info"
                               variant="outlined"
@@ -914,6 +952,11 @@ const CardPage = ({ bankName, cardName, country }) => {
                     </Box>
                   </Grid>
                 </Grid>
+                {notIncluded.length > 0 && (
+                  <Typography variant="body2" sx={{ color: "text.secondary", mt: 2 }}>
+                    Not included: {notIncluded.join(", ")}
+                  </Typography>
+                )}
               </Paper>
 
               {/* ============================================================ */}
@@ -938,22 +981,22 @@ const CardPage = ({ bankName, cardName, country }) => {
                   />
 
                   <Grid container spacing={2}>
-                    {isAccessAvailable(data.railwayLoungeAccess) && (
+                    {isAccessAvailable(railwayLounge) && (
                       <Grid size={{ xs: 12, sm: 6, md: 4 }}>
                         <PerkItem
                           icon={TrainIcon}
                           label="Railway Lounge"
-                          access={data.railwayLoungeAccess}
+                          access={railwayLounge}
                           color="info"
                         />
                       </Grid>
                     )}
-                    {isAccessAvailable(data.golfAccess) && (
+                    {isAccessAvailable(golf) && (
                       <Grid size={{ xs: 12, sm: 6, md: 4 }}>
                         <PerkItem
                           icon={GolfCourseIcon}
                           label="Golf Access"
-                          access={data.golfAccess}
+                          access={golf}
                           color="success"
                         />
                       </Grid>

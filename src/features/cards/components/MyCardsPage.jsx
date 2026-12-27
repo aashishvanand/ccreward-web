@@ -16,7 +16,8 @@ import {
   Button,
   IconButton,
 } from "@mui/material";
-import { Add as AddIcon, Close as CloseIcon, CreditCard as CreditCardIcon } from "@mui/icons-material";
+import { Add as AddIcon, Close as CloseIcon, CreditCard as CreditCardIcon, EmojiEvents as EmojiEventsIcon } from "@mui/icons-material";
+import Link from "@/shared/components/NextLink";
 import { useAuth } from "@/core/providers/AuthContext";
 import {
   getUserCards,
@@ -650,6 +651,13 @@ function MyCardsPage() {
         )}
         {cards.length > 0 && (
           <PortfolioShare ref={portfolioRef} cards={cards} />
+        )}
+        {cards.length > 0 && (
+          <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+            <Button component={Link} href="/milestones" startIcon={<EmojiEventsIcon />}>
+              Milestones for all my cards
+            </Button>
+          </Box>
         )}
         <CardList
           cards={cards}

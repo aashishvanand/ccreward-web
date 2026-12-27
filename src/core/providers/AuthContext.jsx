@@ -13,6 +13,7 @@ import SignInDialog from '@/shared/components/auth/SignInDialog';
 import { BlockedSignInContext } from '@/shared/components/auth/blockedSignIn';
 import AppsIcon from '@mui/icons-material/Apps';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
+import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import { Alert, Snackbar } from '@mui/material';
 
 const AuthContext = createContext();
@@ -24,6 +25,12 @@ const PROTECTED_ROUTES = [
     title: 'Sign in to see your cards',
     message: 'Your saved cards belong to your account. Sign in to view and manage them.',
     Icon: CreditCardIcon,
+  },
+  {
+    path: '/milestones',
+    title: 'Sign in to see your milestones',
+    message: 'This page lists the spend milestones on your saved cards. Sign in to view them.',
+    Icon: EmojiEventsIcon,
   },
   {
     path: '/connected-apps',
