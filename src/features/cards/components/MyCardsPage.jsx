@@ -26,10 +26,13 @@ import {
   deleteUserCard,
 } from "@/core/services/api";
 import { notifyCardUpdate } from "@/core/utils/events";
+import { cardId } from "@/core/utils/cardValues";
+import { saveDueDays } from "@/core/utils/dueDays";
 import { savePointsBalance } from "@/core/utils/pointsBalances";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
+import BillingDates from "./BillingDates";
 import CardList from "./CardList";
 import AddCardDialog from "./AddCardDialog";
 import CardDetailsModal from "./CardDetailsModal";
@@ -93,15 +96,15 @@ function MyCardsPage() {
   const portfolioRef = useRef(null);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
-  // The card whose details are being filled in right after it was added
-  const [addedCardDetails, setAddedCardDetails] = useState(null);
+  // The card whose details were opened from the message after adding it or from the list of dates
+  const [openedCard, setOpenedCard] = useState(null);
   const regionRef = useRef(region);
   const { user, isAuthenticated, loading, isNewUser, markUserAsNotNew } =
     useAuth();
 
   // The dialog holds one account's card in one country: never save or delete it in another
   useEffect(() => {
-    setAddedCardDetails(null);
+    setOpenedCard(null);
   }, [user?.uid, region]);
 
   const trigger = useScrollTrigger({
@@ -440,8 +443,9 @@ function MyCardsPage() {
     try {
       const country = (region || 'IN').toLowerCase();
       await deleteUserCard({ bank, cardName, country });
-      // Added again later, the card starts without the old balance
-      savePointsBalance(user.uid, region, `${bank}_${cardName}`, undefined);
+      // Added again later, the card starts without the old balance and days to pay
+      savePointsBalance(user.uid, region, cardId({ bank, cardName }), undefined);
+      saveDueDays(user.uid, region, cardId({ bank, cardName }), undefined);
       setCards((prevCards) =>
         prevCards.filter(
           (card) => card.bank !== bank || card.cardName !== cardName
@@ -657,6 +661,13 @@ function MyCardsPage() {
             </Button>
           </Box>
         )}
+        <BillingDates
+          key={`${user?.uid}_${region}`}
+          cards={cards}
+          uid={user?.uid}
+          region={region}
+          onAddStatementDay={setOpenedCard}
+        />
         <CardList
           cards={cards}
           onDeleteCard={handleDeleteCard}
@@ -743,9 +754,9 @@ function MyCardsPage() {
           isGenerating={isGeneratingImage}
         />
         <CardDetailsModal
-          open={Boolean(addedCardDetails)}
-          card={addedCardDetails}
-          onClose={() => setAddedCardDetails(null)}
+          open={Boolean(openedCard)}
+          card={openedCard}
+          onClose={() => setOpenedCard(null)}
           onSave={handleUpdateCard}
           onDelete={handleDeleteCard}
         />
@@ -760,7 +771,7 @@ function MyCardsPage() {
                   size="small"
                   onClick={() => {
                     closeAlert();
-                    setAddedCardDetails(addedCard);
+                    setOpenedCard(addedCard);
                   }}
                 >
                   Add details
