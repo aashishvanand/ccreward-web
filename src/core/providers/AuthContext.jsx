@@ -10,13 +10,27 @@ import { blockedSignInMessage } from '@/core/utils/authErrors';
 import { useRouter, usePathname } from "next/navigation";
 import SignInDialog from '@/shared/components/auth/SignInDialog';
 import { BlockedSignInContext } from '@/shared/components/auth/blockedSignIn';
+import AppsIcon from '@mui/icons-material/Apps';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
 import { Alert, Snackbar } from '@mui/material';
 
 const AuthContext = createContext();
 
 // Define which routes require authentication
-const PROTECTED_ROUTES = ['/my-cards'];
+const PROTECTED_ROUTES = [
+  {
+    path: '/my-cards',
+    title: 'Sign in to see your cards',
+    message: 'Your saved cards belong to your account. Sign in to view and manage them.',
+    Icon: CreditCardIcon,
+  },
+  {
+    path: '/connected-apps',
+    title: 'Sign in to see your connected apps',
+    message: 'Connected apps belong to your account. Sign in to view and disconnect them.',
+    Icon: AppsIcon,
+  },
+];
 
 // getAnalytics() loads gtag.js, so nothing here may call it once the visitor has declined
 // analytics. Never throws: a failed event must not turn a working sign-in into an error.
@@ -253,10 +267,10 @@ function RouteGuard({ children }) {
   const router = useRouter();
   const pathname = usePathname() || '';
 
-  const isProtectedRoute = PROTECTED_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  const protectedRoute = PROTECTED_ROUTES.find(
+    ({ path }) => pathname === path || pathname.startsWith(`${path}/`)
   );
-  const needsSignIn = !loading && !user && isProtectedRoute;
+  const needsSignIn = !loading && !user && protectedRoute;
 
   return (
     <>
@@ -265,9 +279,9 @@ function RouteGuard({ children }) {
           open
           onGoogleSignIn={signInWithGoogle}
           onAppleSignIn={signInWithApple}
-          title="Sign in to see your cards"
-          message="Your saved cards belong to your account. Sign in to view and manage them."
-          icon={<CreditCardIcon color="primary" sx={{ fontSize: 40 }} />}
+          title={protectedRoute.title}
+          message={protectedRoute.message}
+          icon={<protectedRoute.Icon color="primary" sx={{ fontSize: 40 }} />}
           cancelLabel="Go home"
           onCancel={() => router.push('/')}
         />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Paper,
   Typography,
@@ -8,17 +8,18 @@ import {
   Alert,
   Button,
   CircularProgress,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
   List,
   ListItem,
   ListItemText,
+  Link as MuiLink,
 } from "@mui/material";
-import { Apps as AppsIcon } from "@mui/icons-material";
-import { listMcpOAuthGrants, revokeMcpOAuthGrant } from "@/core/services/mcpApi";
+import { Telegram as TelegramIcon } from "@mui/icons-material";
+import Link from "@/shared/components/NextLink";
+import { listMcpOAuthGrants } from "@/core/services/mcpApi";
+import { useAuth } from "@/core/providers/AuthContext";
+import { onAppDisconnected } from "@/core/utils/events";
+import { TELEGRAM_BOT_LOGIN_URL, isTelegramBotGrant } from "@/core/utils/telegramBot";
+import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
 
 function formatDate(iso) {
   return iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : null;
@@ -27,16 +28,15 @@ function formatDate(iso) {
 /**
  * OAuth clients the user approved on api.ccreward.app/authorize, with a Disconnect button.
  * Client names are picked by whoever registered the client, so the redirect host is shown too.
- * onChange: called after a disconnect so the status/balance elsewhere can refresh.
  */
-function ConnectedAppsPanel({ onChange }) {
+function ConnectedAppsPanel() {
+  const { user } = useAuth();
   const [grants, setGrants] = useState(null); // null while loading
   const [cursor, setCursor] = useState(null);
   const [unavailable, setUnavailable] = useState(false);
   const [error, setError] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [confirm, setConfirm] = useState(null); // grant to disconnect
-  const [revoking, setRevoking] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -68,38 +68,38 @@ function ConnectedAppsPanel({ onChange }) {
     }
   };
 
-  const handleRevoke = async () => {
-    const grant = confirm;
-    setRevoking(true);
-    setError(null);
-    try {
-      await revokeMcpOAuthGrant(grant.id);
-      setGrants((prev) => prev.filter((g) => g.id !== grant.id));
-      onChange?.();
-    } catch (err) {
-      setError(err.message || "Failed to disconnect the app.");
-    } finally {
-      setRevoking(false);
-      setConfirm(null);
-    }
-  };
+  // Disconnected here or from the account menu
+  useEffect(
+    () =>
+      onAppDisconnected((grantId) => {
+        setGrants((prev) => prev && prev.filter((g) => g.id !== grantId));
+      }),
+    []
+  );
+
+  // Connecting the bot finishes in Telegram, so check again when they come back
+  const openedBot = useRef(false);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && openedBot.current) load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
 
   // OAuth isn't configured on this API deploy, so there's nothing to manage
-  if (unavailable) return null;
+  if (unavailable) return <Alert severity="info">Connected apps aren&apos;t available right now.</Alert>;
 
-  const appName = (g) => g.clientName || g.redirectHosts?.[0] || "Unnamed app";
+  // Only once every app is listed, or it might be on a later page
+  const offerTelegramBot = grants && !error && !cursor && !grants.some(isTelegramBotGrant);
+
+  const appName = (g) => (isTelegramBotGrant(g) && "Telegram bot") || g.clientName || g.redirectHosts?.[0] || "Unnamed app";
 
   return (
     <Paper elevation={2} sx={{ p: { xs: 3, sm: 4 }, borderRadius: 2 }}>
-      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 1 }}>
-        <AppsIcon color="primary" />
-        <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
-          Connected apps
-        </Typography>
-      </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Apps you signed in to with your ccreward account. They share your credits with
-        your API key. Disconnecting an app doesn&apos;t change your API key, and
+        AI apps share your MCP credits with your API key. The Telegram bot uses your
+        account&apos;s daily allowance instead. Disconnecting an app doesn&apos;t change your API key, and
         regenerating the key doesn&apos;t disconnect apps. Deleting your account ends
         both.
       </Typography>
@@ -117,7 +117,8 @@ function ConnectedAppsPanel({ onChange }) {
       ) : grants.length === 0 ? (
         !error && (
           <Typography variant="body2" color="text.secondary">
-            No apps connected yet. Follow the Sign in (OAuth) steps below to connect one.
+            No apps connected yet. To connect ChatGPT, Claude or another AI app, follow the{" "}
+            <MuiLink component={Link} href="/mcp">MCP setup steps</MuiLink>.
           </Typography>
         )
       ) : (
@@ -127,9 +128,10 @@ function ConnectedAppsPanel({ onChange }) {
             const connected = formatDate(g.createdAt);
             const expires = formatDate(g.expiresAt);
             // lastUsedAt is recorded at most once an hour per app. An older API leaves the
-            // field out (undefined), so show nothing then; null means not used yet.
+            // field out (undefined) and the Telegram bot's use isn't recorded, so show nothing
+            // then; null means not used yet.
             const lastUsed =
-              g.lastUsedAt === undefined
+              g.lastUsedAt === undefined || isTelegramBotGrant(g)
                 ? null
                 : g.lastUsedAt
                   ? `Last used ${formatDate(g.lastUsedAt)}`
@@ -169,35 +171,55 @@ function ConnectedAppsPanel({ onChange }) {
         </List>
       )}
 
+      {offerTelegramBot && (
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={2}
+          sx={{
+            mt: 2,
+            pt: 2,
+            borderTop: 1,
+            borderColor: "divider",
+            alignItems: { xs: "flex-start", sm: "center" },
+            justifyContent: "space-between",
+          }}
+        >
+          <div>
+            <Typography sx={{ fontWeight: 600 }}>Telegram bot</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+              Calculate rewards and find your best card in Telegram.{" "}
+              {user?.email
+                ? `Sign in there with ${user.email} to use this account.`
+                : "You sign in to ccreward there."}
+            </Typography>
+          </div>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<TelegramIcon />}
+            href={TELEGRAM_BOT_LOGIN_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => {
+              openedBot.current = true;
+            }}
+            aria-label="Connect Telegram bot"
+            sx={{ flexShrink: 0 }}
+          >
+            Connect
+          </Button>
+        </Stack>
+      )}
+
       {cursor && (
         <Button onClick={loadMore} disabled={loadingMore} sx={{ mt: 1 }}>
           {loadingMore ? <CircularProgress size={18} /> : "Show more"}
         </Button>
       )}
 
-      <Dialog open={Boolean(confirm)} onClose={() => !revoking && setConfirm(null)}>
-        <DialogTitle>Disconnect {confirm ? appName(confirm) : "app"}?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            It loses access to ccreward right away and has to sign in again to reconnect.
-            Your API key and credits are not affected.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirm(null)} disabled={revoking}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleRevoke}
-            color="error"
-            variant="contained"
-            disabled={revoking}
-            startIcon={revoking ? <CircularProgress size={16} color="inherit" /> : null}
-          >
-            Disconnect
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {confirm && (
+        <DisconnectAppDialog name={appName(confirm)} grants={[confirm]} onClose={() => setConfirm(null)} />
+      )}
     </Paper>
   );
 }

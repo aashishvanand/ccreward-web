@@ -14,8 +14,10 @@ import {
   DialogContent,
   DialogContentText,
   DialogActions,
+  Link as MuiLink,
 } from "@mui/material";
 import { Key as KeyIcon, Autorenew as AutorenewIcon } from "@mui/icons-material";
+import Link from "@/shared/components/NextLink";
 import {
   generateMcpCredentials,
   rotateMcpCredentials,
@@ -132,7 +134,8 @@ function CredentialPanel({ status, onRefreshStatus }) {
           </Button>
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1.5 }}>
             Regenerating only replaces the API key. Apps you connected by signing in
-            (OAuth) keep working; disconnect those under Connected apps.
+            (OAuth) keep working; disconnect those under{" "}
+            <MuiLink component={Link} href="/connected-apps">Connected apps</MuiLink>.
           </Typography>
         </>
       )}

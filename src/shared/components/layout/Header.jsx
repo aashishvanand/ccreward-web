@@ -19,6 +19,7 @@ import {
   Badge,
   Avatar,
   Divider,
+  Snackbar,
   alpha,
 } from "@mui/material";
 import {
@@ -38,6 +39,8 @@ import {
   Person as PersonIcon,
   Terminal as TerminalIcon,
   PieChart as PieChartIcon,
+  Telegram as TelegramIcon,
+  Apps as AppsIcon,
 } from "@mui/icons-material";
 import Link from "@/shared/components/NextLink";
 import { useRouter, usePathname } from "next/navigation";
@@ -50,6 +53,9 @@ import { getUserCardsShared } from "@/core/services/userCards";
 import { onCardUpdate } from "@/core/utils/events";
 import { detectDevice } from "@/core/utils/deviceUtils";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
+import { TELEGRAM_BOT_LOGIN_URL } from "@/core/utils/telegramBot";
+import { useTelegramBot } from "@/shared/components/connectedApps/useTelegramBot";
+import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
 import RegionSelector from "./RegionSelector";
 
 // Icon mapping based on theme and region
@@ -139,6 +145,9 @@ function Header() {
   const [mobileAnchorEl, setMobileAnchorEl] = useState(null);
   const [signInAnchorEl, setSignInAnchorEl] = useState(null);
   const [cardCount, setCardCount] = useState(0);
+  const telegramBot = useTelegramBot(user?.uid, Boolean(anchorEl || mobileAnchorEl));
+  const [botGrantsToDisconnect, setBotGrantsToDisconnect] = useState(null);
+  const [botDisconnected, setBotDisconnected] = useState(false);
 
   // Theme cycle: light → dark → system. Labels and icons describe the next mode.
   const nextTheme = { light: "dark", dark: "system", system: "light" }[mode] || "dark";
@@ -438,7 +447,64 @@ function Header() {
     </MenuItem>,
   ];
 
+  const renderTelegramBotItem = () => {
+    const { status, grants } = telegramBot;
+    if (status === "unavailable") return null;
+    const connected = status === "connected";
+    const loading = status === "loading";
+    const action = connected
+      ? {
+          onClick: () => {
+            handleMenuClose();
+            handleMobileMenuClose();
+            setBotGrantsToDisconnect(grants);
+          },
+        }
+      : {
+          component: "a",
+          href: TELEGRAM_BOT_LOGIN_URL,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          onClick: () => {
+            handleMenuClose();
+            handleMobileMenuClose();
+          },
+        };
+    // If the check failed, the bot itself says whether they're signed in
+    const [primary, secondary] = {
+      loading: ["Telegram bot", "Checking…"],
+      connected: ["Disconnect Telegram bot", "Connected"],
+      disconnected: ["Connect Telegram bot", user?.email ? "Sign in there with this email" : "Sign in there"],
+      error: ["Open Telegram bot", "Couldn’t check if it’s connected"],
+    }[status];
+
+    return (
+      <MenuItem key="telegram-bot" disabled={loading} {...(loading ? {} : action)} sx={{ py: 1, px: 2 }}>
+        <ListItemIcon>
+          <TelegramIcon fontSize="small" />
+        </ListItemIcon>
+        <ListItemText primary={primary} secondary={secondary} />
+      </MenuItem>
+    );
+  };
+
   const renderAccountItems = () => [
+    renderTelegramBotItem(),
+    <MenuItem
+      key="connected-apps"
+      component={Link}
+      href="/connected-apps"
+      onClick={() => {
+        handleMenuClose();
+        handleMobileMenuClose();
+      }}
+      sx={{ py: 1.5, px: 2 }}
+    >
+      <ListItemIcon>
+        <AppsIcon fontSize="small" />
+      </ListItemIcon>
+      <ListItemText primary="Connected apps" />
+    </MenuItem>,
     <MenuItem key="logout" onClick={handleLogout} sx={{ py: 1.5, px: 2 }}>
       <ListItemIcon>
         <LogoutIcon fontSize="small" />
@@ -766,6 +832,20 @@ function Header() {
           {isMobile && renderMobileMenu()}
         </Toolbar>
       </AppBar>
+      {botGrantsToDisconnect && (
+        <DisconnectAppDialog
+          name="Telegram bot"
+          grants={botGrantsToDisconnect}
+          onClose={() => setBotGrantsToDisconnect(null)}
+          onDisconnected={() => setBotDisconnected(true)}
+        />
+      )}
+      <Snackbar
+        open={botDisconnected}
+        autoHideDuration={4000}
+        onClose={() => setBotDisconnected(false)}
+        message="Telegram bot disconnected"
+      />
     </m.div>
   );
 }

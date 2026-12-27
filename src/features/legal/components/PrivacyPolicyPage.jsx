@@ -127,7 +127,7 @@ const PrivacyPolicyPage = () => {
             Privacy Policy
           </Typography>
           <Typography variant="subtitle1" gutterBottom sx={{ mb: 4, color: 'text.secondary' }}>
-            Last Updated: December 25, 2026
+            Last Updated: December 27, 2026
           </Typography>
           <Typography 
             variant="body1" 
@@ -456,8 +456,10 @@ const PrivacyPolicyPage = () => {
               <p>
                 6.3. <strong>Connections:</strong> An approved connection lasts
                 at most 90 days, after which you need to approve it again. You
-                can see your connected apps and disconnect any of them, or
-                revoke your API key, at any time on the{" "}
+                can see your connected apps and disconnect any of them at any
+                time on the{" "}
+                <a href="https://ccreward.app/connected-apps">ccreward.app/connected-apps</a>{" "}
+                page, or revoke your API key on the{" "}
                 <a href="https://ccreward.app/mcp">ccreward.app/mcp</a> page.
               </p>
               <p>
