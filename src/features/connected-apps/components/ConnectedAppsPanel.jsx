@@ -21,6 +21,8 @@ import { onAppDisconnected } from "@/core/utils/events";
 import { TELEGRAM_BOT_LOGIN_URL, isTelegramBotGrant } from "@/core/utils/telegramBot";
 import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
 
+const BOT_CHECK_MS = 10 * 60 * 1000;
+
 function formatDate(iso) {
   return iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : null;
 }
@@ -38,6 +40,10 @@ function ConnectedAppsPanel() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [confirm, setConfirm] = useState(null); // grant to disconnect
 
+  // Connecting the bot finishes in Telegram, so check again when they come back. Not just once: a new
+  // connection can take about a minute to be listed. Stops when it is, or after a while.
+  const checkBotUntil = useRef(0);
+
   const load = useCallback(async () => {
     setError(null);
     try {
@@ -45,6 +51,7 @@ function ConnectedAppsPanel() {
       setUnavailable(Boolean(data.unavailable));
       setGrants(data.grants || []);
       setCursor(data.cursor || null);
+      if (data.grants?.some(isTelegramBotGrant)) checkBotUntil.current = 0;
     } catch (err) {
       setError(err.message || "Failed to load connected apps.");
       setGrants([]);
@@ -77,11 +84,9 @@ function ConnectedAppsPanel() {
     []
   );
 
-  // Connecting the bot finishes in Telegram, so check again when they come back
-  const openedBot = useRef(false);
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible" && openedBot.current) load();
+      if (document.visibilityState === "visible" && Date.now() < checkBotUntil.current) load();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
@@ -201,7 +206,7 @@ function ConnectedAppsPanel() {
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => {
-              openedBot.current = true;
+              checkBotUntil.current = Date.now() + BOT_CHECK_MS;
             }}
             aria-label="Connect Telegram bot"
             sx={{ flexShrink: 0 }}
