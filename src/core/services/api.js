@@ -484,26 +484,28 @@ export const fetchCards = async (bank) => {
 let mccAbortController = null;
 
 // Fetch MCC (Merchant Category Code) data.
-// Returns null when a newer search replaced this one: callers ignore it. Throws on failure, with
-// a message fit to show, so an error or a used-up limit doesn't look like "no results".
-export const fetchMCC = async (search) => {
+// Returns null when a newer search replaced this one: callers ignore it. A caller with its own
+// signal neither replaces a search nor is replaced. Throws on failure, with a message fit to
+// show, so an error or a used-up limit doesn't look like "no results".
+export const fetchMCC = async (search, signal) => {
     // Check if region is initialized
     if (!isRegionInitialized()) {
         console.warn('Cannot fetch MCC: Region not initialized');
         return [];
     }
 
-    if (mccAbortController) {
-        mccAbortController.abort();
+    if (!signal) {
+        mccAbortController?.abort();
+        mccAbortController = new AbortController();
+        signal = mccAbortController.signal;
     }
-    mccAbortController = new AbortController();
 
     try {
         const response = await request({
             method: 'get',
             url: '/mcc',
             params: { search },
-            signal: mccAbortController.signal,
+            signal,
         });
         return response.data;
     } catch (error) {

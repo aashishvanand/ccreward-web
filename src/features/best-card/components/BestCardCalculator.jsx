@@ -36,7 +36,7 @@ import { getUserCards } from "@/core/services/api";
 import dynamic from "next/dynamic";
 const Confetti = dynamic(() => import("react-confetti"), { ssr: false });
 import { CardListRenderer } from "./CardListRenderer";
-import DynamicCardInputs from "@/shared/components/ui/DynamicCardInputs";
+import DynamicCardInputs, { AnswersKeptNote } from "@/shared/components/ui/DynamicCardInputs";
 import {
   fetchBestCardQuestions,
   calculateBestCard,
@@ -50,7 +50,9 @@ import SignInGate from "@/shared/components/auth/SignInGate";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useNewMonth } from "@/core/hooks/useNewMonth";
 import { useRegionRequests } from "@/core/hooks/useRegionRequests";
+import { askedAnswers, isQuestionAsked, loadCardAnswers, saveCardAnswer } from "@/core/utils/cardAnswers";
 import { m } from "framer-motion";
 import { getCurrencySymbol, getNativeCurrency } from "@/core/utils";
 import CurrencyAmountField from "@/shared/components/ui/CurrencyAmountField";
@@ -87,6 +89,8 @@ const pageVariants = {
     transition: { duration: 0.3 },
   },
 };
+
+const questionsByCard = (questions) => groupBy(questions, (q) => `${q.bank} - ${q.cardName}`);
 
 const BestCardCalculator = () => {
   const theme = useTheme();
@@ -138,6 +142,8 @@ const BestCardCalculator = () => {
   const [advancedMode, setAdvancedMode] = useState(false);
   const [cardQuestions, setCardQuestions] = useState([]);
   const [additionalInputs, setAdditionalInputs] = useState({});
+  // Per card, the questions answered on an earlier visit: { [card key]: Set of names }
+  const [savedNames, setSavedNames] = useState({});
   const [sortMethod, setSortMethod] = useState("points");
   const [lastCalculationParams, setLastCalculationParams] = useState(null);
   const [mccInputValue, setMccInputValue] = useState("");
@@ -236,6 +242,7 @@ const BestCardCalculator = () => {
     setUserCards([]);
     setCardQuestions([]);
     setAdditionalInputs({});
+    setSavedNames({});
     setPointsRanking([]);
     setRankingByValue([]);
     setRankingByMiles([]);
@@ -410,6 +417,17 @@ const BestCardCalculator = () => {
 
       setCardQuestions(questions);
 
+      const saved = Object.fromEntries(
+        Object.entries(questionsByCard(questions)).map(([cardKey, asked]) => [
+          cardKey,
+          loadCardAnswers(user?.uid, { region, bank: asked[0].bank, cardName: asked[0].cardName }, asked),
+        ])
+      );
+      setAdditionalInputs(saved);
+      setSavedNames(
+        Object.fromEntries(Object.entries(saved).map(([cardKey, given]) => [cardKey, new Set(Object.keys(given))]))
+      );
+
       trackEvent("card_questions_loaded", {
         user_id: user?.uid,
         cards_count: cardsData.length,
@@ -498,11 +516,12 @@ const BestCardCalculator = () => {
     });
 
     const answers = {};
+    const questions = questionsByCard(cardQuestions);
     const cards = userCards
       .filter((card) => card.bank && card.cardName)
       .map((card) => {
         const cardKey = `${card.bank} - ${card.cardName}`;
-        const cardAnswers = additionalInputs[cardKey] || {};
+        const cardAnswers = askedAnswers(questions[cardKey] ?? [], additionalInputs[cardKey] ?? {}, selectedMcc?.mcc);
 
         if (Object.keys(cardAnswers).length > 0) {
           const nonEmptyAnswers = Object.entries(cardAnswers).reduce(
@@ -636,6 +655,7 @@ const BestCardCalculator = () => {
     selectedMcc,
     selectedCurrency,
     additionalInputs,
+    cardQuestions,
     lastCalculationParams,
     hasCalculated,
     advancedMode,
@@ -712,8 +732,13 @@ const BestCardCalculator = () => {
   };
 
   const handleAdditionalInputChange = useCallback(
-    (cardKey, inputKey, value) => {
+    (cardKey, inputKey, value, question) => {
       trackFieldInteraction("advanced_input", "change");
+      saveCardAnswer(user?.uid, { region, bank: question.bank, cardName: question.cardName }, question, value);
+      setSavedNames((prev) => ({
+        ...prev,
+        [cardKey]: new Set([...(prev[cardKey] ?? [])].filter((name) => name !== inputKey)),
+      }));
 
       setAdditionalInputs((prevInputs) => ({
         ...prevInputs,
@@ -723,7 +748,26 @@ const BestCardCalculator = () => {
         },
       }));
     },
-    [trackFieldInteraction]
+    [trackFieldInteraction, user, region]
+  );
+
+  // "This month" answers no longer hold
+  useNewMonth(() => {
+    setAdditionalInputs({});
+    setSavedNames({});
+  });
+
+  // Cards with a question for the selected merchant
+  const askedCards = Object.entries(questionsByCard(cardQuestions)).filter(([cardKey, questions]) =>
+    questions.some((q) => isQuestionAsked(q, additionalInputs[cardKey] ?? {}, selectedMcc?.mcc))
+  );
+  // Shown while the questions are folded away, because these answers count in the result
+  const savedCount = askedCards.reduce(
+    (count, [cardKey, questions]) =>
+      count
+      + Object.keys(askedAnswers(questions, additionalInputs[cardKey] ?? {}, selectedMcc?.mcc))
+        .filter((name) => savedNames[cardKey]?.has(name)).length,
+    0
   );
 
   // Track form abandonment on component unmount
@@ -914,54 +958,42 @@ const BestCardCalculator = () => {
                 }}
               >
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                  <Typography>Advanced Mode</Typography>
+                  <Box>
+                    <Typography>Advanced Mode</Typography>
+                    {savedCount > 0 && (
+                      <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                        {savedCount} {savedCount === 1 ? "answer" : "answers"} filled in from before
+                      </Typography>
+                    )}
+                  </Box>
                 </AccordionSummary>
                 <AccordionDetails>
-                  {(() => {
-                    const filteredQuestions = cardQuestions.filter((q) => {
-                      if (!q.applicableMCCs || q.applicableMCCs.length === 0) {
-                        return true;
-                      }
-                      return (
-                        selectedMcc && q.applicableMCCs.includes(selectedMcc.mcc)
-                      );
-                    });
-
-                    return filteredQuestions.length === 0 ? (
-                      <Typography>
-                        No additional questions available for the selected
-                        criteria.
-                      </Typography>
-                    ) : (
-                      Object.entries(
-                        groupBy(
-                          filteredQuestions,
-                          (q) => `${q.bank}-${q.cardName}`
-                        )
-                      ).map(([cardKey, questions]) => (
-                        <Box key={cardKey} sx={{ mb: 4 }}>
-                          <Typography variant="h6" sx={{ mb: 2 }}>
-                            {cardKey.replace("-", " - ")}
-                          </Typography>
-                          <DynamicCardInputs
-                            cardConfig={questions}
-                            onChange={(inputKey, value) =>
-                              handleAdditionalInputChange(
-                                cardKey.replace("-", " - "),
-                                inputKey,
-                                value
-                              )
-                            }
-                            currentInputs={
-                              additionalInputs[cardKey.replace("-", " - ")] || {}
-                            }
-                            selectedMcc={selectedMcc}
-                          />
-                          <Divider sx={{ my: 2 }} />
-                        </Box>
-                      ))
-                    );
-                  })()}
+                  {askedCards.length === 0 ? (
+                    <Typography>
+                      No additional questions available for the selected
+                      criteria.
+                    </Typography>
+                  ) : (
+                    askedCards.map(([cardKey, questions]) => (
+                      <Box key={cardKey} sx={{ mb: 4 }}>
+                        <Typography variant="h6" sx={{ mb: 2 }}>
+                          {cardKey}
+                        </Typography>
+                        <DynamicCardInputs
+                          cardConfig={questions}
+                          onChange={(inputKey, value, question) =>
+                            handleAdditionalInputChange(cardKey, inputKey, value, question)
+                          }
+                          currentInputs={additionalInputs[cardKey] || {}}
+                          selectedMcc={selectedMcc}
+                          savedNames={savedNames[cardKey]}
+                          keptNote={false}
+                        />
+                        <Divider sx={{ my: 2 }} />
+                      </Box>
+                    ))
+                  )}
+                  {askedCards.length > 0 && <AnswersKeptNote />}
                 </AccordionDetails>
               </Accordion>
 
@@ -987,6 +1019,7 @@ const BestCardCalculator = () => {
                       setSpentAmount("");
                       setSelectedCurrency(getNativeCurrency(region));
                       setAdditionalInputs({});
+                      setSavedNames({});
                       setIsCalculated(false);
                       setPointsRanking([]);
                       setRankingByValue([]);

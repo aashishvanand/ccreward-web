@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 import {
   FormControl,
   FormLabel,
@@ -14,10 +14,11 @@ import {
   Box,
   Tooltip,
   IconButton,
+  Typography,
   FormGroup,
 } from "@mui/material";
 import InfoIcon from "@mui/icons-material/Info";
-import { deepEqual } from "@/core/utils/functions";
+import { isQuestionAsked } from "@/core/utils/cardAnswers";
 
 // The legend must be the fieldset's first child to name the group. Floating it opts out of the
 // browser's special legend layout, so the help button can sit next to it.
@@ -39,62 +40,50 @@ const HelpTooltip = ({ input }) =>
     </Tooltip>
   ) : null;
 
+export const AnswersKeptNote = () => (
+  <Typography variant="body2" sx={{ mt: 1, color: "text.secondary" }}>
+    Your answers are kept in this browser until the end of the month.
+  </Typography>
+);
+
+/**
+ * onChange(name, value, question): the answer just picked.
+ * savedNames: a Set of the questions answered from an earlier visit.
+ * keptNote: false when the page shows AnswersKeptNote once for several cards.
+ */
 const DynamicCardInputs = ({
   cardConfig,
   onChange,
   currentInputs,
   selectedMcc,
+  savedNames,
+  keptNote = true,
 }) => {
   const dynamicInputs = Array.isArray(cardConfig)
     ? cardConfig
     : cardConfig?.questions || [];
-  // Several cards can ask the same question on one page (Best Card)
+  // Several cards can ask the same question on one page (Best Card), and radios that share a
+  // name are one group to the browser
   const idPrefix = useId();
-  const prevInputsRef = useRef(dynamicInputs);
 
-  useEffect(() => {
-    if (!deepEqual(dynamicInputs, prevInputsRef.current)) {
-      Object.keys(currentInputs).forEach((key) => {
-        onChange(key, undefined);
-      });
-      prevInputsRef.current = dynamicInputs;
-    }
-  }, [dynamicInputs, currentInputs, onChange]);
-
-  const handleInputChange = (inputName, value) => {
+  const handleInputChange = (input, value) => {
     if (value === "true") {
       value = true;
     } else if (value === "false") {
       value = false;
     }
-    onChange(inputName, value);
+    onChange(input.name, value, input);
   };
 
-  const shouldDisplayQuestion = (input) => {
-    if (!input.dependsOn) return true;
-    const { question: dependentQuestion, value: dependentValue } =
-      input.dependsOn;
-
-    if (!(dependentQuestion in currentInputs)) return false;
-
-    const currentValue = currentInputs[dependentQuestion];
-
-    if (typeof dependentValue === "boolean") {
-      return currentValue === dependentValue;
-    } else {
-      return String(currentValue) === String(dependentValue);
-    }
-  };
-
-  const isInputApplicable = (input) => {
-    if (!input.applicableMCCs || input.applicableMCCs.length === 0) {
-      return true;
-    }
-    return selectedMcc && input.applicableMCCs.includes(selectedMcc.mcc);
-  };
+  const savedNote = (input) =>
+    savedNames?.has(input.name) && (
+      <Typography variant="caption" sx={{ flexBasis: "100%", color: "text.secondary" }}>
+        Filled in from your last answer
+      </Typography>
+    );
 
   const renderInput = (input) => {
-    if (!isInputApplicable(input) || !shouldDisplayQuestion(input)) {
+    if (!isQuestionAsked(input, currentInputs, selectedMcc?.mcc)) {
       return null;
     }
 
@@ -109,9 +98,9 @@ const DynamicCardInputs = ({
             <FormLabel component="legend">{input.label}</FormLabel>
             <HelpTooltip input={input} />
             <RadioGroup
-              name={input.name}
+              name={`${idPrefix}${input.name}`}
               value={String(currentInputs[input.name] ?? input.value)}
-              onChange={(e) => handleInputChange(input.name, e.target.value)}
+              onChange={(e) => handleInputChange(input, e.target.value)}
               row
               sx={{ flexBasis: "100%" }}
             >
@@ -124,6 +113,7 @@ const DynamicCardInputs = ({
                 />
               ))}
             </RadioGroup>
+            {savedNote(input)}
           </FormControl>
         );
       case "select":
@@ -137,7 +127,7 @@ const DynamicCardInputs = ({
                 label={input.label}
                 notched
                 value={currentInputs[input.name] ?? input.value ?? ""}
-                onChange={(e) => handleInputChange(input.name, e.target.value)}
+                onChange={(e) => handleInputChange(input, e.target.value)}
                 displayEmpty
               >
                 <MenuItem value="">
@@ -149,6 +139,7 @@ const DynamicCardInputs = ({
                   </MenuItem>
                 ))}
               </Select>
+              {savedNote(input)}
             </FormControl>
             <HelpTooltip input={input} />
           </Box>
@@ -173,7 +164,7 @@ const DynamicCardInputs = ({
                       )}
                       onChange={(e) => {
                         handleInputChange(
-                          input.name,
+                          input,
                           e.target.checked ? option.value : null
                         );
                       }}
@@ -183,6 +174,7 @@ const DynamicCardInputs = ({
                 />
               ))}
             </FormGroup>
+            {savedNote(input)}
           </FormControl>
         );
       default:
@@ -190,7 +182,15 @@ const DynamicCardInputs = ({
     }
   };
 
-  return <>{dynamicInputs.map((input) => renderInput(input))}</>;
+  const rendered = dynamicInputs.map((input) => renderInput(input)).filter(Boolean);
+  if (!rendered.length) return null;
+
+  return (
+    <>
+      {rendered}
+      {keptNote && <AnswersKeptNote />}
+    </>
+  );
 };
 
 export default DynamicCardInputs;
