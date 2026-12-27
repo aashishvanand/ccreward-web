@@ -153,9 +153,7 @@ const CardList = ({ cards = [], onDeleteCard, onUpdateCard }) => {
   };
 
   const handleUpdateCard = (updatedCard) => {
-    if (onUpdateCard) {
-      onUpdateCard(updatedCard);
-    }
+    return onUpdateCard?.(updatedCard);
   };
 
   const handleDeleteCard = (bank, cardName) => {

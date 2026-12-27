@@ -85,6 +85,15 @@ const ShareDialog = ({ open, onClose, onShare, isGenerating }) => {
     }
   };
 
+  const handleSocialShare = async (platform) => {
+    try {
+      await onShare(platform.name);
+    } catch (err) {
+      console.error("Error opening share page:", err);
+      setError(`Couldn't open ${platform.label}. Please try again.`);
+    }
+  };
+
   // Handle retry
   const handleRetry = () => {
     setImageGenerated(false);
@@ -175,7 +184,7 @@ const ShareDialog = ({ open, onClose, onShare, isGenerating }) => {
                 key={platform.name}
                 variant="outlined"
                 startIcon={platform.icon}
-                onClick={() => onShare(platform.name)}
+                onClick={() => handleSocialShare(platform)}
                 disabled={!imageDownloaded}
                 sx={{
                   minWidth: "140px",

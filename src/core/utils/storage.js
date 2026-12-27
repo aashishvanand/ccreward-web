@@ -121,6 +121,20 @@ export const safeSetItem = (key, value) => {
     return false;
 };
 
+/** Remove every key that starts with prefix, stored or held in memory. Never throws. */
+export const removeItemsWithPrefix = (prefix) => {
+    for (const key of [...memory.keys()]) {
+        if (key.startsWith(prefix)) memory.delete(key);
+    }
+    try {
+        const storage = getStorage();
+        if (!storage) return;
+        Object.keys(storage).filter((key) => key.startsWith(prefix)).forEach((key) => storage.removeItem(key));
+    } catch {
+        // Nothing stored that we can reach
+    }
+};
+
 /** Store data as a { data, timestamp } cache entry. Never throws. */
 export const setCachedJson = (key, data) =>
     safeSetItem(key, JSON.stringify({ data, timestamp: Date.now() }));
