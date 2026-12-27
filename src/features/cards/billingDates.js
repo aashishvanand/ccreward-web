@@ -38,6 +38,8 @@ export const nextStatement = (day, today) => {
  * bill was paid, so one whose due date has passed is never shown as overdue.
  */
 export const nextBills = (day, dueDays, today, count = 1) => {
+    // No date would ever match, and the loop below would never end
+    if (!Number.isFinite(day + dueDays)) return [];
     const bills = [];
     // Two months back: a bill can still be open after the next statement (Feb 28 + 30 days)
     for (let offset = -2; bills.length < count; offset += 1) {
