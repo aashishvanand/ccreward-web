@@ -19,7 +19,15 @@ export const loadPointsBalances = (uid, region) => {
     }
 };
 
-export const savePointsBalances = (uid, region, balances) =>
+/**
+ * Save one card's balance (undefined removes it) and return them all. Starts from what is stored,
+ * so a change made in another tab is kept.
+ */
+export const savePointsBalance = (uid, region, cardId, points) => {
+    const { [cardId]: _old, ...others } = loadPointsBalances(uid, region);
+    const balances = points === undefined ? others : { ...others, [cardId]: points };
     safeSetItem(storageKey(uid, region), JSON.stringify(balances));
+    return balances;
+};
 
 export const clearPointsBalances = () => removeItemsWithPrefix(PREFIX);

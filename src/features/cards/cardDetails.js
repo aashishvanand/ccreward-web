@@ -13,8 +13,12 @@ export const MONTHS = [
 const FIRST_YEAR = 1990;
 
 const monthNames = (locale) => {
-    const format = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' });
-    return MONTHS.map((_, month) => format.format(Date.UTC(2020, month, 1)).toLowerCase());
+    try {
+        const format = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' });
+        return MONTHS.map((_, month) => format.format(Date.UTC(2020, month, 1)).toLowerCase());
+    } catch {
+        return []; // Some browsers list tags Intl refuses, e.g. "en-US@posix"
+    }
 };
 
 /**

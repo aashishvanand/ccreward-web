@@ -33,7 +33,7 @@ import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
 import { useAnalytics } from "@/core/hooks/useAnalytics";
 import { getUserCardsShared } from "@/core/services/userCards";
-import { loadPointsBalances, savePointsBalances } from "@/core/utils/pointsBalances";
+import { loadPointsBalances, savePointsBalance } from "@/core/utils/pointsBalances";
 import { bankDisplayName } from "@/core/utils/bankNames";
 import { findMyCardRoutes } from "../myCardRoutes";
 import MyCardBalances from "./MyCardBalances";
@@ -78,7 +78,7 @@ const RouteCard = ({ route, target }) => {
         </Box>
 
         {typeof route.target_points_received === "number" && (
-          <Typography variant="body1">
+          <Typography variant="body1" data-clarity-mask="true">
             Your {formatNumber(route.points_available)} points give{" "}
             <Typography component="span" sx={{ fontWeight: "bold" }}>
               {formatNumber(route.target_points_received)} {target}
@@ -135,7 +135,7 @@ const MyCardsSummary = ({ result }) => {
   return (
     <Stack spacing={2}>
       {received !== null && (
-        <Alert severity={shortfall === null ? "info" : shortfall === 0 ? "success" : "warning"}>
+        <Alert data-clarity-mask="true" severity={shortfall === null ? "info" : shortfall === 0 ? "success" : "warning"}>
           {shortfall === null && `Your balances together give ${total}.`}
           {shortfall === 0 && `You have enough: your balances together give ${total}, and you need ${formatNumber(wanted)}.`}
           {shortfall > 0 && `Your balances together give ${total}. You need ${formatNumber(wanted)}, so you're ${formatNumber(shortfall)} short.`}
@@ -241,14 +241,7 @@ const TransferRouteFinder = () => {
   }, [mine, uid, region, myCards, myCardsFailed]);
 
   const handleBalanceChange = (cardId, points) => {
-    // Only the cards still saved, so a deleted card's balance goes too
-    const next = Object.fromEntries(
-      myCards
-        .map(({ id }) => [id, id === cardId ? points : balances[id]])
-        .filter(([, value]) => value !== undefined)
-    );
-    setBalances(next);
-    savePointsBalances(uid, region, next);
+    setBalances(savePointsBalance(uid, region, cardId, points));
     clearResult();
   };
 
@@ -267,6 +260,7 @@ const TransferRouteFinder = () => {
     setError("");
     setResult(null);
     trackButtonClick("find_transfer_routes", { target: target.name, region, view });
+    const search = (data) => findTransferRoutes(data, region.toLowerCase());
 
     try {
       const data = mine
@@ -275,10 +269,10 @@ const TransferRouteFinder = () => {
             balances,
             target: target.name,
             targetPoints: Number(targetPoints),
-            search: findTransferRoutes,
+            search,
             isStale,
           })
-        : await findTransferRoutes({
+        : await search({
             target: target.name,
             ...(Number(targetPoints) > 0 && { target_points: Number(targetPoints) }),
           });

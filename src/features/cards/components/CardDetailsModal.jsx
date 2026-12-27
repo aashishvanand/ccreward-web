@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -30,8 +30,11 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
   // Fields the user has left, which may show their error
   const [touched, setTouched] = useState({});
   const [isSaving, setIsSaving] = useState(false);
+  // Counts openings and closings, so a slow save can't close or unlock a dialog opened after it
+  const session = useRef(0);
 
   useEffect(() => {
+    session.current += 1;
     if (card && open) {
       // A card saved without a network stays without one until the user picks it
       setCardDetails({ ...card });
@@ -53,10 +56,17 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
       document.getElementById(detailFieldId(firstInvalid))?.focus();
       return;
     }
+    const thisSession = session.current;
     setIsSaving(true);
-    const saved = await onSave(applyDetails(cardDetails, form));
-    setIsSaving(false);
-    if (saved !== false) onClose();
+    let saved = false;
+    try {
+      saved = await onSave(applyDetails(cardDetails, form));
+    } finally {
+      if (session.current === thisSession) {
+        setIsSaving(false);
+        if (saved !== false) onClose();
+      }
+    }
   };
   
   const handleDelete = () => {
@@ -105,7 +115,8 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
           <CloseIcon />
         </IconButton>
       </Box>
-      <DialogContent sx={{ p: 3, mt: 2 }}>
+      {/* Edits made while saving would be lost when the dialog closes */}
+      <DialogContent inert={isSaving} sx={{ p: 3, mt: 2 }}>
         <Stack spacing={3}>
           <TextField
             label="Bank"

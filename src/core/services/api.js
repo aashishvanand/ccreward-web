@@ -655,12 +655,15 @@ export const fetchTransferPrograms = async () => {
     });
 };
 
-// Find every card and points balance that can transfer to a target program
-export const findTransferRoutes = async (data) => {
-    if (!isRegionInitialized()) {
-        throw new Error('Region not initialized. Please refresh the page and try again.');
+// Find every card and points balance that can transfer to a target program. country: the region on
+// screen, so the search can't follow a region picked in another tab.
+export const findTransferRoutes = async (data, country) => {
+    try {
+        const response = await api.post('/v4/transfer/routes', data, { params: { country } });
+        return response.data;
+    } catch (error) {
+        return handleApiError(error);
     }
-    return authenticatedRequest('post', '/v4/transfer/routes', data);
 };
 
 // Fetch Card Details

@@ -25,6 +25,7 @@ import {
   deleteUserCard,
 } from "@/core/services/api";
 import { notifyCardUpdate } from "@/core/utils/events";
+import { savePointsBalance } from "@/core/utils/pointsBalances";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
@@ -96,6 +97,11 @@ function MyCardsPage() {
   const regionRef = useRef(region);
   const { user, isAuthenticated, loading, isNewUser, markUserAsNotNew } =
     useAuth();
+
+  // The dialog holds one account's card in one country: never save or delete it in another
+  useEffect(() => {
+    setAddedCardDetails(null);
+  }, [user?.uid, region]);
 
   const trigger = useScrollTrigger({
     disableHysteresis: true,
@@ -435,6 +441,8 @@ function MyCardsPage() {
     try {
       const country = (region || 'IN').toLowerCase();
       await deleteUserCard({ bank, cardName, country });
+      // Added again later, the card starts without the old balance
+      savePointsBalance(user.uid, region, `${bank}_${cardName}`, undefined);
       setCards((prevCards) =>
         prevCards.filter(
           (card) => card.bank !== bank || card.cardName !== cardName

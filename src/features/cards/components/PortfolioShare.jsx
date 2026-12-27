@@ -237,13 +237,22 @@ function PortfolioShare({ cards, ref }) {
   );
 
   // What to draw now, for a call that had to wait for the art list
-  const latest = useRef(null);
+  const latest = useRef({ pictureCards, dark });
   useEffect(() => {
     latest.current = { pictureCards, dark };
     if (isLoadingArt) return;
-    artWaiters.current.forEach((resolve) => resolve());
+    artWaiters.current.forEach(({ resolve }) => resolve());
     artWaiters.current = [];
   }, [pictureCards, dark, isLoadingArt]);
+
+  // The list can go away while a call waits (country change); without this the page stays busy
+  useEffect(
+    () => () => {
+      artWaiters.current.forEach(({ reject }) => reject(new Error("The card list was reloaded")));
+      artWaiters.current = [];
+    },
+    []
+  );
 
   const downloadPicture = (pictureUrl) => {
     const link = document.createElement("a");
@@ -285,7 +294,7 @@ function PortfolioShare({ cards, ref }) {
    */
   const getPicture = async ({ retryIncomplete = false } = {}) => {
     if (isLoadingArt) {
-      await new Promise((resolve) => artWaiters.current.push(resolve));
+      await new Promise((resolve, reject) => artWaiters.current.push({ resolve, reject }));
     }
     const drawn = latest.current;
     const key = JSON.stringify(drawn);
