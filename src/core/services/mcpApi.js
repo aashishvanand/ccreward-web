@@ -1,4 +1,6 @@
 import { api } from './api';
+import { notifyAppDisconnected } from '@/core/utils/events';
+import { isTelegramBotGrant } from '@/core/utils/telegramBot';
 
 // Handle API errors the same way api.js does, plus MCP-specific error codes.
 const handleMcpError = (error) => {
@@ -103,6 +105,9 @@ export const createMcpStripeCheckoutSession = async (pkg, region) => {
     }
 };
 
+// The API's list can still include a grant for about a minute after it's revoked
+const revokedGrantIds = new Set();
+
 /**
  * OAuth clients (ChatGPT, Claude, VS Code, ...) the user approved on /authorize.
  * Returns { grants: [{ id, clientId, clientName, clientUri, redirectHosts, scope, createdAt, expiresAt }], cursor }.
@@ -113,7 +118,8 @@ export const createMcpStripeCheckoutSession = async (pkg, region) => {
 export const listMcpOAuthGrants = async (cursor) => {
     try {
         const response = await api.get('/v4/mcp/oauth/grants', { params: cursor ? { cursor } : undefined });
-        return response.data;
+        const data = response.data;
+        return { ...data, grants: (data.grants || []).filter((g) => !revokedGrantIds.has(g.id)) };
     } catch (error) {
         if (error.response?.status === 503) {
             return { grants: [], cursor: null, unavailable: true };
@@ -129,8 +135,26 @@ export const listMcpOAuthGrants = async (cursor) => {
 export const revokeMcpOAuthGrant = async (grantId) => {
     try {
         const response = await api.delete(`/v4/mcp/oauth/grants/${encodeURIComponent(grantId)}`);
+        revokedGrantIds.add(grantId);
+        notifyAppDisconnected(grantId);
         return response.data;
     } catch (error) {
         return handleMcpError(error);
     }
+};
+
+/**
+ * The user's sign-ins through the Telegram bot: normally none or one.
+ * Null when OAuth isn't configured on this API deploy.
+ */
+export const listTelegramBotGrants = async () => {
+    const found = [];
+    let cursor;
+    do {
+        const data = await listMcpOAuthGrants(cursor);
+        if (data.unavailable) return null;
+        found.push(...data.grants.filter(isTelegramBotGrant));
+        cursor = data.cursor;
+    } while (cursor);
+    return found;
 };
