@@ -64,6 +64,7 @@ function ConnectedAppsPanel() {
 
   const loadMore = async () => {
     setLoadingMore(true);
+    setError(null);
     try {
       const data = await listMcpOAuthGrants(cursor);
       setGrants((prev) => [...prev, ...(data.grants || [])]);

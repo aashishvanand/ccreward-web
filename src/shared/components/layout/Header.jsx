@@ -146,7 +146,7 @@ function Header() {
   const [signInAnchorEl, setSignInAnchorEl] = useState(null);
   const [cardCount, setCardCount] = useState(0);
   const telegramBot = useTelegramBot(user?.uid, Boolean(anchorEl || mobileAnchorEl));
-  const [botGrantsToDisconnect, setBotGrantsToDisconnect] = useState(null);
+  const [botToDisconnect, setBotToDisconnect] = useState(null); // { uid, grants }
   const [botDisconnected, setBotDisconnected] = useState(false);
 
   // Theme cycle: light → dark → system. Labels and icons describe the next mode.
@@ -457,7 +457,7 @@ function Header() {
           onClick: () => {
             handleMenuClose();
             handleMobileMenuClose();
-            setBotGrantsToDisconnect(grants);
+            setBotToDisconnect({ uid: user.uid, grants });
           },
         }
       : {
@@ -832,11 +832,12 @@ function Header() {
           {isMobile && renderMobileMenu()}
         </Toolbar>
       </AppBar>
-      {botGrantsToDisconnect && (
+      {/* Closes if another tab switches account: these grants belong to the one that opened it */}
+      {botToDisconnect && botToDisconnect.uid === user?.uid && (
         <DisconnectAppDialog
           name="Telegram bot"
-          grants={botGrantsToDisconnect}
-          onClose={() => setBotGrantsToDisconnect(null)}
+          grants={botToDisconnect.grants}
+          onClose={() => setBotToDisconnect(null)}
           onDisconnected={() => setBotDisconnected(true)}
         />
       )}
