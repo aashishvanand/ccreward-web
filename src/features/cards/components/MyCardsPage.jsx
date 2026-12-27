@@ -274,7 +274,8 @@ function MyCardsPage() {
     }
   };
 
-  const handleUpdateCard = async (updatedCard) => {
+  // changes: only the details edited in the dialog, so an edit made elsewhere meanwhile is kept
+  const handleUpdateCard = async (updatedCard, changes) => {
   trackButtonClick("card_update_attempt", {
     card_bank: updatedCard.bank,
     card_name: updatedCard.cardName,
@@ -286,25 +287,18 @@ function MyCardsPage() {
     update_type: "details",
   });
   try {
-    // PATCH is a full upsert — omitted fields get cleared server-side, so send
-    // the card's full current state, not just the fields that changed.
     const country = updatedCard.country || (region || 'IN').toLowerCase();
     const apiPayload = {
       bank: updatedCard.bank,
       cardName: updatedCard.cardName,
       country,
-      ...(updatedCard.network && { network: updatedCard.network }),
-      ...(updatedCard.lastFourDigits !== undefined && { lastFourDigits: updatedCard.lastFourDigits }),
-      ...(updatedCard.billingDate !== undefined && { billingDate: updatedCard.billingDate }),
-      ...(updatedCard.limit !== undefined && { limit: updatedCard.limit }),
-      ...(updatedCard.since !== undefined && { since: updatedCard.since }),
-      ...(updatedCard.noAnnualFee !== undefined && { noAnnualFee: updatedCard.noAnnualFee }),
+      ...changes,
     };
     await updateUserCard(apiPayload);
     setCards((prevCards) =>
       prevCards.map((card) =>
         card.bank === updatedCard.bank && card.cardName === updatedCard.cardName
-          ? updatedCard
+          ? { ...card, ...changes }
           : card
       )
     );
@@ -313,9 +307,7 @@ function MyCardsPage() {
       user_id: user.uid,
       card_bank: updatedCard.bank,
       card_name: updatedCard.cardName,
-      updated_fields: Object.keys(updatedCard).filter(
-        (key) => !["id", "bank", "cardName"].includes(key)
-      ),
+      updated_fields: Object.keys(changes),
     });
     trackJourneyCompletion("card_update_success", {
       card_bank: updatedCard.bank,
@@ -329,6 +321,12 @@ function MyCardsPage() {
       user_id: user.uid,
     });
     console.error("Error updating card:", error);
+    if (error.response?.data?.code === "CARD_NOT_FOUND") {
+      showAlert("This card was removed from your cards on another device, so your changes weren't saved.", "warning");
+      notifyCardUpdate();
+      await fetchUserCards();
+      return true; // nothing left to edit: closes the dialog
+    }
     showAlert("Error updating card. Please try again later.", "error");
     return false;
   }

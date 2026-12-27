@@ -94,6 +94,16 @@ export const detailErrors = (form, card, today = new Date()) => {
     return errors;
 };
 
+const DETAIL_FIELDS = ['network', 'lastFourDigits', 'billingDate', 'limit', 'since', 'noAnnualFee'];
+
+/** { field: value } for the details that differ between two versions of a card. A cleared one is null. */
+export const changedDetails = (before, after) => Object.fromEntries(
+    DETAIL_FIELDS
+        .map((field) => [field, before[field] ?? null, after[field] ?? null])
+        .filter(([, old, now]) => old !== now)
+        .map(([field, , now]) => [field, now])
+);
+
 /** The card with the form's details, ready to save. A cleared field is null. */
 export const applyDetails = (card, form) => {
     const saved = detailsToForm(card);

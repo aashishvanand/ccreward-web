@@ -66,8 +66,9 @@ export default function CardNetworkSelector({ selectedNetwork, onNetworkChange }
         fetchCardNetworks();
     }, [region]);
 
+    // The buttons are toggles: pressing the selected one clears it
     const handleNetworkClick = (networkName) => {
-        onNetworkChange(networkName);
+        onNetworkChange(networkName === selectedNetwork ? null : networkName);
     };
 
     if (isLoading) {

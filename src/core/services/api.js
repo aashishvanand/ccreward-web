@@ -838,13 +838,16 @@ export const addUserCard = async (cardData) => {
 };
 
 /**
- * Update an existing card in the user's portfolio.
- * Matches on (bank + cardName + country), updates the rest.
- * PATCH /v4/user/cards
+ * Change some details of a saved card, matched on bank + cardName + country.
+ * PATCH /v4/user/cards?partial=1: a detail left out keeps its saved value and null clears it.
+ * Without partial=1 the API clears everything left out. A card that isn't saved any more is a
+ * 404 CARD_NOT_FOUND.
  */
 export const updateUserCard = async (cardData) => {
     try {
-        const response = await api.patch('/v4/user/cards', cardData, { params: { country: cardData.country } });
+        const response = await api.patch('/v4/user/cards', cardData, {
+            params: { country: cardData.country, partial: 1 },
+        });
         return response.data;
     } catch (error) {
         return handleApiError(error);
