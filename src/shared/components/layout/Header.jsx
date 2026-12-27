@@ -56,6 +56,7 @@ import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 import { TELEGRAM_BOT_LOGIN_URL } from "@/core/utils/telegramBot";
 import { useTelegramBot } from "@/shared/components/connectedApps/useTelegramBot";
 import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
+import CardSearch from "./CardSearch";
 import RegionSelector from "./RegionSelector";
 
 // Icon mapping based on theme and region
@@ -133,8 +134,9 @@ function Header() {
   const theme = useTheme();
   // The text nav (6–7 buttons + region, theme, account) needs ~1250px; below lg use the hamburger menu.
   const isMobile = useMediaQuery(theme.breakpoints.down("lg"));
-  // From lg to xl the labels don't fit on one line, so show icons only (the tooltips name them).
-  const isCompactNav = useMediaQuery(theme.breakpoints.down("xl"));
+  // From lg to 1650px the labels don't fit on one line next to the search button and a
+  // scrollbar, so show icons only (the tooltips name them).
+  const isCompactNav = useMediaQuery(theme.breakpoints.down(1650));
   const [deviceInfo, setDeviceInfo] = useState({
     isMobile: false,
     isAndroid: false,
@@ -706,6 +708,8 @@ function Header() {
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
               {renderNavItems()}
 
+              {isAuthenticated() && <CardSearch />}
+
               {/* Theme Toggle */}
               <Tooltip title={`Switch to ${nextThemeLabel}`} arrow>
                 <IconButton
@@ -808,6 +812,8 @@ function Header() {
               )}
             </Box>
           )}
+
+          {isMobile && isAuthenticated() && <CardSearch />}
 
           {/* Mobile Menu Button */}
           {isMobile && (

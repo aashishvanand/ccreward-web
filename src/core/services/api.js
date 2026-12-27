@@ -706,6 +706,61 @@ export const fetchCardGoals = async (bank, card, country) => {
     });
 };
 
+// The most cards POST /v4/goals takes at once
+const GOALS_BATCH_SIZE = 50;
+
+// Fetch the goals of many cards at once. Returns one entry per card, in the same order:
+// { goals, error }. error is set for a card the API doesn't know; the others still load.
+export const fetchGoalsForCards = async (cards, country) => {
+    const batches = [];
+    for (let i = 0; i < cards.length; i += GOALS_BATCH_SIZE) {
+        batches.push(cards.slice(i, i + GOALS_BATCH_SIZE).map(({ bank, cardName }) => ({ bank, cardName })));
+    }
+    try {
+        const responses = await Promise.all(
+            batches.map((batch) => api.post('/v4/goals', { cards: batch, country }, { params: { country } }))
+        );
+        const byCard = new Map(
+            responses.flatMap(({ data }) => data).map((entry) => [`${entry.bank}|${entry.cardName}`, entry])
+        );
+        return cards.map(({ bank, cardName }) => {
+            const entry = byCard.get(`${bank}|${cardName}`);
+            return { goals: entry?.goals ?? [], error: entry ? entry.error ?? null : 'Missing' };
+        });
+    } catch (error) {
+        try {
+            return handleApiError(error);
+        } catch (shown) {
+            throw shown instanceof ApiError
+                ? friendlyError("Couldn't load your milestones. Please try again.", error)
+                : shown;
+        }
+    }
+};
+
+// Search cards by name in one country (signed in only): [{ bank, card }], best match first.
+// Returns null when the caller cancelled it.
+export const searchCards = async (query, country, signal) => {
+    try {
+        const response = await request({
+            method: 'get',
+            url: '/v4/card/search',
+            params: { q: query, country },
+            signal,
+        });
+        return response.data.results ?? [];
+    } catch (error) {
+        if (error.cancelled) return null;
+        try {
+            return handleApiError(error);
+        } catch (shown) {
+            throw shown instanceof ApiError
+                ? friendlyError("Couldn't search cards. Please try again.", error)
+                : shown;
+        }
+    }
+};
+
 // ─── User Cards (v4) ────────────────────────────────────────────────
 // All /v4/user/cards endpoints require Firebase JWT (set by the request core).
 // Only the authenticated user can access their own cards. The country a card belongs to is also

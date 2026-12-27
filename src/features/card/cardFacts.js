@@ -66,6 +66,12 @@ export function buildCardFacts(summary, region) {
   return facts;
 }
 
+/** ccreward's verdict on a card, or null when there is none (the API sends "NA"). */
+export function cardVerdict(verdict) {
+  const text = typeof verdict === "string" ? verdict.trim() : "";
+  return !text || /^n\/?a$/i.test(text) ? null : text;
+}
+
 export function findCardSummary(summaries, bank, cardName) {
   return summaries.find((s) => s.bank === bank && s.cardName === cardName);
 }
