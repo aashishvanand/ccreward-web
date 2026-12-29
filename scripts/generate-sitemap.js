@@ -112,6 +112,19 @@ function generateSitemap() {
             };
         };
 
+        // Card pages compare a card's other versions on those plus the segment (familyComparison).
+        // null when no fact is known for any version, since the page then shows no table.
+        const familyFactsFor = (bank, card, bankCards) => {
+            const facts = getCardFamily(card, bankCards)?.cards.map((c) => {
+                const segment = factsFor(bank, c)?.marketSegment;
+                return { ...comparedFactsFor(bank, c), segment: segment && segment !== 'NA' ? segment : null };
+            });
+            const isKnown = (f) => [
+                f.joiningFee, f.annualFee, f.lounge?.domestic, f.lounge?.international, f.foreignTransactionFee, f.segment,
+            ].some((value) => value != null);
+            return facts?.some(isKnown) ? facts : null;
+        };
+
         // Region home lists banks and card counts
         addDataUrl(`/${region}`, Object.entries(cardsData.issuers).map(([bank, { cards }]) => [bank, cards.length]));
 
@@ -144,13 +157,13 @@ function generateSitemap() {
                     c.name,
                     c.cards.findIndex(x => x.bank === bank && x.cardName === card),
                 ]);
-                // Only cards with other versions compare them, so the rest keep their hash
-                const family = getCardFamily(card, cards);
+                // Only pages that show the comparison include it, so the rest keep their hash
+                const family = familyFactsFor(bank, card, cards);
                 addDataUrl(cardPath(region, bank, card), {
                     cards,
                     topPicks,
                     facts: factsFor(bank, card),
-                    ...(family && { family: family.cards.map((c) => factsFor(bank, c)) }),
+                    ...(family && { family }),
                 });
             }
         }
