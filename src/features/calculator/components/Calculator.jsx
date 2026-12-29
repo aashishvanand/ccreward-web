@@ -29,6 +29,7 @@ import { calculateRewards } from "@/core/services/api";
 import { logCalculation } from "@/core/services/analytics";
 import { useCardSelection } from "./CalculatorHooks";
 import CalculationResults from "./CalculationResults";
+import OutdatedResultNote from "@/shared/components/ui/OutdatedResultNote";
 import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import UsageRemainingBadge from "@/shared/components/ui/UsageRemainingBadge";
@@ -43,6 +44,8 @@ import { useAccountLeft } from "@/core/hooks/useAccountLeft";
 import { useNewMonth } from "@/core/hooks/useNewMonth";
 import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { askedAnswers, loadCardAnswers, saveCardAnswer } from "@/core/utils/cardAnswers";
+import { calculationChanges, outdatedMessage, spendSummary } from "@/core/utils/calculationDetails";
+import { formatMoney, isValidAmount } from "@/core/utils/currency";
 import { m } from "framer-motion";
 import {
   useAnalytics,
@@ -122,7 +125,8 @@ function Calculator() {
   const [calculationResult, setCalculationResult] = useState(null);
   const [calculationId, setCalculationId] = useState(null);
   const [calculationPerformed, setCalculationPerformed] = useState(false);
-  const lastCalculationInputs = useRef(null);
+  // What the result was calculated with, as { inputs, form }: form is what puts it back in the fields
+  const [calculated, setCalculated] = useState(null);
   const startRequest = useRegionRequests();
   const { trackButtonClick, trackFeatureUsage, trackConversion } =
     useAnalytics();
@@ -175,7 +179,7 @@ function Calculator() {
     setCalculationId(null);
     setCalculationPerformed(false);
     setIsCalculating(false);
-    lastCalculationInputs.current = null;
+    setCalculated(null);
   }, [region]);
 
   const handleAddCard = useCallback(async () => {
@@ -256,6 +260,36 @@ function Calculator() {
     [cardQuestions, additionalInputs, selectedMcc]
   );
 
+  const inputs = {
+    bank: selectedBank,
+    card: selectedCard,
+    mcc: selectedMcc ? selectedMcc.mcc : null,
+    amount: parseFloat(spentAmount),
+    currency: selectedCurrency,
+    answers,
+    country: region?.toLowerCase(),
+  };
+  const changes = calculated ? calculationChanges(calculated.inputs, inputs) : [];
+  // The result on screen is for earlier details. It waits for "Calculate again": every
+  // calculation counts towards the daily limit.
+  const isOutdated = changes.length > 0 && !isCalculating;
+  const hasResult = Boolean(calculationPerformed && calculationResult && calculated);
+
+  const handleGoBack = () => {
+    const { form } = calculated;
+    handleBankChange(form.bank);
+    handleCardChange(form.card);
+    handleMccChange(form.mcc);
+    handleSpentAmountChange(form.amount);
+    handleCurrencyChange(form.currency);
+    setCardQuestions(form.questions);
+    // A question left open then stays open, instead of taking an answer saved since
+    fillAdditionalInputs({
+      ...Object.fromEntries(form.questions.map(({ name }) => [name, undefined])),
+      ...form.answers,
+    });
+  };
+
   const handleQuickCardSelect = useCallback((bank, cardName) => {
     handleBankChange(bank);
     handleCardChange(cardName);
@@ -266,11 +300,11 @@ function Calculator() {
     setCalculationResult(null);
     setCalculationId(null);
     setCalculationPerformed(false);
-    lastCalculationInputs.current = null;
+    setCalculated(null);
   }, [resetAllFields]);
 
   const handleCalculate = useCallback(async () => {
-    if (!spentAmount || parseFloat(spentAmount) <= 0) {
+    if (!isValidAmount(spentAmount)) {
       setAlert({
         open: true,
         message: isLoadingQuestions
@@ -301,41 +335,16 @@ function Calculator() {
     });
 
     const currentAnswers = checkNewMonth() ? {} : answers;
-    const currentInputs = {
-      bank: selectedBank,
-      card: selectedCard,
-      mcc: selectedMcc ? selectedMcc.mcc : null,
-      amount: parseFloat(spentAmount),
-      currency: selectedCurrency,
-      additionalInputs: currentAnswers,
-      country: region.toLowerCase(),
-    };
+    const currentInputs = { ...inputs, answers: currentAnswers };
 
-    if (
-      lastCalculationInputs.current &&
-      currentInputs.bank === lastCalculationInputs.current.bank &&
-      currentInputs.card === lastCalculationInputs.current.card &&
-      currentInputs.mcc === lastCalculationInputs.current.mcc &&
-      currentInputs.amount === lastCalculationInputs.current.amount &&
-      currentInputs.currency === lastCalculationInputs.current.currency &&
-      currentInputs.country === lastCalculationInputs.current.country &&
-      JSON.stringify(currentInputs.additionalInputs) === JSON.stringify(lastCalculationInputs.current.additionalInputs)
-    ) {
+    if (calculated && calculationChanges(calculated.inputs, currentInputs).length === 0) {
       return;
     }
 
     setIsCalculating(true);
     const isStale = startRequest();
     try {
-      const result = await calculateRewards({
-        bank: selectedBank,
-        card: selectedCard,
-        mcc: selectedMcc ? selectedMcc.mcc : null,
-        amount: parseFloat(spentAmount),
-        currency: selectedCurrency,
-        answers: currentAnswers,
-        country: region.toLowerCase(),
-      });
+      const result = await calculateRewards(currentInputs);
       if (isStale()) return;
 
       trackFormSubmission(true);
@@ -354,7 +363,18 @@ function Calculator() {
       setCalculationResult(result);
       setCalculationId(result.calculationId || null);
       setCalculationPerformed(true);
-      lastCalculationInputs.current = currentInputs;
+      setCalculated({
+        inputs: currentInputs,
+        form: {
+          bank: selectedBank,
+          card: selectedCard,
+          mcc: selectedMcc,
+          amount: spentAmount,
+          currency: selectedCurrency,
+          answers: currentAnswers,
+          questions: cardQuestions,
+        },
+      });
 
       if (!hasCalculated) {
         setShowConfetti(true);
@@ -377,6 +397,8 @@ function Calculator() {
     selectedMcc,
     selectedCurrency,
     answers,
+    cardQuestions,
+    calculated,
     hasCalculated,
     isLoadingQuestions,
     region,
@@ -481,90 +503,118 @@ function Calculator() {
               </Paper>
             ) : null}
 
-            <Paper
-              elevation={2}
-              sx={{ p: { xs: 2, sm: 4 }, borderRadius: 2 }}
+            {/* On desktop the result sits beside the form, so a change and its effect are both in view */}
+            <Box
+              sx={{
+                display: "grid",
+                gap: 4,
+                alignItems: "start",
+                gridTemplateColumns: { xs: "minmax(0, 1fr)", md: hasResult ? "repeat(2, minmax(0, 1fr))" : undefined },
+              }}
             >
-              {user && (
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
-                  <UsageRemainingBadge remaining={remaining} limit={limit} />
-                </Box>
-              )}
+              <Paper
+                elevation={2}
+                sx={{ p: { xs: 2, sm: 4 }, borderRadius: 2 }}
+              >
+                {user && (
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
+                    <UsageRemainingBadge remaining={remaining} limit={limit} />
+                  </Box>
+                )}
 
-              <LimitReachedCard
-                feature={RateLimitedFeature.CALCULATOR}
-                open={limitOpen}
-                onDismiss={() => setLimitOpen(false)}
-                sx={{ mb: 2 }}
-              />
+                <LimitReachedCard
+                  feature={RateLimitedFeature.CALCULATOR}
+                  open={limitOpen}
+                  onDismiss={() => setLimitOpen(false)}
+                  sx={{ mb: 2 }}
+                />
 
-              {loading || isFetchingUserData ? (
-                <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-                  <CircularProgress />
-                </Box>
-              ) : (
-                <Stack spacing={3}>
-                  <Suspense fallback={<Box sx={{ display: "flex", justifyContent: "center", py: 4 }}><CircularProgress /></Box>}>
-                    <CalculatorForm
-                      selectedBank={selectedBank}
-                      selectedCard={selectedCard}
-                      selectedMcc={selectedMcc}
-                      spentAmount={spentAmount}
-                      selectedCurrency={selectedCurrency}
-                      additionalInputs={additionalInputs}
-                      onBankChange={handleBankChange}
-                      onCardChange={handleCardChange}
-                      onMccChange={handleMccChange}
-                      onSpentAmountChange={handleSpentAmountChange}
-                      onCurrencyChange={handleCurrencyChange}
-                      onAdditionalInputChange={handleAnswer}
-                      onQuestionsLoaded={handleQuestionsLoaded}
-                      savedNames={savedNames}
-                      onCalculate={handleCalculate}
-                      onClear={handleClearAll}
-                      onError={handleFormError}
-                      onErrorClear={handleFormErrorClear}
-                      isLoadingQuestions={isLoadingQuestions}
-                      setIsLoadingQuestions={setIsLoadingQuestions}
-                      isCalculating={isCalculating}
+                {loading || isFetchingUserData ? (
+                  <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
+                    <CircularProgress />
+                  </Box>
+                ) : (
+                  <Stack spacing={3}>
+                    <Suspense fallback={<Box sx={{ display: "flex", justifyContent: "center", py: 4 }}><CircularProgress /></Box>}>
+                      <CalculatorForm
+                        selectedBank={selectedBank}
+                        selectedCard={selectedCard}
+                        selectedMcc={selectedMcc}
+                        spentAmount={spentAmount}
+                        selectedCurrency={selectedCurrency}
+                        additionalInputs={additionalInputs}
+                        onBankChange={handleBankChange}
+                        onCardChange={handleCardChange}
+                        onMccChange={handleMccChange}
+                        onSpentAmountChange={handleSpentAmountChange}
+                        onCurrencyChange={handleCurrencyChange}
+                        onAdditionalInputChange={handleAnswer}
+                        onQuestionsLoaded={handleQuestionsLoaded}
+                        savedNames={savedNames}
+                        onCalculate={handleCalculate}
+                        onClear={handleClearAll}
+                        onError={handleFormError}
+                        onErrorClear={handleFormErrorClear}
+                        isLoadingQuestions={isLoadingQuestions}
+                        setIsLoadingQuestions={setIsLoadingQuestions}
+                        isCalculating={isCalculating}
+                        isOutdated={isOutdated}
+                      />
+                    </Suspense>
+
+                    {!calculationPerformed ? (
+                      <ReportMissingButton onOpen={() => setMissingFormOpen(true)} />
+                    ) : null}
+                  </Stack>
+                )}
+              </Paper>
+
+              {hasResult ? (
+                <Paper elevation={2} sx={{ p: { xs: 2, sm: 4 }, borderRadius: 2 }}>
+                  <OutdatedResultNote
+                    message={isOutdated ? outdatedMessage(changes, calculated.inputs, inputs) : ""}
+                    backLabel={
+                      changes.length === 1 && changes[0] === "amount"
+                        ? `Go back to ${formatMoney(calculated.inputs.amount, calculated.inputs.currency)}`
+                        : "Go back to the old details"
+                    }
+                    onBack={handleGoBack}
+                  />
+                  <Box aria-live="polite" aria-atomic="true">
+                    <CalculationResults
+                      result={calculationResult}
+                      spend={`${spendSummary(calculated.inputs, calculated.form.mcc)} with ${calculated.form.bank} ${calculated.form.card}`}
+                      isLoading={isCalculating}
+                      isOutdated={isOutdated}
                     />
-                  </Suspense>
-
-                  {!calculationPerformed ? (
-                    <ReportMissingButton onOpen={() => setMissingFormOpen(true)} />
-                  ) : null}
-
-                  {calculationPerformed && calculationResult ? (
-                    <Box aria-live="polite" aria-atomic="true">
-                      <CalculationResults
-                        result={calculationResult}
-                        isLoading={isCalculating}
-                      />
-                      <FeedbackButtons
-                        key={calculationId}
-                        calculationId={calculationId}
-                      />
-                      <ReportIncorrectButton onOpen={() => setIncorrectRewardReportOpen(true)} />
-                      <ReferralButton
-                        bank={selectedBank}
-                        cardName={selectedCard}
+                  </Box>
+                  {/* These act on the card and spend in the form, so they wait until it matches the
+                      result again. Hidden, not removed, to keep a vote already given. */}
+                  <Box sx={{ display: changes.length > 0 ? "none" : undefined }}>
+                    <FeedbackButtons
+                      key={calculationId}
+                      calculationId={calculationId}
+                    />
+                    <ReportIncorrectButton onOpen={() => setIncorrectRewardReportOpen(true)} />
+                    <ReferralButton
+                      bank={selectedBank}
+                      cardName={selectedCard}
+                      userCards={userCards}
+                      calculationPerformed={calculationPerformed}
+                    />
+                    {user ? (
+                      <AddToMyCardsButton
+                        user={user}
+                        selectedBank={selectedBank}
+                        selectedCard={selectedCard}
                         userCards={userCards}
-                        calculationPerformed={calculationPerformed}
+                        onAddCard={handleAddCard}
                       />
-                      {user ? (
-                        <AddToMyCardsButton
-                          user={user}
-                          selectedBank={selectedBank}
-                          selectedCard={selectedCard}
-                          userCards={userCards}
-                          onAddCard={handleAddCard}
-                        />
-                      ) : null}
-                    </Box>
-                  ) : null}
-                </Stack>
-              )}
-            </Paper>
+                    ) : null}
+                  </Box>
+                </Paper>
+              ) : null}
+            </Box>
           </Stack>
         </Container>
         <SignInDialog
