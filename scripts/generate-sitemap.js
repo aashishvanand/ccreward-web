@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { bankPath, cardPath, categoryPath, collectionPath } from '../src/core/utils/slug.js';
 import { getCollections } from '../src/features/card-collections/collections.js';
+import { getCardFamily } from '../src/features/card/cardFamily.js';
 import { resolveCategories } from '../src/features/top-cards/resolveCategories.js';
 import { REGION_SLUGS as REGIONS } from '../src/core/config/regions.js';
 import { TOOL_SLUGS } from '../src/features/tools/toolSlugs.js';
@@ -143,7 +144,14 @@ function generateSitemap() {
                     c.name,
                     c.cards.findIndex(x => x.bank === bank && x.cardName === card),
                 ]);
-                addDataUrl(cardPath(region, bank, card), { cards, topPicks, facts: factsFor(bank, card) });
+                // Only cards with other versions compare them, so the rest keep their hash
+                const family = getCardFamily(card, cards);
+                addDataUrl(cardPath(region, bank, card), {
+                    cards,
+                    topPicks,
+                    facts: factsFor(bank, card),
+                    ...(family && { family: family.cards.map((c) => factsFor(bank, c)) }),
+                });
             }
         }
     }
