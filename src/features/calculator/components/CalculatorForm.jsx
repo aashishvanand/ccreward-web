@@ -21,6 +21,7 @@ import {
   fetchCardQuestions,
 } from "@/core/services/api";
 import { debounce } from "@/core/utils/functions";
+import { isValidAmount } from "@/core/utils/currency";
 import PropTypes from "prop-types";
 import { useSearchParams } from "next/navigation";
 import { useRegion } from "@/core/providers/RegionContext";
@@ -46,6 +47,7 @@ const CalculatorForm = ({
   onError,
   onErrorClear,
   isCalculating = false,
+  isOutdated = false,
 }) => {
   const theme = useTheme();
   const { region, isInitialized } = useRegion(); // Add isInitialized from RegionContext
@@ -323,8 +325,7 @@ const CalculatorForm = ({
     regionError ||
     !selectedBank ||
     !selectedCard ||
-    !spentAmount ||
-    parseFloat(spentAmount) <= 0 ||
+    !isValidAmount(spentAmount) ||
     isLoadingQuestions ||
     isCalculating;
 
@@ -507,7 +508,7 @@ const CalculatorForm = ({
           {isCalculating ? (
             <CircularProgress size={24} color="inherit" />
           ) : (
-            "Calculate"
+            isOutdated ? "Calculate again" : "Calculate"
           )}
         </Button>
         <Button
@@ -545,6 +546,7 @@ CalculatorForm.propTypes = {
   onError: PropTypes.func,
   onErrorClear: PropTypes.func,
   isCalculating: PropTypes.bool,
+  isOutdated: PropTypes.bool,
 };
 
 export default CalculatorForm;

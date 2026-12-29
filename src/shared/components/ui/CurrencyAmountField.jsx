@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Box,
   TextField,
@@ -18,6 +18,9 @@ import {
   getCurrencySymbol,
   getCurrencyName,
   getNativeCurrency,
+  groupAmount,
+  isValidAmount,
+  parseAmountInput,
 } from "@/core/utils/currency";
 import { useRegion } from "@/core/providers/RegionContext";
 
@@ -33,7 +36,35 @@ const CurrencyAmountField = ({
   // Validation feedback only appears once the user has left the field, never
   // on page load or while they are typing.
   const [touched, setTouched] = useState(false);
-  const isInvalid = touched && !disabled && !(Number(amount) >= 1);
+  const isInvalid = touched && !disabled && !isValidAmount(amount);
+
+  // The commas move as digits come and go, so put the cursor back after the same digit
+  const inputRef = useRef(null);
+  const [cursor, setCursor] = useState(null); // { digits, pastComma }, digits being those before it
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!cursor || !input || document.activeElement !== input) return;
+    let position = 0;
+    for (let digits = 0; digits < cursor.digits && position < input.value.length; position++) {
+      if (input.value[position] !== ",") digits++;
+    }
+    if (cursor.pastComma && input.value[position] === ",") position++;
+    input.setSelectionRange(position, position);
+  }, [cursor]);
+
+  const handleAmountChange = (event) => {
+    const { value, selectionStart } = event.target;
+    const next = parseAmountInput(value);
+    // Not an amount: leave what was there, with the cursor where it was before the typing
+    const kept = next ?? amount;
+    const after = value.slice(selectionStart).replace(/[^\d.]/g, "").length;
+    setCursor({
+      digits: Math.max(0, kept.length - after),
+      // Delete in front of a comma steps over it, or the comma would come back and block the key
+      pastComma: event.nativeEvent.inputType === "deleteContentForward",
+    });
+    if (next !== null) onAmountChange(next);
+  };
 
   // Native currency first, then the rest alphabetically
   const sortedCurrencies = [
@@ -113,18 +144,8 @@ const CurrencyAmountField = ({
       <TextField
         fullWidth
         label="Spent Amount"
-        type="number"
-        value={amount}
-        onChange={(e) => {
-          // Allow an empty field while editing (clamping to 1 made the value
-          // impossible to clear with backspace).
-          if (e.target.value === "") {
-            onAmountChange("");
-            return;
-          }
-          const value = Math.max(1, Number(e.target.value));
-          onAmountChange(value.toString());
-        }}
+        value={groupAmount(amount, currency)}
+        onChange={handleAmountChange}
         onBlur={() => setTouched(true)}
         required
         disabled={disabled}
@@ -132,7 +153,13 @@ const CurrencyAmountField = ({
         // aria-describedby while it is rendered, so screen readers hear the
         // same error, at the same time, as sighted users see it.
         error={isInvalid}
-        helperText={isInvalid ? "Error: enter an amount of 1 or more." : undefined}
+        helperText={
+          isInvalid
+            ? amount
+              ? "Error: enter an amount of 1 or more."
+              : "Error: enter an amount to calculate."
+            : undefined
+        }
         slotProps={{
           input: {
             endAdornment: amount && (
@@ -147,11 +174,9 @@ const CurrencyAmountField = ({
                 </IconButton>
               </InputAdornment>
             ),
-            inputProps: {
-              min: 1,
-              step: 1,
-            },
           },
+          // Text, not type="number", which can't show commas and changes when scrolled over
+          htmlInput: { ref: inputRef, inputMode: "decimal", autoComplete: "off" },
         }}
         sx={{
           "& .MuiOutlinedInput-root": {

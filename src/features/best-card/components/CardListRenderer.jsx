@@ -16,6 +16,8 @@ import Image from "next/image";
 import { CreditCard as CreditCardIcon } from "@mui/icons-material";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
+import { useRegion } from "@/core/providers/RegionContext";
+import { cardWorth, formatWorth, hasWorth } from "../cardWorth";
 
 const bankColors = {
   HDFC: "#004C8F",
@@ -39,6 +41,37 @@ const bankColors = {
 
 const getBankColor = (bankName) => bankColors[bankName] || "#000000";
 
+/** One card's worth as a bar, against the longest one. The text says it all, so the bar is hidden from screen readers. */
+const WorthBar = ({ card, metric, longest, isTop, region }) => {
+  const worth = cardWorth(card, metric);
+  if (worth === null) return null;
+
+  let label = formatWorth(worth, metric, region);
+  if (worth === 0 && metric === "miles") label = "No miles";
+  // The API gives miles cards no cash value; that isn't the same as earning nothing
+  if (worth === 0 && metric === "value" && card.cardType === "miles") label = "No cash value";
+
+  return (
+    <Box sx={{ display: "flex", alignItems: "center", gap: 2, mt: 0.5 }}>
+      <Box aria-hidden sx={{ flex: 1, height: 8, borderRadius: 4, bgcolor: "action.hover", overflow: "hidden" }}>
+        <Box
+          sx={{
+            width: `${longest > 0 ? (worth / longest) * 100 : 0}%`,
+            height: "100%",
+            borderRadius: 4,
+            bgcolor: isTop ? "success.main" : "primary.main",
+            transition: "width 0.3s ease",
+            "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+          }}
+        />
+      </Box>
+      <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 80, textAlign: "right" }}>
+        {label}
+      </Typography>
+    </Box>
+  );
+};
+
 const CardListRenderer = ({
   isCardListLoading,
   isCalculated,
@@ -46,7 +79,10 @@ const CardListRenderer = ({
   userCards,
   failedImages,
   handleImageError,
+  metric,
+  isOutdated = false,
 }) => {
+  const { region } = useRegion();
   const {
     cardImagesData,
     isLoading: isLoadingCardImages,
@@ -132,6 +168,10 @@ const CardListRenderer = ({
     );
   }
 
+  const longest = hasWorth(metric)
+    ? Math.max(0, ...cardRewards.map((card) => cardWorth(card, metric) ?? 0))
+    : 0;
+
   return cardRewards.map((card, index) => (
     <ListItem key={card.bank + card.cardName} sx={{ mb: 2, borderRadius: 1 }}>
       <Card
@@ -139,7 +179,7 @@ const CardListRenderer = ({
           {
             width: "100%",
           },
-          index === 0
+          index === 0 && !isOutdated
             ? (theme) => ({
                 bgcolor: `rgba(${theme.vars.palette.success.mainChannel} / 0.1)`,
                 border: `1px solid ${theme.palette.success.main}`,
@@ -167,26 +207,37 @@ const CardListRenderer = ({
               {renderCardImage(card)}
             </Box>
           </ListItemIcon>
-          <ListItemText
-            primary={
-              <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-                <Typography variant="h6" component="div" sx={{ color: "text.primary" }}>
-                  {`${index + 1}. ${card.bank} - ${card.cardName}`}
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <ListItemText
+              primary={
+                <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+                  <Typography variant="h6" component="div" sx={{ color: "text.primary" }}>
+                    {`${index + 1}. ${card.bank} - ${card.cardName}`}
+                  </Typography>
+                  {index === 0 && !isOutdated && (
+                    <Chip label="Best match" color="success" size="small" sx={{ fontWeight: 600 }} />
+                  )}
+                </Box>
+              }
+              secondary={
+                <Typography
+                  variant="body1"
+                  sx={{ color: "text.secondary" }}
+                >
+                  {card.rewardText}
                 </Typography>
-                {index === 0 && (
-                  <Chip label="Best match" color="success" size="small" sx={{ fontWeight: 600 }} />
-                )}
-              </Box>
-            }
-            secondary={
-              <Typography
-                variant="body1"
-                sx={{ color: "text.secondary" }}
-              >
-                {card.rewardText}
-              </Typography>
-            }
-          />
+              }
+            />
+            {hasWorth(metric) && (
+              <WorthBar
+                card={card}
+                metric={metric}
+                longest={longest}
+                isTop={index === 0 && !isOutdated}
+                region={region}
+              />
+            )}
+          </Box>
         </CardContent>
       </Card>
     </ListItem>
