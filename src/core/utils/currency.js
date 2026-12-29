@@ -77,3 +77,39 @@ export const getNativeCurrency = (region) => {
 export const isNativeCurrency = (currency, region) => {
     return currency === getNativeCurrency(region);
 };
+
+/** Smallest amount the calculators take. */
+export const isValidAmount = (amount) => Number(amount) >= 1;
+
+/**
+ * A plain amount ("100000", "1234.") with the commas people write: 1,00,000 for rupees, 100,000
+ * for other currencies. Works on the text, so an unfinished "1234." stays as typed.
+ */
+export const groupAmount = (amount, currency) => {
+    const [whole, ...decimals] = String(amount).split('.');
+    const grouped = whole.replace(
+        currency === 'INR' ? /(\d)(?=(\d\d)+\d$)/g : /(\d)(?=(\d{3})+$)/g,
+        '$1,'
+    );
+    return [grouped, ...decimals].join('.');
+};
+
+/**
+ * What was typed or pasted ("1,00,000", "₹5,000", "Rs. 500", "5,000 INR") as a plain amount.
+ * null when it isn't one ("10k", "1.000.000"), so a wrong amount never gets in.
+ */
+export const parseAmountInput = (text) => {
+    const amount = text
+        .trim()
+        .replace(new RegExp(`\\s*(${SUPPORTED_CURRENCIES.join('|')})$`, 'i'), '')
+        .replace(/^[^\d.,-]+\.?(?=\s*[\d.,])/, '')
+        .replace(/[,\s]/g, '');
+    if (!/^\d*\.?\d*$/.test(amount)) return null;
+    return amount.replace(/^0+(?=\d)/, '').replace(/^\./, '0.');
+};
+
+/** "₹1,00,000", "S$5,000", "CHF 250.5" */
+export const formatMoney = (amount, currency) => {
+    const symbol = getCurrencySymbol(currency);
+    return `${symbol}${/[a-z]$/i.test(symbol) ? ' ' : ''}${groupAmount(amount, currency)}`;
+};

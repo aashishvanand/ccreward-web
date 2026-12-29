@@ -18,6 +18,12 @@ const AppleIcon = ({ color = 'currentColor' }) => (
   </svg>
 );
 
+// AuthContext logs a failed sign-in and rethrows it. Some callers pass its functions straight in,
+// so without a catch a closed popup was reported to Crashlytics as an unhandled rejection.
+const runSignIn = (signIn) => () => {
+  Promise.resolve(signIn?.()).catch(() => {});
+};
+
 /**
  * Reusable sign-in buttons for Google and Apple.
  * Used in HeroSection, Header sign-in menu, and sign-in dialogs.
@@ -41,7 +47,7 @@ const SignInButtons = ({
         color="inherit"
         fullWidth={fullWidth}
         size={size}
-        onClick={onGoogleSignIn}
+        onClick={runSignIn(onGoogleSignIn)}
         disabled={isLoading}
         startIcon={isLoading ? <CircularProgress size={20} /> : <GoogleIcon />}
         sx={{
@@ -68,7 +74,7 @@ const SignInButtons = ({
         color="inherit"
         fullWidth={fullWidth}
         size={size}
-        onClick={onAppleSignIn}
+        onClick={runSignIn(onAppleSignIn)}
         disabled={isLoading}
         startIcon={isLoading ? <CircularProgress size={20} /> : <AppleIcon color="#fff" />}
         sx={{

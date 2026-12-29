@@ -2,6 +2,7 @@ import { bankDisplayName } from "@/core/utils/bankNames";
 import { cardPath } from "@/core/utils/slug";
 import { regionName } from "@/core/config/regions";
 import { buildCardFacts, findCardSummary } from "./cardFacts";
+import { getCardFamily } from "./cardFamily";
 
 // Comparison table and summary text for the public category and bank pages, built on the
 // server from the same public facts as the card pages (cardFacts.js). Plain data only: it
@@ -39,29 +40,31 @@ function countSentence(rows, matches, claim) {
   return `${matches.length} of these ${rows.length} cards ${verb}${intro}${listNames(names)}.`;
 }
 
-function factSentences(rows) {
+// omit: labels of facts the page is already about
+function factSentences(rows, omit = []) {
+  const known = (label, value) => (omit.includes(label) ? [] : rows.filter((r) => r.values[label] === value));
   return [
-    countSentence(rows, rows.filter((r) => r.values["Annual fee"] === "Free"), {
+    countSentence(rows, known("Annual fee", "Free"), {
       one: "has no annual fee",
       many: "have no annual fee",
     }),
-    countSentence(rows, rows.filter((r) => r.values["Foreign currency markup"] === "Nil"), {
+    countSentence(rows, known("Foreign currency markup", "Nil"), {
       one: "charges no foreign currency markup",
       many: "charge no foreign currency markup",
     }),
-    countSentence(rows, rows.filter((r) => r.values["International airport lounges"] === "Unlimited"), {
+    countSentence(rows, known("International airport lounges", "Unlimited"), {
       one: "has unlimited international lounge access",
       many: "have unlimited international lounge access",
     }),
   ];
 }
 
-function buildComparison(title, lead, rows) {
+function buildComparison(title, lead, rows, { omit, labels = COLUMNS } = {}) {
   // A column with no known value for any card says nothing
-  const columns = COLUMNS.filter((label) => rows.some((r) => r.values[label] != null));
+  const columns = labels.filter((label) => rows.some((r) => r.values[label] != null));
   return {
     title,
-    summary: [lead, ...factSentences(rows)].filter(Boolean).join(" "),
+    summary: [lead, ...factSentences(rows, omit)].filter(Boolean).join(" "),
     columns,
     rows: rows.map(({ name, url, values }) => ({
       name,
@@ -94,6 +97,11 @@ export function categoryComparison(region, categoryName, cards = [], summaries =
   );
 }
 
+/** Collection page (features/card-collections): cards that share a fact, in the given order. */
+export function collectionComparison(region, { title, lead, cards, omit }, summaries = []) {
+  return buildComparison(title, lead, buildRows(cards, summaries, region), { omit });
+}
+
 /** Bank page: every card from the bank. */
 export function bankComparison(region, bank, cardNames = [], summaries = []) {
   const rows = buildRows(cardNames.map((cardName) => ({ bank, cardName })), summaries, region);
@@ -104,4 +112,32 @@ export function bankComparison(region, bank, cardNames = [], summaries = []) {
     `ccreward covers ${rows.length} ${name} credit ${rows.length === 1 ? "card" : "cards"} in ${regionName(region)}.`,
     rows
   );
+}
+
+// "Annual fees run from ₹1,000 (A) to ₹10,000 (B)." Only when every card's fee is known.
+function feeRangeSentence(bank, cards, rows, summaries) {
+  const fees = cards.map((cardName, i) => ({
+    row: rows[i],
+    fee: findCardSummary(summaries, bank, cardName)?.annualFee,
+  }));
+  if (fees.some(({ fee }) => fee == null)) return null;
+  fees.sort((a, b) => a.fee - b.fee);
+  const [low, high] = [fees[0], fees[fees.length - 1]];
+  // "Free" cards are already named by factSentences
+  if (low.fee === 0 || low.fee === high.fee) return null;
+  const label = ({ row }) => `${row.values["Annual fee"]} (${row.name})`;
+  return `Annual fees run from ${label(low)} to ${label(high)}.`;
+}
+
+/** Card page: the other versions of the same card (cardFamily.js), or null when there are none. */
+export function familyComparison(region, bank, cardName, bankCards = [], summaries = []) {
+  const family = getCardFamily(cardName, bankCards);
+  if (!family) return null;
+  const rows = buildRows(family.cards.map((name) => ({ bank, cardName: name })), summaries, region);
+  const name = `${bankDisplayName(bank)} ${family.name}`;
+  const lead = [
+    `ccreward covers ${rows.length} ${name} credit cards in ${regionName(region)}: ${listNames(rows.map((r) => r.name))}.`,
+    feeRangeSentence(bank, family.cards, rows, summaries),
+  ].filter(Boolean).join(" ");
+  return buildComparison(`Compare ${name} credit cards`, lead, rows, { labels: [...COLUMNS, "Segment"] });
 }

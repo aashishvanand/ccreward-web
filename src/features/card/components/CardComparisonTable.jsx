@@ -15,15 +15,17 @@ import {
 } from "@mui/material";
 
 // Public fee and lounge comparison (data from features/card/cardComparison.js).
-const CardComparisonTable = ({ comparison }) => {
+// showSummary: for pages that don't already show comparison.summary themselves.
+const CardComparisonTable = ({ comparison, showSummary = false }) => {
   if (!comparison?.columns.length) return null;
-  const { title, columns, rows } = comparison;
+  const { title, summary, columns, rows } = comparison;
 
   return (
     <Box component="section" aria-labelledby="card-comparison" sx={{ mt: 6 }}>
       <Typography id="card-comparison" variant="h5" component="h2" sx={{ mb: 2 }}>
         {title}
       </Typography>
+      {showSummary && <Typography sx={{ color: "text.secondary", mb: 2 }}>{summary}</Typography>}
       <TableContainer
         component={Paper}
         variant="outlined"

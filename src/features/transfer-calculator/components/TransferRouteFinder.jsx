@@ -1,7 +1,7 @@
 // src/features/transfer-calculator/components/TransferRouteFinder.jsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -14,6 +14,8 @@ import {
   Paper,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import {
@@ -30,6 +32,11 @@ import useUsageLimit from "@/core/hooks/useUsageLimit";
 import { RateLimitedFeature } from "@/core/services/usageLimitService";
 import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
 import { useAnalytics } from "@/core/hooks/useAnalytics";
+import { getUserCardsShared } from "@/core/services/userCards";
+import { loadPointsBalances, savePointsBalance } from "@/core/utils/pointsBalances";
+import { bankDisplayName } from "@/core/utils/bankNames";
+import { findMyCardRoutes } from "../myCardRoutes";
+import MyCardBalances from "./MyCardBalances";
 
 const CATEGORY_LABELS = { airline: "Airlines", hotel: "Hotels", other: "Other Programs" };
 const MAX_CARDS_SHOWN = 6;
@@ -42,7 +49,10 @@ const categoryIcon = (category, props) => {
 
 const formatNumber = (value) => new Intl.NumberFormat().format(value);
 
-const RouteCard = ({ route }) => {
+const cardNames = (cards) => cards.map((card) => `${bankDisplayName(card.bank)} ${card.cardName}`).join(", ");
+
+/** target: set for a search over the user's own cards, to show what their balance gives. */
+const RouteCard = ({ route, target }) => {
   const extraCards = route.cards.length - MAX_CARDS_SHOWN;
   return (
     <Paper elevation={2} sx={{ p: 2, borderRadius: 2 }}>
@@ -67,7 +77,17 @@ const RouteCard = ({ route }) => {
           </Stack>
         </Box>
 
-        {route.cards.length > 0 && (
+        {typeof route.target_points_received === "number" && (
+          <Typography variant="body1" data-clarity-mask="true">
+            Your {formatNumber(route.points_available)} points give{" "}
+            <Typography component="span" sx={{ fontWeight: "bold" }}>
+              {formatNumber(route.target_points_received)} {target}
+            </Typography>
+          </Typography>
+        )}
+
+        {/* One of the user's own cards is already named above */}
+        {!target && route.cards.length > 0 && (
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
             {route.cards.slice(0, MAX_CARDS_SHOWN).map((card) => (
               <Chip key={card} size="small" label={card} />
@@ -108,13 +128,45 @@ const RouteCard = ({ route }) => {
   );
 };
 
+/** The total from the user's own balances, and the cards that add nothing to it. */
+const MyCardsSummary = ({ result }) => {
+  const { target, target_points: wanted, received, shortfall, noRoute, notSearched, error, routes } = result;
+  const total = received !== null && `${formatNumber(received)} ${target}`;
+  return (
+    <Stack spacing={2}>
+      {received !== null && (
+        <Alert data-clarity-mask="true" severity={shortfall === null ? "info" : shortfall === 0 ? "success" : "warning"}>
+          {shortfall === null && `Your balances together give ${total}.`}
+          {shortfall === 0 && `You have enough: your balances together give ${total}, and you need ${formatNumber(wanted)}.`}
+          {shortfall > 0 && `Your balances together give ${total}. You need ${formatNumber(wanted)}, so you're ${formatNumber(shortfall)} short.`}
+        </Alert>
+      )}
+      {received === null && routes.length > 0 && (
+        <Alert severity="info">Add your points to the cards below to see what they give and whether it&apos;s enough.</Alert>
+      )}
+      {notSearched.length > 0 && (
+        <Alert severity="warning">
+          {error?.message || "The search stopped early."} Not searched, so not counted: {cardNames(notSearched)}.
+        </Alert>
+      )}
+      {noRoute.length > 0 && (
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+          No route to {target}: {cardNames(noRoute)}.
+        </Typography>
+      )}
+    </Stack>
+  );
+};
+
 /**
  * "Who transfers to…": pick a target program and list every card and points
  * balance in the region that can reach it, with route, ratio, points and time.
+ * "My cards" searches only the user's saved cards and adds up their own balances.
  */
 const TransferRouteFinder = () => {
   const { region, isInitialized } = useRegion();
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const uid = user?.uid;
   const { canUse } = useUsageLimit(RateLimitedFeature.TRANSFERS);
   const [limitOpen, setLimitOpen] = useState(false);
   const startRequest = useRegionRequests();
@@ -128,14 +180,27 @@ const TransferRouteFinder = () => {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
 
+  const [view, setView] = useState("all"); // "all" | "mine"
+  const [myCards, setMyCards] = useState(null); // null until loaded
+  const [myCardsFailed, setMyCardsFailed] = useState(false);
+  const [balances, setBalances] = useState({});
+  const mine = view === "mine";
+
+  // Counts searches, so an answer to an earlier question is dropped
+  const searchId = useRef(0);
+  const clearResult = useCallback(() => {
+    searchId.current += 1;
+    setResult(null);
+    setIsSearching(false);
+  }, []);
+
   useEffect(() => {
     if (!isInitialized || !isAuthenticated()) return;
     let cancelled = false;
     setIsLoadingPrograms(true);
     setPrograms([]);
     setTarget(null);
-    setResult(null);
-    setIsSearching(false);
+    clearResult();
     fetchTransferPrograms()
       // Only programs something in this region can transfer to
       .then((list) => {
@@ -150,28 +215,70 @@ const TransferRouteFinder = () => {
     return () => {
       cancelled = true;
     };
-  }, [isInitialized, region, isAuthenticated]);
+  }, [isInitialized, region, isAuthenticated, clearResult]);
+
+  // Another account or country: its own cards and balances, and nothing left on screen from before
+  useEffect(() => {
+    setMyCards(null);
+    setMyCardsFailed(false);
+    setBalances(uid && region ? loadPointsBalances(uid, region) : {});
+    clearResult();
+  }, [uid, region, clearResult]);
+
+  useEffect(() => {
+    if (!mine || !uid || !region || myCards || myCardsFailed) return;
+    let cancelled = false;
+    getUserCardsShared(uid, region)
+      .then((cards) => {
+        if (!cancelled) setMyCards(cards);
+      })
+      .catch(() => {
+        if (!cancelled) setMyCardsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mine, uid, region, myCards, myCardsFailed]);
+
+  const handleBalanceChange = (cardId, points) => {
+    setBalances(savePointsBalance(uid, region, cardId, points));
+    clearResult();
+  };
 
   const handleSearch = async () => {
-    if (!target) return;
+    if (!target || (mine && !myCards?.length)) return;
     if (!canUse) {
       setLimitOpen(true);
       return;
     }
 
     setIsSearching(true);
-    const isStale = startRequest();
+    const isOtherRegion = startRequest();
+    searchId.current += 1;
+    const thisSearch = searchId.current;
+    const isStale = () => isOtherRegion() || searchId.current !== thisSearch;
     setError("");
     setResult(null);
-    trackButtonClick("find_transfer_routes", { target: target.name, region });
+    trackButtonClick("find_transfer_routes", { target: target.name, region, view });
+    const search = (data) => findTransferRoutes(data, region.toLowerCase());
 
     try {
-      const data = await findTransferRoutes({
-        target: target.name,
-        ...(Number(targetPoints) > 0 && { target_points: Number(targetPoints) }),
-      });
+      const data = mine
+        ? await findMyCardRoutes({
+            cards: myCards,
+            balances,
+            target: target.name,
+            targetPoints: Number(targetPoints),
+            search,
+            isStale,
+          })
+        : await search({
+            target: target.name,
+            ...(Number(targetPoints) > 0 && { target_points: Number(targetPoints) }),
+          });
       if (isStale()) return;
       setResult(data);
+      if (data.error?.limitReached) setLimitOpen(true);
     } catch (err) {
       if (isStale()) return;
       if (err.limitReached || err.response?.data?.code === "FEATURE_LIMIT_EXCEEDED") setLimitOpen(true);
@@ -190,7 +297,8 @@ const TransferRouteFinder = () => {
           </Typography>
           <Typography variant="body2" sx={{ color: "text.secondary" }}>
             Pick an airline, hotel or rewards program to see every card and points currency that can
-            transfer to it, directly or through another program.
+            transfer to it, directly or through another program. Choose My cards to see how far your own
+            points get you.
           </Typography>
         </Box>
 
@@ -198,6 +306,23 @@ const TransferRouteFinder = () => {
           <Alert severity="warning">Please sign in to find transfer routes.</Alert>
         ) : (
           <>
+            <ToggleButtonGroup
+              exclusive
+              fullWidth
+              color="primary"
+              value={view}
+              onChange={(_, next) => {
+                if (!next) return;
+                setView(next);
+                setError("");
+                clearResult();
+              }}
+              aria-label="Cards to search"
+            >
+              <ToggleButton value="all">All cards</ToggleButton>
+              <ToggleButton value="mine">My cards</ToggleButton>
+            </ToggleButtonGroup>
+
             <TextField
               select
               fullWidth
@@ -205,7 +330,7 @@ const TransferRouteFinder = () => {
               value={target?.name ?? ""}
               onChange={(event) => {
                 setTarget(programs.find((program) => program.name === event.target.value) ?? null);
-                setResult(null);
+                clearResult();
               }}
               disabled={isLoadingPrograms || programs.length === 0}
               slotProps={{
@@ -253,10 +378,20 @@ const TransferRouteFinder = () => {
               }}
             />
 
+            {mine && (
+              <MyCardBalances
+                cards={myCards}
+                error={myCardsFailed}
+                onRetry={() => setMyCardsFailed(false)}
+                balances={balances}
+                onBalanceChange={handleBalanceChange}
+              />
+            )}
+
             <Button
               variant="contained"
               onClick={handleSearch}
-              disabled={!target || isSearching || !isInitialized}
+              disabled={!target || isSearching || !isInitialized || (mine && !myCards?.length)}
               sx={{ height: 48 }}
             >
               {isSearching ? <CircularProgress size={24} color="inherit" /> : "Find Transfer Routes"}
@@ -277,16 +412,25 @@ const TransferRouteFinder = () => {
               {result.routes.length} way{result.routes.length === 1 ? "" : "s"} to get {result.target}
               {result.target_points ? ` (${formatNumber(result.target_points)})` : ""}
             </Typography>
+            {mine && <MyCardsSummary result={result} />}
             {result.routes.length === 0 ? (
-              <Alert severity="info">No card or program in this region transfers to {result.target}.</Alert>
+              <Alert severity="info">
+                {mine
+                  ? `None of ${result.notSearched.length > 0 ? "the cards searched" : "your cards"} can transfer to ${result.target}.`
+                  : `No card or program in this region transfers to ${result.target}.`}
+              </Alert>
             ) : (
               result.routes.map((route) => (
-                <RouteCard key={`${route.source}|${route.cards.join(",")}|${route.ratio}`} route={route} />
+                <RouteCard
+                  key={`${route.source}|${route.cards.join(",")}|${route.ratio}`}
+                  route={route}
+                  target={mine ? result.target : undefined}
+                />
               ))
             )}
             <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              Ratio &quot;3:1&quot; means 3 of your points give 1 {result.target} point (before bonuses). Cards are
-              grouped when they transfer at the same rate.
+              Ratio &quot;3:1&quot; means 3 of your points give 1 {result.target} point (before bonuses).
+              {!mine && " Cards are grouped when they transfer at the same rate."}
             </Typography>
           </Stack>
         )}

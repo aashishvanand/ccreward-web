@@ -26,6 +26,7 @@ const DEFAULT_CHECKS = [
     ['/sg', 200],
     ['/in/top-cards', 200],
     ['/in/top-cards/online-shopping', 200],
+    ['/in/cards/no-annual-fee', 200],
     ['/in/bank/amex', 200],
     ['/in/bank/amex/platinum-reserve', 200],
     ['/sg/top-cards', 200],
@@ -38,6 +39,8 @@ const DEFAULT_CHECKS = [
     ['/in/bank/sbi/pulse:28ukd2', 200, '/in/bank/sbi/pulse'],
     ['/in/bank/dcs/ultimate', 200, '/sg/bank/dcs/ultimate'],
     ['/sg/bank/sc/simply-cash', 200, '/sg/bank/sc/simplycash'],
+    ['/sg/bank/uob/preferred-platinum', 200, '/sg/bank/uob/preferred-visa'],
+    ['/sg/bank/maybank/horizon', 200, '/sg/bank/maybank/horizon-visa-signature'],
     ['/mcp', 200],
     // Unknown pages must be real 404s, not soft 404s
     ['/in/bank/amex/this-card-does-not-exist', 404],

@@ -1,56 +1,11 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import {
-  Paper,
-  Typography,
-  Box,
-  IconButton,
-  Tooltip,
-  CircularProgress,
-  useMediaQuery,
-  useTheme,
-  alpha,
-} from "@mui/material";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import { Paper, Typography, Box, CircularProgress, alpha } from "@mui/material";
 import { m, AnimatePresence } from "framer-motion";
 import CurrencyConversionInfo from "@/shared/components/ui/CurrencyConversionInfo";
 
-const CalculationResults = ({ result, isLoading }) => {
-  const [expanded, setExpanded] = useState(false);
-  const [isOverflowing, setIsOverflowing] = useState(false);
-  const textRef = useRef(null);
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-
-  useEffect(() => {
-    const checkOverflow = () => {
-      if (textRef.current) {
-        const isTextOverflowing =
-          textRef.current.scrollWidth > textRef.current.clientWidth;
-        setIsOverflowing(isTextOverflowing);
-      }
-    };
-
-    checkOverflow();
-
-    const resizeObserver = new ResizeObserver(checkOverflow);
-    if (textRef.current) {
-      resizeObserver.observe(textRef.current);
-    }
-
-    return () => {
-      if (textRef.current) {
-        resizeObserver.unobserve(textRef.current);
-      }
-    };
-  }, [result]);
-
-  const toggleExpand = () => {
-    setExpanded(!expanded);
-  };
-
+/** spend: what the result is for, "For ₹5,000 at 5812 · Restaurants with HDFC Infinia Metal" */
+const CalculationResults = ({ result, spend, isLoading, isOutdated = false }) => {
   const hasRewards =
     result && (result.points > 0 || result.cashback > 0 || result.miles > 0);
 
@@ -141,6 +96,7 @@ const CalculationResults = ({ result, isLoading }) => {
               position: "relative",
             },
             (theme) => {
+              if (isOutdated) return { bgcolor: "action.hover", border: `1px solid ${theme.palette.divider}` };
               const tone = hasRewards ? theme.palette.success.main : theme.palette.error.main;
               return {
                 bgcolor: alpha(tone, 0.12),
@@ -161,6 +117,9 @@ const CalculationResults = ({ result, isLoading }) => {
             </Box>
           ) : (
             <>
+              <Typography variant="body2" align="center" sx={{ color: "text.secondary", mb: 1.5 }}>
+                {spend}
+              </Typography>
               <Box
                 sx={{
                   display: "flex",
@@ -169,7 +128,7 @@ const CalculationResults = ({ result, isLoading }) => {
                   position: "relative",
                 }}
               >
-                {hasRewards && (
+                {hasRewards && !isOutdated && (
                   <>
                     <m.div
                       style={{
@@ -195,27 +154,16 @@ const CalculationResults = ({ result, isLoading }) => {
                 )}
 
                 <Typography
-                  ref={textRef}
+                  component="div"
                   variant="h6"
                   align="center"
-                  color="textPrimary"
-                  onClick={toggleExpand}
-                  sx={[
-                    {
-                      fontWeight: "bold",
-                      fontSize: { xs: "1rem", sm: "1.25rem" },
-                      cursor: "pointer",
-                      maxWidth: "calc(100% - 40px)",
-                      transition: "max-height 0.3s ease, opacity 0.3s ease",
-                    },
-                    expanded
-                      ? {}
-                      : {
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        },
-                  ]}
+                  sx={{
+                    color: isOutdated ? "text.secondary" : "text.primary",
+                    fontWeight: "bold",
+                    fontSize: { xs: "1rem", sm: "1.25rem" },
+                    // Room for the emoji on both sides
+                    px: 7,
+                  }}
                 >
                   {hasRewards ? (
                     <m.div
@@ -236,18 +184,6 @@ const CalculationResults = ({ result, isLoading }) => {
                     </m.span>
                   )}
                 </Typography>
-
-                {(isMobile || isOverflowing) && (
-                  <Tooltip title={expanded ? "Collapse" : "Expand"}>
-                    <IconButton
-                      size="small"
-                      onClick={toggleExpand}
-                      sx={{ ml: 1 }}
-                    >
-                      {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                    </IconButton>
-                  </Tooltip>
-                )}
               </Box>
 
               {result?.currencyConversion && (

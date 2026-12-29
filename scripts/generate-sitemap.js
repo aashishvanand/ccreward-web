@@ -3,7 +3,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { bankPath, cardPath, categoryPath } from '../src/core/utils/slug.js';
+import { bankPath, cardPath, categoryPath, collectionPath } from '../src/core/utils/slug.js';
+import { getCollections } from '../src/features/card-collections/collections.js';
+import { getCardFamily } from '../src/features/card/cardFamily.js';
 import { resolveCategories } from '../src/features/top-cards/resolveCategories.js';
 import { REGION_SLUGS as REGIONS } from '../src/core/config/regions.js';
 import { TOOL_SLUGS } from '../src/features/tools/toolSlugs.js';
@@ -110,6 +112,19 @@ function generateSitemap() {
             };
         };
 
+        // Card pages compare a card's other versions on those plus the segment (familyComparison).
+        // null when no fact is known for any version, since the page then shows no table.
+        const familyFactsFor = (bank, card, bankCards) => {
+            const facts = getCardFamily(card, bankCards)?.cards.map((c) => {
+                const segment = factsFor(bank, c)?.marketSegment;
+                return { ...comparedFactsFor(bank, c), segment: segment && segment !== 'NA' ? segment : null };
+            });
+            const isKnown = (f) => [
+                f.joiningFee, f.annualFee, f.lounge?.domestic, f.lounge?.international, f.foreignTransactionFee, f.segment,
+            ].some((value) => value != null);
+            return facts?.some(isKnown) ? facts : null;
+        };
+
         // Region home lists banks and card counts
         addDataUrl(`/${region}`, Object.entries(cardsData.issuers).map(([bank, { cards }]) => [bank, cards.length]));
 
@@ -126,6 +141,13 @@ function generateSitemap() {
             });
         }
 
+        // Cards that share a fact (no annual fee, ...)
+        for (const { slug, cards } of getCollections([...summaries.values()])) {
+            addDataUrl(collectionPath(region, slug), cards.map((c) => ({
+                bank: c.bank, cardName: c.cardName, facts: comparedFactsFor(c.bank, c.cardName),
+            })));
+        }
+
         // Bank & card pages
         for (const [bank, { cards = [] }] of Object.entries(cardsData.issuers)) {
             addDataUrl(bankPath(region, bank), { cards, facts: cards.map((card) => comparedFactsFor(bank, card)) });
@@ -135,13 +157,20 @@ function generateSitemap() {
                     c.name,
                     c.cards.findIndex(x => x.bank === bank && x.cardName === card),
                 ]);
-                addDataUrl(cardPath(region, bank, card), { cards, topPicks, facts: factsFor(bank, card) });
+                // Only pages that show the comparison include it, so the rest keep their hash
+                const family = familyFactsFor(bank, card, cards);
+                addDataUrl(cardPath(region, bank, card), {
+                    cards,
+                    topPicks,
+                    facts: factsFor(bank, card),
+                    ...(family && { family }),
+                });
             }
         }
     }
 
     // NOTE: Intentionally excluding pages blocked by robots.txt:
-    // /calculator, /my-cards, /best-card, /transfer-calculator, /mcc-lookup
+    // /calculator, /my-cards, /milestones, /best-card, /spend-simulator, /transfer-calculator, /mcc-lookup, /connected-apps
     // Also excluding /howto (root) since it redirects to /in/howto
 
     const sitemap = `<?xml version="1.0" encoding="UTF-8"?>

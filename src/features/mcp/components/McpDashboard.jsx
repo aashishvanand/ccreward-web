@@ -1,13 +1,13 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { Stack, Alert, Paper, Typography, CircularProgress, Box } from "@mui/material";
+import { Stack, Alert, Paper, Typography, CircularProgress, Box, Link as MuiLink } from "@mui/material";
+import Link from "@/shared/components/NextLink";
 import { getMcpCredentialsStatus } from "@/core/services/mcpApi";
 import CredentialPanel from "./CredentialPanel";
 import UsagePanel from "./UsagePanel";
 import BuyCreditsPanel from "./BuyCreditsPanel";
 import SetupInstructions from "./SetupInstructions";
-import ConnectedAppsPanel from "./ConnectedAppsPanel";
 
 function McpDashboard() {
   const [status, setStatus] = useState(null);
@@ -32,7 +32,10 @@ function McpDashboard() {
 
       <CredentialPanel status={status} onRefreshStatus={refreshStatus} />
 
-      <ConnectedAppsPanel onChange={refreshStatus} />
+      <Typography variant="body2" color="text.secondary">
+        Signed in from ChatGPT, Claude or another app? See or disconnect it under{" "}
+        <MuiLink component={Link} href="/connected-apps">Connected apps</MuiLink>.
+      </Typography>
 
       <UsagePanel status={status} />
 

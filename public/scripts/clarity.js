@@ -6,10 +6,12 @@
 // (set by core/services/consent.js), so it holds when storage is blocked. A
 // decline after Clarity started stops it there (consent.js).
 //
-// Never loads on a page whose URL has a Firebase email-action code (oobCode,
-// e.g. /verify-email): Clarity records the full URL, query string included.
+// Never loads on /verify-email, or on any page whose URL has a Firebase email-action
+// code (oobCode): Clarity records the full URL, query string included. The path is
+// checked too because the page removes the code from its URL, often before this runs.
 (function (c, l, a, r, i, t, y) {
     if (c.__analyticsConsent === "denied") return;
+    if (/^\/verify-email\/?$/.test(c.location.pathname)) return;
     if (/[?&]oobCode=/.test(c.location.search)) return;
     try {
         if (localStorage.getItem("analytics-consent") === "denied") return;

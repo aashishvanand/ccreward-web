@@ -18,7 +18,9 @@ import {
   TableRow,
   ToggleButton,
   ToggleButtonGroup,
+  Link as MuiLink,
 } from "@mui/material";
+import Link from "@/shared/components/NextLink";
 import { ExpandMore as ExpandMoreIcon } from "@mui/icons-material";
 import CodeBlock from "./CodeBlock";
 import { AgentLogo } from "./AgentLogos";
@@ -283,7 +285,7 @@ const LOCALHOST_NOTE = (
     Clients that run on your computer finish signing in through a <code>localhost</code>{" "}
     address. The approval page shows where you&apos;re being sent back to, so only approve
     clients you started yourself. You can disconnect any app under{" "}
-    <strong>Connected apps</strong> on this page.
+    <MuiLink component={Link} href="/connected-apps">Connected apps</MuiLink>.
   </Hint>
 );
 

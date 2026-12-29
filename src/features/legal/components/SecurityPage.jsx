@@ -96,8 +96,9 @@ const SecurityPage = () => {
               payment provider, not with us.
             </li>
             <li>
-              <strong>Usage logs</strong> such as which calculations were run,
-              used to keep the service working and to improve it.
+              <strong>Calculation records:</strong> the cards, amount, merchant
+              category and answers you enter while signed in, stored with your
+              user ID and used to improve the service.
             </li>
             <li>
               <strong>Merchant searches</strong> are logged without a user ID
@@ -113,13 +114,14 @@ const SecurityPage = () => {
               Operational request logs are kept for up to 7 days.
             </li>
             <li>
-              Usage logs are kept while your account is active. Our retention
-              policy for them is under review.
+              Calculation records have no fixed deletion date yet. Our
+              retention policy for them is under review.
             </li>
             <li>
               Deleting your account deletes your saved cards and feedback and
-              revokes your ccreward API key. You can delete your account in
-              the app, or email{" "}
+              revokes your ccreward API key. Purchase and calculation records
+              are kept, as the privacy policy explains. You can delete your
+              account in the app, or email{" "}
               <a href="mailto:support@ccreward.app">support@ccreward.app</a>{" "}
               and we will do it for you.
             </li>

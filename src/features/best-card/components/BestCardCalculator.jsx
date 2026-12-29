@@ -36,7 +36,10 @@ import { getUserCards } from "@/core/services/api";
 import dynamic from "next/dynamic";
 const Confetti = dynamic(() => import("react-confetti"), { ssr: false });
 import { CardListRenderer } from "./CardListRenderer";
-import DynamicCardInputs from "@/shared/components/ui/DynamicCardInputs";
+import MoreCardsNeeded from "./MoreCardsNeeded";
+import { CARDS_TO_COMPARE } from "@/features/cards/components/CardSlots";
+import ValueLead from "./ValueLead";
+import DynamicCardInputs, { AnswersKeptNote } from "@/shared/components/ui/DynamicCardInputs";
 import {
   fetchBestCardQuestions,
   calculateBestCard,
@@ -50,9 +53,14 @@ import SignInGate from "@/shared/components/auth/SignInGate";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
 import { useRegion } from "@/core/providers/RegionContext";
+import { useAccountLeft } from "@/core/hooks/useAccountLeft";
+import { useNewMonth } from "@/core/hooks/useNewMonth";
 import { useRegionRequests } from "@/core/hooks/useRegionRequests";
+import { askedAnswers, isQuestionAsked, loadCardAnswers, saveCardAnswer } from "@/core/utils/cardAnswers";
 import { m } from "framer-motion";
-import { getCurrencySymbol, getNativeCurrency } from "@/core/utils";
+import { formatMoney, getCurrencySymbol, getNativeCurrency, isValidAmount } from "@/core/utils";
+import { calculationChanges, outdatedMessage, spendSummary } from "@/core/utils/calculationDetails";
+import OutdatedResultNote from "@/shared/components/ui/OutdatedResultNote";
 import CurrencyAmountField from "@/shared/components/ui/CurrencyAmountField";
 import CurrencyConversionInfo from "@/shared/components/ui/CurrencyConversionInfo";
 import FeedbackButtons from "@/shared/components/ui/FeedbackButtons";
@@ -87,6 +95,8 @@ const pageVariants = {
     transition: { duration: 0.3 },
   },
 };
+
+const questionsByCard = (questions) => groupBy(questions, (q) => `${q.bank} - ${q.cardName}`);
 
 const BestCardCalculator = () => {
   const theme = useTheme();
@@ -124,6 +134,7 @@ const BestCardCalculator = () => {
   const [isCalculated, setIsCalculated] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
   const [isCardListLoading, setIsCardListLoading] = useState(true);
+  const [cardsFailed, setCardsFailed] = useState(false);
   const [hasCalculated, setHasCalculated] = useState(false);
   const [failedImages, setFailedImages] = useState({});
   const [alert, setAlert] = useState({
@@ -138,8 +149,11 @@ const BestCardCalculator = () => {
   const [advancedMode, setAdvancedMode] = useState(false);
   const [cardQuestions, setCardQuestions] = useState([]);
   const [additionalInputs, setAdditionalInputs] = useState({});
+  // Per card, the questions answered on an earlier visit: { [card key]: Set of names }
+  const [savedNames, setSavedNames] = useState({});
   const [sortMethod, setSortMethod] = useState("points");
-  const [lastCalculationParams, setLastCalculationParams] = useState(null);
+  // What the ranking was calculated with, as { params, form }: form is what puts it back in the fields
+  const [calculated, setCalculated] = useState(null);
   const [mccInputValue, setMccInputValue] = useState("");
   const [pointsRanking, setPointsRanking] = useState([]);
   const [rankingByValue, setRankingByValue] = useState([]);
@@ -154,6 +168,17 @@ const BestCardCalculator = () => {
       : sortMethod === "miles"
       ? rankingByMiles
       : rankingByValue;
+
+  const forgetAnswers = () => {
+    setAdditionalInputs({});
+    setSavedNames({});
+  };
+  useAccountLeft(user?.uid, forgetAnswers);
+  // "This month" answers no longer hold
+  const checkNewMonth = useNewMonth(forgetAnswers);
+
+  // The category code in the link, until it's looked up or the visitor picks their own
+  const linkedMcc = useRef(null);
 
   // Handle URL parameters for deep linking
   useEffect(() => {
@@ -173,22 +198,34 @@ const BestCardCalculator = () => {
       setSelectedCurrency(currencyParam.toUpperCase());
     }
 
-    if (mccParam && !selectedMcc) {
-      const searchMcc = async () => {
-        try {
-          const mccData = await fetchMCC(mccParam);
-          if (mccData && mccData.length > 0) {
-            const exactMatch = mccData.find((m) => m.mcc === mccParam) || mccData[0];
-            setSelectedMcc(exactMatch);
-            setMccInputValue(`${exactMatch.mcc} - ${exactMatch.name}`);
-          }
-        } catch (error) {
-          console.error("Error fetching MCC from URL param:", error);
-        }
-      };
-      searchMcc();
-    }
+    linkedMcc.current = mccParam;
   }, []);
+
+  // The lookup needs an account and a region, which can both come after the page opens
+  useEffect(() => {
+    const code = linkedMcc.current;
+    if (!code || !user || !region) return undefined;
+    const controller = new AbortController();
+    const fillIn = (options) => {
+      if (controller.signal.aborted || linkedMcc.current !== code) return;
+      linkedMcc.current = null;
+      const match = Array.isArray(options) && options.find((option) => option.mcc === code);
+      if (match) {
+        setSelectedMcc(match);
+        setMccInputValue(`${match.mcc} - ${match.name}`);
+      } else {
+        // Without it the comparison would quietly ignore the merchant
+        setAlert({
+          open: true,
+          message: "We couldn't fill in the merchant from your link. Search for it in the form.",
+          severity: "warning",
+          source: "mcc",
+        });
+      }
+    };
+    fetchMCC(code, controller.signal).then(fillIn, () => fillIn(null));
+    return () => controller.abort();
+  }, [user, region]);
 
   // Track page load and initialization
   useEffect(() => {
@@ -236,12 +273,13 @@ const BestCardCalculator = () => {
     setUserCards([]);
     setCardQuestions([]);
     setAdditionalInputs({});
+    setSavedNames({});
     setPointsRanking([]);
     setRankingByValue([]);
     setRankingByMiles([]);
     setCurrencyConversion(null);
     setCalculationId(null);
-    setLastCalculationParams(null);
+    setCalculated(null);
     setIsCalculated(false);
     setIsLoading(false);
     // The old country's merchant, search and message go too
@@ -259,6 +297,7 @@ const BestCardCalculator = () => {
       if (user && region) {
         try {
           setIsCardListLoading(true);
+          setCardsFailed(false);
 
           const startTime = performance.now();
           const fetchedCards = await trackAPICall(
@@ -290,18 +329,12 @@ const BestCardCalculator = () => {
               user_id: user.uid,
               cards_count: fetchedCards.length,
             });
-
-            setAlert({
-              open: true,
-              message:
-                "Add at least 2 cards to your collection to use the Best Card feature.",
-              severity: "info",
-            });
           } else {
             await fetchCardQuestions(fetchedCards, () => cancelled);
           }
         } catch (error) {
           if (cancelled) return;
+          setCardsFailed(true);
           trackComponentError("user_cards_fetch_failed", {
             error_message: error.message,
             user_id: user.uid,
@@ -410,6 +443,17 @@ const BestCardCalculator = () => {
 
       setCardQuestions(questions);
 
+      const saved = Object.fromEntries(
+        Object.entries(questionsByCard(questions)).map(([cardKey, asked]) => [
+          cardKey,
+          loadCardAnswers(user?.uid, { region, bank: asked[0].bank, cardName: asked[0].cardName }, asked),
+        ])
+      );
+      setAdditionalInputs(saved);
+      setSavedNames(
+        Object.fromEntries(Object.entries(saved).map(([cardKey, given]) => [cardKey, new Set(Object.keys(given))]))
+      );
+
       trackEvent("card_questions_loaded", {
         user_id: user?.uid,
         cards_count: cardsData.length,
@@ -434,7 +478,8 @@ const BestCardCalculator = () => {
     }
   };
 
-  const handleMccInputChange = (event, newValue) => {
+  const handleMccInputChange = (event, newValue, reason) => {
+    if (reason === "input") linkedMcc.current = null;
     setMccInputValue(newValue);
 
     trackFieldInteraction("mcc_search", "input_change");
@@ -448,9 +493,56 @@ const BestCardCalculator = () => {
     debouncedFetchMCC(newValue, startMccSearch());
   };
 
+  /** What to send for these answers to every card's questions. */
+  const paramsFor = (inputs) => {
+    const answers = {};
+    const questions = questionsByCard(cardQuestions);
+    const cards = userCards
+      .filter((card) => card.bank && card.cardName)
+      .map((card) => {
+        const cardKey = `${card.bank} - ${card.cardName}`;
+        const cardAnswers = askedAnswers(questions[cardKey] ?? [], inputs[cardKey] ?? {}, selectedMcc?.mcc);
+        const given = Object.entries(cardAnswers).filter(
+          ([, value]) => value !== null && value !== undefined && value !== ""
+        );
+        if (given.length > 0) answers[cardKey] = Object.fromEntries(given);
+
+        return { bank: card.bank, cardName: card.cardName };
+      });
+    return {
+      cards,
+      mcc: selectedMcc ? selectedMcc.mcc : null,
+      amount: parseFloat(spentAmount),
+      currency: selectedCurrency,
+      answers,
+    };
+  };
+
+  const currentParams = paramsFor(additionalInputs);
+  const changes = calculated ? calculationChanges(calculated.params, currentParams) : [];
+  // The ranking on screen is for earlier details. It waits for "Calculate again": every
+  // calculation counts towards the daily limit.
+  const isOutdated = changes.length > 0 && !isLoading;
+
+  // null until a signed-in visitor's cards are in. When they couldn't be loaded the form stays:
+  // we don't know that there are too few.
+  let needsCards = false;
+  if (user && !cardsFailed && userCards.length < CARDS_TO_COMPARE) {
+    needsCards = isCardListLoading ? null : true;
+  }
+
+  const handleGoBack = () => {
+    const { form } = calculated;
+    linkedMcc.current = null;
+    setSelectedMcc(form.mcc);
+    setSpentAmount(form.amount);
+    setSelectedCurrency(form.currency);
+    setAdditionalInputs(form.inputs);
+  };
+
   // Enhanced calculation with comprehensive analytics
   const handleCalculate = useCallback(async () => {
-    if (!spentAmount || parseFloat(spentAmount) <= 0) {
+    if (!isValidAmount(spentAmount)) {
       trackFormSubmission(false, "Invalid spent amount");
 
       setAlert({
@@ -472,7 +564,8 @@ const BestCardCalculator = () => {
 
       setAlert({
         open: true,
-        message: "You need at least 2 cards to compare.",
+        // With too few cards there's no form, so here they didn't load
+        message: "Your cards didn't load. Refresh the page to try again.",
         severity: "error",
       });
       return;
@@ -497,44 +590,11 @@ const BestCardCalculator = () => {
       calculation_amount: parseFloat(spentAmount),
     });
 
-    const answers = {};
-    const cards = userCards
-      .filter((card) => card.bank && card.cardName)
-      .map((card) => {
-        const cardKey = `${card.bank} - ${card.cardName}`;
-        const cardAnswers = additionalInputs[cardKey] || {};
+    const inputs = checkNewMonth() ? {} : additionalInputs;
+    const calculationParams = paramsFor(inputs);
+    const { cards } = calculationParams;
 
-        if (Object.keys(cardAnswers).length > 0) {
-          const nonEmptyAnswers = Object.entries(cardAnswers).reduce(
-            (acc, [key, value]) => {
-              if (value !== null && value !== undefined && value !== "") {
-                acc[key] = value;
-              }
-              return acc;
-            },
-            {}
-          );
-
-          if (Object.keys(nonEmptyAnswers).length > 0) {
-            answers[cardKey] = nonEmptyAnswers;
-          }
-        }
-
-        return { bank: card.bank, cardName: card.cardName };
-      });
-
-    const calculationParams = {
-      cards,
-      mcc: selectedMcc ? selectedMcc.mcc : null,
-      amount: parseFloat(spentAmount),
-      currency: selectedCurrency,
-      answers,
-    };
-
-    if (
-      JSON.stringify(calculationParams) ===
-      JSON.stringify(lastCalculationParams)
-    ) {
+    if (calculated && calculationChanges(calculated.params, calculationParams).length === 0) {
       trackEvent("duplicate_calculation_prevented", {
         user_id: user?.uid,
         cards_count: cards.length,
@@ -574,7 +634,10 @@ const BestCardCalculator = () => {
       setCurrencyConversion(response.currencyConversion || null);
       setCalculationId(response.calculationId || null);
       setIsCalculated(true);
-      setLastCalculationParams(calculationParams);
+      setCalculated({
+        params: calculationParams,
+        form: { mcc: selectedMcc, amount: spentAmount, currency: selectedCurrency, inputs },
+      });
 
       // Track successful calculation
       trackFormSubmission(true);
@@ -636,7 +699,8 @@ const BestCardCalculator = () => {
     selectedMcc,
     selectedCurrency,
     additionalInputs,
-    lastCalculationParams,
+    cardQuestions,
+    calculated,
     hasCalculated,
     advancedMode,
     trackButtonClick,
@@ -651,6 +715,7 @@ const BestCardCalculator = () => {
     user,
     canUse,
     startRequest,
+    checkNewMonth,
   ]);
 
   const handleCalculationError = (error) => {
@@ -712,8 +777,14 @@ const BestCardCalculator = () => {
   };
 
   const handleAdditionalInputChange = useCallback(
-    (cardKey, inputKey, value) => {
+    (cardKey, inputKey, value, question) => {
       trackFieldInteraction("advanced_input", "change");
+      checkNewMonth(); // or a later check would take this answer for last month's
+      saveCardAnswer(user?.uid, { region, bank: question.bank, cardName: question.cardName }, question, value);
+      setSavedNames((prev) => ({
+        ...prev,
+        [cardKey]: new Set([...(prev[cardKey] ?? [])].filter((name) => name !== inputKey)),
+      }));
 
       setAdditionalInputs((prevInputs) => ({
         ...prevInputs,
@@ -723,7 +794,20 @@ const BestCardCalculator = () => {
         },
       }));
     },
-    [trackFieldInteraction]
+    [trackFieldInteraction, user, region, checkNewMonth]
+  );
+
+  // Cards with a question for the selected merchant
+  const askedCards = Object.entries(questionsByCard(cardQuestions)).filter(([cardKey, questions]) =>
+    questions.some((q) => isQuestionAsked(q, additionalInputs[cardKey] ?? {}, selectedMcc?.mcc, questions))
+  );
+  // Shown while the questions are folded away, because these answers count in the result
+  const savedCount = askedCards.reduce(
+    (count, [cardKey, questions]) =>
+      count
+      + Object.keys(askedAnswers(questions, additionalInputs[cardKey] ?? {}, selectedMcc?.mcc))
+        .filter((name) => savedNames[cardKey]?.has(name)).length,
+    0
   );
 
   // Track form abandonment on component unmount
@@ -802,6 +886,13 @@ const BestCardCalculator = () => {
             sx={{ mb: 3 }}
           />
 
+          {needsCards === null ? (
+            <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+              <CircularProgress />
+            </Box>
+          ) : needsCards ? (
+            <MoreCardsNeeded cards={userCards} />
+          ) : (
           <Paper
             elevation={2}
             sx={{ p: { xs: 2, sm: 4 }, borderRadius: 2 }}
@@ -914,54 +1005,42 @@ const BestCardCalculator = () => {
                 }}
               >
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                  <Typography>Advanced Mode</Typography>
+                  <Box>
+                    <Typography>Advanced Mode</Typography>
+                    {savedCount > 0 && (
+                      <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                        {savedCount} {savedCount === 1 ? "answer" : "answers"} filled in from before
+                      </Typography>
+                    )}
+                  </Box>
                 </AccordionSummary>
                 <AccordionDetails>
-                  {(() => {
-                    const filteredQuestions = cardQuestions.filter((q) => {
-                      if (!q.applicableMCCs || q.applicableMCCs.length === 0) {
-                        return true;
-                      }
-                      return (
-                        selectedMcc && q.applicableMCCs.includes(selectedMcc.mcc)
-                      );
-                    });
-
-                    return filteredQuestions.length === 0 ? (
-                      <Typography>
-                        No additional questions available for the selected
-                        criteria.
-                      </Typography>
-                    ) : (
-                      Object.entries(
-                        groupBy(
-                          filteredQuestions,
-                          (q) => `${q.bank}-${q.cardName}`
-                        )
-                      ).map(([cardKey, questions]) => (
-                        <Box key={cardKey} sx={{ mb: 4 }}>
-                          <Typography variant="h6" sx={{ mb: 2 }}>
-                            {cardKey.replace("-", " - ")}
-                          </Typography>
-                          <DynamicCardInputs
-                            cardConfig={questions}
-                            onChange={(inputKey, value) =>
-                              handleAdditionalInputChange(
-                                cardKey.replace("-", " - "),
-                                inputKey,
-                                value
-                              )
-                            }
-                            currentInputs={
-                              additionalInputs[cardKey.replace("-", " - ")] || {}
-                            }
-                            selectedMcc={selectedMcc}
-                          />
-                          <Divider sx={{ my: 2 }} />
-                        </Box>
-                      ))
-                    );
-                  })()}
+                  {askedCards.length === 0 ? (
+                    <Typography>
+                      No additional questions available for the selected
+                      criteria.
+                    </Typography>
+                  ) : (
+                    askedCards.map(([cardKey, questions]) => (
+                      <Box key={cardKey} sx={{ mb: 4 }}>
+                        <Typography variant="h6" sx={{ mb: 2 }}>
+                          {cardKey}
+                        </Typography>
+                        <DynamicCardInputs
+                          cardConfig={questions}
+                          onChange={(inputKey, value, question) =>
+                            handleAdditionalInputChange(cardKey, inputKey, value, question)
+                          }
+                          currentInputs={additionalInputs[cardKey] || {}}
+                          selectedMcc={selectedMcc}
+                          savedNames={savedNames[cardKey]}
+                          keptNote={false}
+                        />
+                        <Divider sx={{ my: 2 }} />
+                      </Box>
+                    ))
+                  )}
+                  {askedCards.length > 0 && <AnswersKeptNote />}
                 </AccordionDetails>
               </Accordion>
 
@@ -969,31 +1048,31 @@ const BestCardCalculator = () => {
                   <Button
                     variant="contained"
                     onClick={handleCalculate}
-                    disabled={
-                      !spentAmount || parseFloat(spentAmount) <= 0 || isLoading
-                    }
+                    disabled={!isValidAmount(spentAmount) || isLoading}
                     sx={{ flex: 1, height: 48 }}
                   >
                     {isLoading ? (
                       <CircularProgress size={24} color="inherit" />
                     ) : (
-                      "Calculate Best Card"
+                      isOutdated ? "Calculate again" : "Calculate Best Card"
                     )}
                   </Button>
                   <Button
                     variant="outlined"
                     onClick={() => {
+                      linkedMcc.current = null;
                       setSelectedMcc(null);
                       setSpentAmount("");
                       setSelectedCurrency(getNativeCurrency(region));
                       setAdditionalInputs({});
+                      setSavedNames({});
                       setIsCalculated(false);
                       setPointsRanking([]);
                       setRankingByValue([]);
                       setRankingByMiles([]);
                       setCurrencyConversion(null);
                       setCalculationId(null);
-                      setLastCalculationParams(null);
+                      setCalculated(null);
                       setMccInputValue("");
                       debouncedFetchMCC("", startMccSearch());
                     }}
@@ -1003,6 +1082,27 @@ const BestCardCalculator = () => {
                   </Button>
                 </Stack>
 
+
+              {isCalculated && calculated && (
+                <Box>
+                  <OutdatedResultNote
+                    message={isOutdated ? outdatedMessage(changes, calculated.params, currentParams) : ""}
+                    backLabel={
+                      changes.length === 1 && changes[0] === "amount"
+                        ? `Go back to ${formatMoney(calculated.params.amount, calculated.params.currency)}`
+                        : "Go back to the old details"
+                    }
+                    onBack={handleGoBack}
+                  />
+                  <Typography variant="body2" sx={{ mt: 1.5, color: "text.secondary" }}>
+                    {spendSummary(calculated.params, calculated.form.mcc)}
+                  </Typography>
+                </Box>
+              )}
+
+              {isCalculated && !isOutdated && (
+                <ValueLead cards={currentRanking} metric={sortMethod} />
+              )}
 
               {isCalculated && (
                 <Box
@@ -1056,17 +1156,23 @@ const BestCardCalculator = () => {
                   userCards={userCards}
                   failedImages={failedImages}
                   handleImageError={handleImageError}
+                  metric={sortMethod}
+                  isOutdated={isOutdated}
                 />
               </List>
 
               {isCalculated && (
-                <FeedbackButtons
-                  key={calculationId}
-                  calculationId={calculationId}
-                />
+                // Hidden, not removed, to keep a vote already given
+                <Box sx={{ display: changes.length > 0 ? "none" : undefined }}>
+                  <FeedbackButtons
+                    key={calculationId}
+                    calculationId={calculationId}
+                  />
+                </Box>
               )}
             </Stack>
           </Paper>
+          )}
         </Container>
       )}
         {alert.open && (
@@ -1075,7 +1181,7 @@ const BestCardCalculator = () => {
             onClose={() => setAlert({ ...alert, open: false })}
             sx={{
               position: "fixed",
-              bottom: 24,
+              bottom: "calc(var(--consent-banner-space, 0px) + 24px)",
               left: "50%",
               transform: "translateX(-50%)",
               zIndex: theme.zIndex.snackbar,

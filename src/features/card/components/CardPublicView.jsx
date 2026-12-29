@@ -25,6 +25,7 @@ import useCardImagesData from "@/core/hooks/useCardImagesData";
 import TiltCard from "@/shared/components/ui/TiltCard";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
+import CardComparisonTable from "./CardComparisonTable";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 
 const ordinal = (n) => {
@@ -65,6 +66,7 @@ const CardPublicView = ({
   similarCards = [],
   relatedCards = [],
   facts = [],
+  family = null,
 }) => {
   const theme = useTheme();
   const bankName = bankDisplayName(bank);
@@ -217,6 +219,13 @@ const CardPublicView = ({
               Fees exclude taxes. Check the bank&apos;s website for the latest terms before applying.
             </Typography>
           </Paper>
+        )}
+
+        {/* OTHER VERSIONS OF THIS CARD */}
+        {family?.columns.length > 0 && (
+          <Box sx={{ mb: 4 }}>
+            <CardComparisonTable comparison={family} showSummary />
+          </Box>
         )}
 
         {/* TOP PICK CATEGORIES */}

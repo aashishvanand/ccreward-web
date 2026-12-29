@@ -5,6 +5,7 @@ import { Box, Container, Typography, Button, Paper, Fade, useTheme, Alert } from
 import { Flag, Search } from '@mui/icons-material';
 import MccSearch from './MccSearch';
 import MccResults from './MccResults';
+import QrPictureReader from './QrPictureReader';
 import ReportMccForm from './ReportMccForm';
 import Header from '@/shared/components/layout/Header';
 import Footer from '@/shared/components/layout/Footer';
@@ -102,6 +103,8 @@ const MccLookup = () => {
                 </PageHeader>
 
                 <SignInGate action="look up merchant codes" sx={{ mb: 3 }} />
+
+                <QrPictureReader />
 
                 {searchError && <Alert severity="error" sx={{ mb: 3 }}>{searchError}</Alert>}
 

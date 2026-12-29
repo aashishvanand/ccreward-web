@@ -5,209 +5,250 @@ import {
   Dialog,
   DialogTitle,
   DialogContent,
-  DialogActions,
   Button,
   Stack,
   Box,
   Typography,
-  Divider,
   CircularProgress,
   Alert,
 } from "@mui/material";
 import {
-  Twitter as TwitterIcon,
-  Facebook as FacebookIcon,
-  Reddit as RedditIcon,
-  WhatsApp as WhatsAppIcon,
-  Telegram as TelegramIcon,
+  Share as ShareIcon,
+  ContentCopy as CopyIcon,
   Download as DownloadIcon,
-  CheckCircle as CheckCircleIcon,
 } from "@mui/icons-material";
+import PropTypes from "prop-types";
 
-const ShareDialog = ({ open, onClose, onShare, isGenerating }) => {
-  const [imageGenerated, setImageGenerated] = useState(false);
-  const [imageDownloaded, setImageDownloaded] = useState(false);
-  const [error, setError] = useState(null);
-  const [generationTimeout, setGenerationTimeout] = useState(false);
+const FILE_NAME = "ccreward-collection.png";
+const TIMEOUT_MS = 30000;
 
-  // Reset states when dialog opens/closes
+const toFile = (picture) => new File([picture], FILE_NAME, { type: "image/png" });
+
+// Not every browser that can share links can share a picture
+const canSharePicture = (picture) => {
+  try {
+    return Boolean(navigator.share && navigator.canShare?.({ files: [toFile(picture)] }));
+  } catch {
+    return false;
+  }
+};
+
+const canCopyPicture = () =>
+  typeof ClipboardItem !== "undefined" && Boolean(navigator.clipboard?.write);
+
+/**
+ * Shows the picture of the cards, then shares, copies or saves it.
+ * getPicture: resolves to the PNG as a Blob
+ * onResult: told how each share, copy or download went, as (method, error)
+ */
+const ShareDialog = ({ open, onClose, getPicture, onResult }) => {
+  const [attempt, setAttempt] = useState(0);
+  const [picture, setPicture] = useState(null);
+  const [pictureUrl, setPictureUrl] = useState(null);
+  const [pictureError, setPictureError] = useState(null);
+  const [copy, setCopy] = useState(null); // "done" | "failed"
+  const [shareFailed, setShareFailed] = useState(false);
+
+  // The picture is made each time the dialog opens, and again on Retry
   useEffect(() => {
-    if (open) {
-      setImageGenerated(false);
-      setImageDownloaded(false);
-      setError(null);
-      setGenerationTimeout(false);
-    }
-  }, [open]);
+    if (!open) return undefined;
+    let cancelled = false;
+    setPicture(null);
+    setPictureError(null);
+    setCopy(null);
+    setShareFailed(false);
+    const timer = setTimeout(
+      () => setPictureError("The picture is taking longer than expected. Please try again."),
+      TIMEOUT_MS
+    );
+    getPicture()
+      .then((made) => {
+        if (cancelled) return;
+        setPicture(made);
+        setPictureError(null);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Error generating image:", error);
+        setPictureError("Couldn't make the picture. Please try again.");
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- getPicture changes with every render
+  }, [open, attempt]);
 
-  // Handle generation timeout
   useEffect(() => {
-    let timeoutId;
-    if (open && isGenerating) {
-      timeoutId = setTimeout(() => {
-        setGenerationTimeout(true);
-        setError(
-          "Image generation is taking longer than expected. Please try again."
-        );
-      }, 30000); // 30 second timeout
-    }
-    return () => clearTimeout(timeoutId);
-  }, [open, isGenerating]);
+    if (!picture) return undefined;
+    const url = URL.createObjectURL(picture);
+    setPictureUrl(url);
+    return () => {
+      setPictureUrl(null);
+      URL.revokeObjectURL(url);
+    };
+  }, [picture]);
 
-  // Only generate the image when dialog opens
-  useEffect(() => {
-    if (open && !isGenerating && !imageGenerated && !error) {
-      const generateImage = async () => {
-        try {
-          await onShare("generate");
-          setImageGenerated(true);
-          setError(null);
-        } catch (err) {
-          console.error("Error generating image:", err);
-          setError("Failed to generate image. Please try again.");
-        }
-      };
-      generateImage();
-    }
-  }, [open, isGenerating, imageGenerated, error]);
-
-  // Handle download with error handling
-  const handleDownload = async () => {
-    if (!imageDownloaded) {
-      try {
-        await onShare("download");
-        setImageDownloaded(true);
-        setError(null);
-      } catch (err) {
-        console.error("Error downloading image:", err);
-        setError("Failed to download image. Please try again.");
-      }
+  const handleShare = async () => {
+    setShareFailed(false);
+    try {
+      await navigator.share({ files: [toFile(picture)] });
+      onResult("share");
+    } catch (error) {
+      // They closed the share window, or it's still open from the last press
+      if (error.name === "AbortError" || error.name === "InvalidStateError") return;
+      setShareFailed(true);
+      onResult("share", error);
     }
   };
 
-  // Handle retry
-  const handleRetry = () => {
-    setImageGenerated(false);
-    setImageDownloaded(false);
-    setError(null);
-    setGenerationTimeout(false);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": picture })]);
+      setCopy("done");
+      onResult("copy");
+    } catch (error) {
+      setCopy("failed");
+      onResult("copy", error);
+    }
   };
+
+  const handleDownload = () => {
+    const link = document.createElement("a");
+    link.href = pictureUrl;
+    link.download = FILE_NAME;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    onResult("download");
+  };
+
+  const canShare = picture ? canSharePicture(picture) : false;
+  const canCopy = canCopyPicture();
+  // One main button: the first way that works here
+  let main = "download";
+  if (canShare && !shareFailed) main = "share";
+  else if (canCopy && copy !== "failed") main = "copy";
+  const variantOf = (method) => (method === main ? "contained" : "outlined");
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Share Your Card Collection</DialogTitle>
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth aria-labelledby="share-dialog-title">
+      <DialogTitle id="share-dialog-title">Share My Cards</DialogTitle>
       <DialogContent>
-        {error ? (
+        {pictureError && (
           <Alert
             severity="error"
             sx={{ mb: 2 }}
             action={
-              <Button color="inherit" size="small" onClick={handleRetry}>
+              <Button color="inherit" size="small" onClick={() => setAttempt((count) => count + 1)}>
                 Retry
               </Button>
             }
           >
-            {error}
+            {pictureError}
           </Alert>
-        ) : null}
+        )}
 
-        <Stack spacing={3} sx={{ mt: 1 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-            <Typography variant="h6" sx={{ flex: 1 }}>
-              Step 1: Download your collection as image
-            </Typography>
-            {imageDownloaded && (
-              <CheckCircleIcon color="success" sx={{ fontSize: 24 }} />
-            )}
-          </Box>
-          <Button
-            variant="contained"
-            startIcon={
-              isGenerating ? <CircularProgress size={20} /> : <DownloadIcon />
-            }
-            onClick={handleDownload}
-            disabled={isGenerating || !imageGenerated || Boolean(error)}
-            fullWidth
-            color={imageDownloaded ? "success" : "primary"}
-          >
-            {isGenerating
-              ? generationTimeout
-                ? "Generation Taking Long..."
-                : "Generating Image..."
-              : !imageGenerated
-              ? "Preparing Image..."
-              : imageDownloaded
-              ? "Image Downloaded ✓"
-              : "Download Collection"}
-          </Button>
-
-          <Divider sx={{ my: 2 }} />
-
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-            <Typography variant="h6" sx={{ flex: 1 }}>
-              Step 2: Choose where to share
-            </Typography>
-            {!imageDownloaded && (
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>
-                (Download image first)
-              </Typography>
-            )}
-          </Box>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 3fr) minmax(0, 2fr)" },
+            gap: 3,
+            alignItems: "start",
+          }}
+        >
           <Box
             sx={{
               display: "flex",
-              gap: 2,
-              flexWrap: "wrap",
+              alignItems: "center",
               justifyContent: "center",
-              opacity: imageDownloaded ? 1 : 0.5,
+              minHeight: 240,
+              p: 1,
+              border: 1,
+              borderColor: "divider",
+              borderRadius: 2,
+              bgcolor: "background.default",
             }}
           >
-            {[
-              { icon: <TwitterIcon />, name: "twitter", label: "Twitter" },
-              { icon: <FacebookIcon />, name: "facebook", label: "Facebook" },
-              { icon: <RedditIcon />, name: "reddit", label: "Reddit" },
-              { icon: <WhatsAppIcon />, name: "whatsapp", label: "WhatsApp" },
-              { icon: <TelegramIcon />, name: "telegram", label: "Telegram" },
-            ].map((platform) => (
-              <Button
-                key={platform.name}
-                variant="outlined"
-                startIcon={platform.icon}
-                onClick={() => onShare(platform.name)}
-                disabled={!imageDownloaded}
-                sx={{
-                  minWidth: "140px",
-                  height: "48px",
-                  flexGrow: 1,
-                  flexBasis: "140px",
-                }}
-              >
-                {platform.label}
-              </Button>
-            ))}
+            {pictureUrl ? (
+              <Box
+                component="img"
+                src={pictureUrl}
+                alt="Your picture, with the name and bank under each card"
+                sx={{ display: "block", maxWidth: "100%", maxHeight: { xs: "40vh", md: "60vh" } }}
+              />
+            ) : (
+              !pictureError && (
+                <Stack spacing={2} sx={{ alignItems: "center" }}>
+                  <CircularProgress aria-label="Making your picture" />
+                  <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                    Making your picture…
+                  </Typography>
+                </Stack>
+              )
+            )}
           </Box>
 
-          <Typography
-            variant="body2"
-            align="center"
-            sx={{
-              color: "text.secondary",
-              opacity: imageDownloaded ? 1 : 0.7,
-              fontStyle: "italic"
-            }}>
-            {imageDownloaded
-              ? "Upload the downloaded collection when sharing!"
-              : "Complete Step 1 to enable sharing options"}
-          </Typography>
-        </Stack>
+          <Stack spacing={2}>
+            <Box role="status">
+              <Typography variant="subtitle1" component="p" sx={{ fontWeight: 600 }}>
+                {copy === "done" ? "Paste it into your post" : "This is what people will see"}
+              </Typography>
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                {copy === "done"
+                  ? "Your picture is copied. Press ⌘V or Ctrl+V where you want it."
+                  : "Card pictures, names and banks only. No card numbers, limits or balances."}
+              </Typography>
+            </Box>
+
+            {shareFailed && (
+              <Alert severity="error">Couldn&apos;t share the picture from here. Copy or download it instead.</Alert>
+            )}
+            {copy === "failed" && (
+              <Alert severity="error">Couldn&apos;t copy the picture. Download it instead.</Alert>
+            )}
+
+            {canShare && (
+              <Button variant={variantOf("share")} startIcon={<ShareIcon />} onClick={handleShare} fullWidth>
+                Share picture
+              </Button>
+            )}
+            {canCopy && (
+              <Button
+                variant={variantOf("copy")}
+                startIcon={<CopyIcon />}
+                onClick={handleCopy}
+                disabled={!pictureUrl}
+                fullWidth
+              >
+                {copy === "done" ? "Copy again" : "Copy picture"}
+              </Button>
+            )}
+            <Button
+              variant={variantOf("download")}
+              startIcon={<DownloadIcon />}
+              onClick={handleDownload}
+              disabled={!pictureUrl}
+              fullWidth
+            >
+              Download
+            </Button>
+            <Button onClick={onClose} fullWidth>
+              Close
+            </Button>
+          </Stack>
+        </Box>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Close</Button>
-      </DialogActions>
     </Dialog>
   );
+};
+
+ShareDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  getPicture: PropTypes.func.isRequired,
+  onResult: PropTypes.func.isRequired,
 };
 
 export default ShareDialog;

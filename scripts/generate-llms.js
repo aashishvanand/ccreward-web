@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bankPath, cardPath, categoryPath } from '../src/core/utils/slug.js';
+import { bankPath, cardPath, categoryPath, collectionPath } from '../src/core/utils/slug.js';
+import { getCollections } from '../src/features/card-collections/collections.js';
 import { resolveCategories } from '../src/features/top-cards/resolveCategories.js';
 import { REGION_NAMES, REGION_SLUGS, regionName } from '../src/core/config/regions.js';
 import { bankDisplayName } from '../src/core/utils/bankNames.js';
@@ -79,6 +80,14 @@ for (const [region, country] of Object.entries(COUNTRIES)) {
     }
     lines.push('');
 }
+
+lines.push('## Cards by feature', '');
+for (const [region, country] of Object.entries(COUNTRIES)) {
+    for (const { slug, name, cards } of getCollections(readJson(`cardSummary_${region}.json`))) {
+        lines.push(`- ${link(`${name} (${country})`, collectionPath(region, slug))}: ${cards.length} cards`);
+    }
+}
+lines.push('');
 
 lines.push('## Bank and card pages', '');
 lines.push(`Every card has a public overview page at ${BASE_URL}/<country>/bank/<bank>/<card> (for example ${BASE_URL}${cardPath('in', 'HDFC', 'Infinia Metal')}). Its reward rates by category, milestones, exclusions and caps are shown after a free sign-in, and are what the calculator uses. Full list: ${BASE_URL}/sitemap.xml`, '');

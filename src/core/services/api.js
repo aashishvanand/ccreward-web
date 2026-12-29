@@ -117,6 +117,11 @@ const requestOnce = async (config) => {
     // together; App Check and Turnstile never block: without them the request still goes out.
     const callerAuth = Boolean(config.headers?.Authorization);
     const user = callerAuth ? null : await getCurrentUser();
+    // A request carrying one account's data is only ever signed as that account. The ID token
+    // below comes from this same user, so a later account switch can't change the signer.
+    if (config.onlyAsUid !== undefined && user?.uid !== config.onlyAsUid) {
+        throw new ApiError('Request cancelled', { cancelled: true });
+    }
     const authenticated = callerAuth || Boolean(user);
     const { getIdToken } = user ? await getAuthModule() : {};
 
@@ -479,26 +484,28 @@ export const fetchCards = async (bank) => {
 let mccAbortController = null;
 
 // Fetch MCC (Merchant Category Code) data.
-// Returns null when a newer search replaced this one: callers ignore it. Throws on failure, with
-// a message fit to show, so an error or a used-up limit doesn't look like "no results".
-export const fetchMCC = async (search) => {
+// Returns null when a newer search replaced this one: callers ignore it. A caller with its own
+// signal neither replaces a search nor is replaced. Throws on failure, with a message fit to
+// show, so an error or a used-up limit doesn't look like "no results".
+export const fetchMCC = async (search, signal) => {
     // Check if region is initialized
     if (!isRegionInitialized()) {
         console.warn('Cannot fetch MCC: Region not initialized');
         return [];
     }
 
-    if (mccAbortController) {
-        mccAbortController.abort();
+    if (!signal) {
+        mccAbortController?.abort();
+        mccAbortController = new AbortController();
+        signal = mccAbortController.signal;
     }
-    mccAbortController = new AbortController();
 
     try {
         const response = await request({
             method: 'get',
             url: '/mcc',
             params: { search },
-            signal: mccAbortController.signal,
+            signal,
         });
         return response.data;
     } catch (error) {
@@ -655,12 +662,15 @@ export const fetchTransferPrograms = async () => {
     });
 };
 
-// Find every card and points balance that can transfer to a target program
-export const findTransferRoutes = async (data) => {
-    if (!isRegionInitialized()) {
-        throw new Error('Region not initialized. Please refresh the page and try again.');
+// Find every card and points balance that can transfer to a target program. country: the region on
+// screen, so the search can't follow a region picked in another tab.
+export const findTransferRoutes = async (data, country) => {
+    try {
+        const response = await api.post('/v4/transfer/routes', data, { params: { country } });
+        return response.data;
+    } catch (error) {
+        return handleApiError(error);
     }
-    return authenticatedRequest('post', '/v4/transfer/routes', data);
 };
 
 // Fetch Card Details
@@ -701,6 +711,75 @@ export const fetchCardGoals = async (bank, card, country) => {
         const response = await api.get('/v4/goals', { params: { bank, card, country: region } });
         return response.data;
     });
+};
+
+// The most cards POST /v4/goals takes at once
+const GOALS_BATCH_SIZE = 50;
+
+// Fetch the goals of many cards at once. Returns one entry per card, in the same order:
+// { goals, error, failed }. error is set for a card the API doesn't know, failed for a card whose
+// batch didn't load; the others still load. Throws only when no batch loaded.
+// Returns null when the caller cancelled it, or when uid (whose cards these are) isn't the
+// account that is signed in any more.
+export const fetchGoalsForCards = async (cards, country, { uid, signal } = {}) => {
+    const keyOf = ({ bank, cardName }) => `${bank}|${cardName}`;
+    const byCard = new Map();
+    const failed = new Set();
+    let firstError = null;
+    let anyLoaded = false;
+    // One at a time: Turnstile tokens are handed out in turn, and waiting for one counts
+    // towards the request's timeout
+    for (let i = 0; i < cards.length; i += GOALS_BATCH_SIZE) {
+        const batch = cards.slice(i, i + GOALS_BATCH_SIZE).map(({ bank, cardName }) => ({ bank, cardName }));
+        try {
+            const { data } = await api.post('/v4/goals', { cards: batch, country }, { params: { country }, signal, onlyAsUid: uid });
+            // An empty or odd answer is a failure, not cards that couldn't be found
+            if (!Array.isArray(data)) throw new ApiError('Unexpected goals response');
+            data.forEach((entry) => entry && byCard.set(keyOf(entry), entry));
+            anyLoaded = true;
+        } catch (error) {
+            if (error.cancelled) return null;
+            firstError ??= error;
+            batch.forEach((card) => failed.add(keyOf(card)));
+        }
+    }
+    if (firstError && !anyLoaded) {
+        try {
+            return handleApiError(firstError);
+        } catch (shown) {
+            throw shown instanceof ApiError
+                ? friendlyError("Couldn't load your milestones. Please try again.", firstError)
+                : shown;
+        }
+    }
+    return cards.map((card) => {
+        const entry = byCard.get(keyOf(card));
+        if (!entry && failed.has(keyOf(card))) return { goals: [], error: null, failed: true };
+        return { goals: entry?.goals ?? [], error: entry ? entry.error ?? null : 'Missing', failed: false };
+    });
+};
+
+// Search cards by name in one country (signed in only): [{ bank, card }], best match first.
+// Returns null when the caller cancelled it.
+export const searchCards = async (query, country, signal) => {
+    try {
+        const response = await request({
+            method: 'get',
+            url: '/v4/card/search',
+            params: { q: query, country },
+            signal,
+        });
+        return response.data.results ?? [];
+    } catch (error) {
+        if (error.cancelled) return null;
+        try {
+            return handleApiError(error);
+        } catch (shown) {
+            throw shown instanceof ApiError
+                ? friendlyError("Couldn't search cards. Please try again.", error)
+                : shown;
+        }
+    }
 };
 
 // ─── User Cards (v4) ────────────────────────────────────────────────
@@ -761,13 +840,16 @@ export const addUserCard = async (cardData) => {
 };
 
 /**
- * Update an existing card in the user's portfolio.
- * Matches on (bank + cardName + country), updates the rest.
- * PATCH /v4/user/cards
+ * Change some details of a saved card, matched on bank + cardName + country.
+ * PATCH /v4/user/cards?partial=1: a detail left out keeps its saved value and null clears it.
+ * Without partial=1 the API clears everything left out. A card that isn't saved any more is a
+ * 404 CARD_NOT_FOUND.
  */
 export const updateUserCard = async (cardData) => {
     try {
-        const response = await api.patch('/v4/user/cards', cardData, { params: { country: cardData.country } });
+        const response = await api.patch('/v4/user/cards', cardData, {
+            params: { country: cardData.country, partial: 1 },
+        });
         return response.data;
     } catch (error) {
         return handleApiError(error);

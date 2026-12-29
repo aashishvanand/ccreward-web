@@ -3,7 +3,7 @@ import { cardPath, categoryPath } from '@/core/utils/slug';
 
 const BASE_URL = 'https://ccreward.app';
 
-const collectionPage = (name, path, items) => ({
+export const collectionPage = (name, path, items) => ({
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     name,

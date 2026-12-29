@@ -20,7 +20,7 @@ export default function CardClient({ bankName, cardName, country, ...publicProps
   const { user, loading } = useAuth();
 
   if (!loading && user) {
-    return <CardPage bankName={bankName} cardName={cardName} country={country} />;
+    return <CardPage bankName={bankName} cardName={cardName} country={country} facts={publicProps.facts} />;
   }
 
   return (
