@@ -772,7 +772,11 @@ function MyCardsPage() {
           ariaLabel="Card Actions"
           sx={{
             position: "fixed",
-            bottom: { xs: 80, sm: 100 },
+            // Above the analytics notice while that's shown
+            bottom: {
+              xs: "calc(var(--consent-banner-space, 0px) + 80px)",
+              sm: "calc(var(--consent-banner-space, 0px) + 100px)",
+            },
             right: { xs: 16, sm: 24 },
           }}
           icon={<SpeedDialIcon openIcon={<AddIcon />} />}
@@ -847,7 +851,7 @@ function MyCardsPage() {
             )}
             sx={{
               position: "fixed",
-              bottom: 24,
+              bottom: "calc(var(--consent-banner-space, 0px) + 24px)",
               left: "50%",
               transform: "translateX(-50%)",
               zIndex: theme.zIndex.snackbar,

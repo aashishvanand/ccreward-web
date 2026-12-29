@@ -747,7 +747,7 @@ const MobileView = ({
             onClose={() => setAlert({ ...alert, open: false })}
             sx={{
               position: "fixed",
-              bottom: 24,
+              bottom: "calc(var(--consent-banner-space, 0px) + 24px)",
               left: "50%",
               transform: "translateX(-50%)",
               zIndex: theme.zIndex.snackbar,
@@ -924,7 +924,7 @@ const DesktopView = ({
             onClose={() => setAlert({ ...alert, open: false })}
             sx={{
               position: "fixed",
-              bottom: 24,
+              bottom: "calc(var(--consent-banner-space, 0px) + 24px)",
               left: "50%",
               transform: "translateX(-50%)",
               zIndex: theme.zIndex.snackbar,
