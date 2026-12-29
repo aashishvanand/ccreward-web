@@ -5,6 +5,7 @@ import { CARD_CATEGORIES } from '@/core/data/cardCategories';
 import { CARD_SUMMARIES } from '@/core/data/cardSummaries';
 import { resolveCategories } from '@/features/top-cards/resolveCategories';
 import { buildCardFacts, findCardSummary } from '@/features/card/cardFacts';
+import { familyComparison } from '@/features/card/cardComparison';
 import { notFound } from 'next/navigation';
 import { slugify, findBySlug, bankPath, cardPath, categoryPath } from '@/core/utils/slug';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
@@ -184,6 +185,7 @@ export default async function CardPage({ params }) {
         similarCards={similarCards}
         relatedCards={relatedCards}
         facts={facts}
+        family={familyComparison(region, bankKey, cardName, cards.issuers[bankKey].cards, summaries)}
       />
     </>
   );

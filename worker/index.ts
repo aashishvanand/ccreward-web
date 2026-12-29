@@ -40,6 +40,7 @@ interface Env {
 //   "/in/bank/sbi/pulse:28ukd2"         -> "/in/bank/sbi/pulse"              (":hash" suffixes from an old build)
 //   "/in/bank/dcs/ultimate"             -> "/sg/bank/dcs/ultimate"           (SG cards once linked under /in/)
 //   "/sg/bank/sc/simply-cash"           -> "/sg/bank/sc/simplycash"          (renamed: same words, different spacing)
+//   "/sg/bank/uob/preferred-platinum"   -> "/sg/bank/uob/preferred-visa"     (renamed: listed in RENAMED_CARDS)
 // Only redirects to pages that exist: anything else falls through to a real 404,
 // since a 301 to a 404 is reported as a 404 anyway and wastes a crawl.
 type Region = string;
@@ -50,6 +51,12 @@ const HASH_SUFFIX = /:[a-z0-9]{4,8}(?::\d+)?$/i;
 
 // "simply-cash" and "simplycash" name the same card
 const compact = (slug: string) => slug.replace(/-/g, "");
+
+// Cards whose name changed beyond spacing: "region/bank/old card" -> new card, all as compact slugs
+const RENAMED_CARDS: Record<string, string> = {
+  "sg/uob/preferredplatinum": "preferredvisa",
+  "sg/maybank/horizon": "horizonvisasignature",
+};
 
 const toSlugMap = (names: string[]) => new Map(names.map((name) => [compact(slugify(name)), slugify(name)]));
 
@@ -80,7 +87,7 @@ function resolveBankPath(region: Region, segments: string[]): string | null {
     const bank = SLUG_INDEX[r].banks.get(bankKey);
     if (!bank) continue;
     if (segments.length === 1) return `/${r}/bank/${bank.slug}`;
-    const card = bank.cards.get(cardKey);
+    const card = bank.cards.get(cardKey) ?? bank.cards.get(RENAMED_CARDS[`${r}/${bankKey}/${cardKey}`]);
     if (card) return `/${r}/bank/${bank.slug}/${card}`;
   }
   return null;
