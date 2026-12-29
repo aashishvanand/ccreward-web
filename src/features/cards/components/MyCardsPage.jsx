@@ -94,12 +94,18 @@ function MyCardsPage() {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  // The list of this account and country has loaded once, so its length means something
+  const [hasLoaded, setHasLoaded] = useState(false);
+  // Best Card sends people with too few cards here with ?add=1
+  const addRequested = useRef(false);
+  // A card can finish saving after the dialog was closed; its message then goes on the page
+  const addDialogOpen = useRef(false);
+  addDialogOpen.current = isAddCardDialogOpen;
   // The account and country the cards on screen belong to
   const cardsScope = useRef(null);
   // Only the latest load may change the page
   const latestLoad = useRef(0);
   const portfolioRef = useRef(null);
-  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   // The card whose details were opened from the message after adding it or from the list of dates
   const [openedCard, setOpenedCard] = useState(null);
@@ -129,6 +135,15 @@ function MyCardsPage() {
       user_type: "authenticated",
     });
     recordCustomMetric("page_load_time", performance.now());
+  }, []);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("add")) return;
+    addRequested.current = true;
+    // Or a reload would open the dialog again
+    url.searchParams.delete("add");
+    window.history.replaceState(window.history.state, "", url);
   }, []);
 
   const userRef = useRef(user);
@@ -161,11 +176,13 @@ function MyCardsPage() {
         // would go to the wrong one
         cardsScope.current = scope;
         setCards([]);
+        setHasLoaded(false);
       }
       const fetchedCards = await getUserCards(currentRegion?.toLowerCase());
       if (load !== latestLoad.current) return;
       const fetchDuration = performance.now() - startTime;
       setCards(fetchedCards);
+      setHasLoaded(true);
       regionRef.current = currentRegion;
       trackEvent("cards_fetch_success", {
         user_id: user.uid,
@@ -255,50 +272,43 @@ function MyCardsPage() {
     };
   }, [isAuthenticated, fetchUserCards, cards.length, trackEvent]);
 
-  const handleShare = async (platform) => {
-    trackButtonClick("portfolio_share_attempt", {
-      platform,
-      cards_count: cards.length,
-      share_method: platform === "generate" ? "preview" : platform,
-    });
-    trackJourneyStep("portfolio_share_initiated", {
-      platform,
-      portfolio_size: cards.length,
-    });
-    setIsGeneratingImage(true);
+  const getSharePicture = async () => {
     const startTime = performance.now();
     try {
       // Not there while the cards are loading again
       if (!portfolioRef.current) throw new Error("The cards aren't loaded");
-      if (platform === "generate") {
-        await portfolioRef.current.generateAndShare("preview");
-      } else {
-        await portfolioRef.current.generateAndShare(platform);
-        trackConversion("portfolio_shared", 1);
-        trackJourneyCompletion("portfolio_share_success", {
-          platform,
-          cards_count: cards.length,
-        });
-      }
-      const shareTime = performance.now() - startTime;
-      recordCustomMetric("portfolio_share_time", Math.round(shareTime));
-      trackEvent("portfolio_share_success", {
-        platform,
-        cards_count: cards.length,
-        generation_time: Math.round(shareTime),
-      });
+      const picture = await portfolioRef.current.getPicture();
+      recordCustomMetric("portfolio_share_time", Math.round(performance.now() - startTime));
+      return picture;
     } catch (error) {
-      const shareTime = performance.now() - startTime;
+      trackShare("generate", error);
+      throw error; // ShareDialog shows it
+    }
+  };
+
+  // method: "share", "copy" or "download", or "generate" when the picture couldn't be made
+  const trackShare = (method, error) => {
+    trackButtonClick("portfolio_share_attempt", {
+      platform: method,
+      cards_count: cards.length,
+    });
+    if (error) {
       trackComponentError("portfolio_share_failed", {
-        platform,
+        platform: method,
         error_message: error.message,
-        generation_time: Math.round(shareTime),
         cards_count: cards.length,
       });
-      throw error; // ShareDialog shows it
-    } finally {
-      setIsGeneratingImage(false);
+      return;
     }
+    trackConversion("portfolio_shared", 1);
+    trackJourneyCompletion("portfolio_share_success", {
+      platform: method,
+      cards_count: cards.length,
+    });
+    trackEvent("portfolio_share_success", {
+      platform: method,
+      cards_count: cards.length,
+    });
   };
 
   // changes: only the details edited in the dialog, so an edit made elsewhere meanwhile is kept
@@ -385,8 +395,7 @@ function MyCardsPage() {
         card_name: newCard.cardName,
         user_id: user.uid,
       });
-      showAlert("This card is already in your collection.", "info");
-      return;
+      return { message: "This card is already in your collection.", severity: "info" };
     }
     const country = (region || 'IN').toLowerCase();
     const apiPayload = {
@@ -428,7 +437,8 @@ function MyCardsPage() {
         card_added: `${newCard.bank} ${newCard.cardName}`,
       });
     }
-    showAlert("Card added successfully", "success", { bank: newCard.bank, cardName: newCard.cardName });
+    // The dialog says so while it's open, and the page once it closes
+    if (!addDialogOpen.current) showCardsAdded([newCard]);
     if (isNewUser) {
       trackEvent("first_card_added_new_user", {
         user_id: user.uid,
@@ -441,6 +451,7 @@ function MyCardsPage() {
       });
       markUserAsNotNew();
     }
+    return null;
   } catch (error) {
     trackComponentError("add_card_failed", {
       card_bank: newCard.bank,
@@ -449,7 +460,9 @@ function MyCardsPage() {
       user_id: user.uid,
     });
     console.error("Error adding card:", error);
-    showAlert(addCardErrorMessage(error), "error");
+    const failure = { message: addCardErrorMessage(error), severity: "error" };
+    if (!addDialogOpen.current) showAlert(failure.message, failure.severity);
+    return failure;
   }
 };
 
@@ -507,9 +520,18 @@ function MyCardsPage() {
     }
   };
 
-  const handleOpenAddDialog = () => {
+  const showCardsAdded = (added) => {
+    if (added.length === 1) {
+      const [{ bank, cardName }] = added;
+      showAlert("Card added successfully", "success", { bank, cardName });
+    } else {
+      showAlert(`${added.length} cards added successfully`, "success");
+    }
+  };
+
+  const handleOpenAddDialog = (source = "speed_dial") => {
     trackButtonClick("add_card_dialog_open", {
-      source: "speed_dial",
+      source,
       current_cards_count: cards.length,
     });
     trackCustomEngagement("add_card_interaction", {
@@ -575,6 +597,14 @@ function MyCardsPage() {
   }
 }, [cards.length, user?.uid, isLoading, loadFailed, isNewUser, region, trackEvent]);
 
+
+  // Once the cards are in, so the dialog can say how many are missing
+  useEffect(() => {
+    if (!hasLoaded || !addRequested.current) return;
+    addRequested.current = false;
+    handleOpenAddDialog("best_card");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the cards are first in
+  }, [hasLoaded]);
 
   // Not in the list when the reload after adding failed or the country has changed
   const addedCard = alert.addedCard && cards.find(
@@ -647,7 +677,7 @@ function MyCardsPage() {
           <Button
             variant="contained"
             startIcon={<AddIcon />}
-            onClick={handleOpenAddDialog}
+            onClick={() => handleOpenAddDialog("empty_state")}
             sx={{
               px: 4,
               py: 1.5,
@@ -757,7 +787,7 @@ function MyCardsPage() {
             key="add"
             icon={<AddIcon />}
             slotProps={{ tooltip: { title: "Add New Card" } }}
-            onClick={handleOpenAddDialog}
+            onClick={() => handleOpenAddDialog()}
           />
           {cards.length > 0 && (
             <SpeedDialAction
@@ -770,9 +800,11 @@ function MyCardsPage() {
         </SpeedDial>
         <AddCardDialog
           open={isAddCardDialogOpen}
-          onClose={() => {
+          cards={hasLoaded ? cards : null}
+          onClose={(added) => {
             setIsAddCardDialogOpen(false);
             trackEvent("add_card_dialog_closed", { cards_count: cards.length });
+            if (added.length > 0) showCardsAdded(added);
           }}
           onAddCard={handleAddCard}
         />
@@ -782,8 +814,8 @@ function MyCardsPage() {
             setShareDialogOpen(false);
             trackEvent("share_dialog_closed", { cards_count: cards.length });
           }}
-          onShare={handleShare}
-          isGenerating={isGeneratingImage}
+          getPicture={getSharePicture}
+          onResult={trackShare}
         />
         <CardDetailsModal
           open={Boolean(openedCard)}
