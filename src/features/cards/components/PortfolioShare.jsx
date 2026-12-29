@@ -204,12 +204,12 @@ const drawPicture = async ({ pictureCards, dark }) => {
     );
   }
 
-  const url = finalCanvas.toDataURL("image/png");
-  // A canvas the browser can't export gives "data:,"
-  if (!url.startsWith("data:image/png")) throw new Error("The picture couldn't be exported");
+  const blob = await new Promise((resolve) => finalCanvas.toBlob(resolve, "image/png"));
+  // null when the browser can't export the canvas
+  if (!blob) throw new Error("The picture couldn't be exported");
 
   const failedArt = pictureCards.some((card, index) => card.imageId && !loadedImages[index]);
-  return { url, incomplete: failedArt || !logo || !appStoreLogo || !googlePlayLogo };
+  return { blob, incomplete: failedArt || !logo || !appStoreLogo || !googlePlayLogo };
 };
 
 function PortfolioShare({ cards, ref }) {
@@ -254,58 +254,24 @@ function PortfolioShare({ cards, ref }) {
     []
   );
 
-  const downloadPicture = (pictureUrl) => {
-    const link = document.createElement("a");
-    link.href = pictureUrl;
-    link.download = "ccreward-collection.png";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const handleSocialShare = (platform) => {
-    const shareText = "Check out my credit card collection on ccreward! 💳";
-    const url = "https://ccreward.app";
-
-    const shareUrls = {
-      twitter: `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-        shareText
-      )}&url=${encodeURIComponent(url)}`,
-      facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
-        url
-      )}`,
-      reddit: `https://reddit.com/submit?url=${encodeURIComponent(
-        url
-      )}&title=${encodeURIComponent(shareText)}`,
-      telegram: `https://t.me/share/url?url=${encodeURIComponent(
-        url
-      )}&text=${encodeURIComponent(shareText)}`,
-      whatsapp: `https://api.whatsapp.com/send?text=${encodeURIComponent(
-        shareText + " " + url
-      )}`,
-    };
-
-    window.open(shareUrls[platform], "_blank", "noopener,noreferrer");
-  };
-
   /**
-   * The picture of the cards as they are now, made once per card list and theme. With
-   * retryIncomplete, one that's missing art that failed to load is made again.
+   * The picture of the cards as they are now, as a PNG Blob, made once per card list and theme.
+   * One that's missing art that failed to load is made again. Rejects on failure.
    */
-  const getPicture = async ({ retryIncomplete = false } = {}) => {
+  const getPicture = async () => {
     if (isLoadingArt) {
       await new Promise((resolve, reject) => artWaiters.current.push({ resolve, reject }));
     }
     const drawn = latest.current;
     const key = JSON.stringify(drawn);
     const current = pictureRef.current;
-    if (current?.key === key && !(retryIncomplete && current.incomplete)) return current.promise;
+    if (current?.key === key && !current.incomplete) return current.promise;
 
     const picture = { key, incomplete: false };
     picture.promise = drawPicture(drawn).then(
-      ({ url, incomplete }) => {
+      ({ blob, incomplete }) => {
         picture.incomplete = incomplete;
-        return url;
+        return blob;
       },
       (error) => {
         // Drop the failed attempt so Retry starts again
@@ -317,18 +283,7 @@ function PortfolioShare({ cards, ref }) {
     return picture.promise;
   };
 
-  /** "preview" makes the picture, "download" saves it, anything else opens that site. Rejects on failure. */
-  const generateAndShare = async (action) => {
-    if (action === "preview") {
-      await getPicture({ retryIncomplete: true });
-    } else if (action === "download") {
-      downloadPicture(await getPicture());
-    } else {
-      handleSocialShare(action);
-    }
-  };
-
-  useImperativeHandle(ref, () => ({ generateAndShare }));
+  useImperativeHandle(ref, () => ({ getPicture }));
 
   return null;
 }
