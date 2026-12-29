@@ -19,7 +19,6 @@ import { m, AnimatePresence } from "framer-motion";
 import Header from "../../shared/components/layout/Header";
 import Footer from "../../shared/components/layout/Footer";
 import StepRenderer from "./components/StepRenderer";
-import VideoTutorial from "./components/VideoTutorial";
 import HowToSelector from "./components/HowToSelector";
 import AiAppsCallout from "./components/AiAppsCallout";
 import { useRegion } from "../../core/providers/RegionContext";
