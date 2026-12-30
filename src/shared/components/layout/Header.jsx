@@ -18,6 +18,7 @@ import {
   Tooltip,
   Badge,
   Avatar,
+  Chip,
   Divider,
   Snackbar,
 } from "@mui/material";
@@ -52,12 +53,14 @@ import { onCardUpdate } from "@/core/utils/events";
 import { detectDevice } from "@/core/utils/deviceUtils";
 import { REGION_SLUGS } from "@/core/config/regions";
 import { TELEGRAM_BOT_LOGIN_URL } from "@/core/utils/telegramBot";
+import { usePremiumStatus } from "@/core/hooks/usePremiumStatus";
 import { useTelegramBot } from "@/shared/components/connectedApps/useTelegramBot";
 import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
 import DeleteAccountDialog from "@/shared/components/auth/DeleteAccountDialog";
 import AppBanner from "./AppBanner";
 import BrandLogo from "./BrandLogo";
 import CardSearch from "./CardSearch";
+import PremiumMenuItem from "./PremiumMenuItem";
 import RegionSelector from "./RegionSelector";
 
 // Card-coloured bar with a hairline under it, from the theme's own colours in both modes
@@ -142,6 +145,7 @@ function Header() {
   const [signInAnchorEl, setSignInAnchorEl] = useState(null);
   const [cardCount, setCardCount] = useState(0);
   const telegramBot = useTelegramBot(user?.uid, Boolean(anchorEl || mobileAnchorEl));
+  const premium = usePremiumStatus(user?.uid, Boolean(anchorEl || mobileAnchorEl));
   const [botToDisconnect, setBotToDisconnect] = useState(null); // { uid, grants }
   const [accountToDelete, setAccountToDelete] = useState(null); // uid
   const [botDisconnected, setBotDisconnected] = useState(false);
@@ -411,9 +415,20 @@ function Header() {
         {user?.displayName?.charAt(0) || <PersonIcon />}
       </Avatar>
       <Box sx={{ overflow: "hidden" }}>
-        <Typography variant="subtitle2" noWrap sx={{ fontWeight: 600 }}>
-          {user?.displayName || "User"}
-        </Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography variant="subtitle2" noWrap sx={{ fontWeight: 600 }}>
+            {user?.displayName || "User"}
+          </Typography>
+          {premium && (
+            <Chip
+              label="Premium"
+              size="small"
+              color="success"
+              variant="outlined"
+              sx={(theme) => ({ flexShrink: 0, color: "success.dark", ...theme.applyStyles("dark", { color: "success.main" }) })}
+            />
+          )}
+        </Box>
         <Typography variant="caption" noWrap sx={{ color: "text.secondary", display: "block" }}>
           {user?.email}
         </Typography>
@@ -476,6 +491,16 @@ function Header() {
   };
 
   const renderAccountItems = () => [
+    premium && (
+      <PremiumMenuItem
+        key="premium"
+        subscription={premium}
+        onClick={() => {
+          handleMenuClose();
+          handleMobileMenuClose();
+        }}
+      />
+    ),
     renderTelegramBotItem(),
     <MenuItem
       key="connected-apps"

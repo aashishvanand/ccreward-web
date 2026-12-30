@@ -36,5 +36,11 @@ export const APP_STORE_URL = "https://apps.apple.com/app/ccreward/id6736835206";
 export const PLAY_STORE_URL =
     "https://play.google.com/store/apps/details?id=app.ccreward";
 
+// Where people change or cancel a subscription bought in each store
+export const APP_STORE_SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
+export const getPlaySubscriptionUrl = (productId) =>
+    "https://play.google.com/store/account/subscriptions"
+    + (productId ? `?${new URLSearchParams({ sku: productId, package: "app.ccreward" })}` : "");
+
 export const getAppStoreUrl = () => APP_STORE_URL;
 export const getPlayStoreUrl = () => PLAY_STORE_URL;

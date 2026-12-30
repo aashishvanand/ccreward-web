@@ -862,6 +862,13 @@ export const clearServerLimitsCache = () => {
     serverLimitsPromise = null;
 };
 
+// This account's Premium subscription (GET /v4/subscription/status, signed in only):
+// { is_premium, status, platform, product_id, expires_at, auto_renew, ... }, times in seconds.
+export const fetchSubscriptionStatus = async (uid) => {
+    const { data } = await request({ method: 'get', url: '/subscription/status', onlyAsUid: uid });
+    return data;
+};
+
 // MCP credit packs and prices for a country, from the server (GET /v4/payments/packages).
 // Returns { currency, packages: [{ id, credits, amountMinor }] } or null on failure.
 export const fetchCreditPackages = async (country) => {
