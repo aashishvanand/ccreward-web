@@ -18,6 +18,7 @@ import { useAuth } from "@/core/providers/AuthContext";
 import { useRegion, REGIONS } from "@/core/providers/RegionContext";
 import { resetAnalyticsConsent } from "@/core/services/consent";
 import { APP_STORE_URL, PLAY_STORE_URL } from "@/core/utils/deviceUtils";
+import NextLink from "@/shared/components/NextLink";
 import BrandLogo from "./BrandLogo";
 
 // Only loaded when a signed-in user opens it
@@ -132,7 +133,13 @@ const LinkColumn = ({ title, links, external = false, children }) => (
     </Typography>
     <Stack spacing={1}>
       {links.map(({ href, label }) => (
-        <Link key={href} href={href} sx={linkSx} {...(external && { target: "_blank", rel: "noopener noreferrer" })}>
+        <Link
+          key={href}
+          component={external ? "a" : NextLink}
+          href={href}
+          sx={linkSx}
+          {...(external && { target: "_blank", rel: "noopener noreferrer" })}
+        >
           {label}
         </Link>
       ))}

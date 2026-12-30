@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  ButtonBase,
   IconButton,
   Menu,
   MenuItem,
@@ -75,15 +76,13 @@ const RegionSelector = () => {
   return (
     <>
       <Tooltip title={`Region: ${regionName}${regionIndicator}`}>
-        <IconButton
+        <ButtonBase
           id="region-button"
           aria-controls={open ? "region-menu" : undefined}
           aria-haspopup="true"
           aria-expanded={open ? "true" : undefined}
           onClick={handleClick}
-          color="inherit"
           aria-label={`Region: ${regionName} (${region}). Change region`}
-          size="small"
           sx={{
             display: "flex",
             alignItems: "center",
@@ -95,6 +94,8 @@ const RegionSelector = () => {
             // Figma's input border, from the theme so it also shows in dark mode
             borderColor: (theme) => `rgba(${theme.vars.palette.common.onBackgroundChannel} / 0.23)`,
             borderRadius: 5,
+            "&:hover": { bgcolor: "action.hover" },
+            "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
           }}
         >
           {/* A globe, not the flag: Windows shows flag emoji as letters ("IN IN") */}
@@ -103,7 +104,7 @@ const RegionSelector = () => {
             {region}
           </Typography>
           <ArrowDropDownIcon sx={{ fontSize: 18, color: "text.secondary" }} />
-        </IconButton>
+        </ButtonBase>
       </Tooltip>
       
       <Menu
