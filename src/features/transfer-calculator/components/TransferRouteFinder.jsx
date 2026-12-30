@@ -1,7 +1,9 @@
 // src/features/transfer-calculator/components/TransferRouteFinder.jsx
 "use client";
 
-import { calculationErrorMessage } from "@/core/utils/apiErrors";
+import { calculationErrorMessage, calculationSupport } from "@/core/utils/apiErrors";
+import RowsSkeleton from "@/shared/components/ui/RowsSkeleton";
+import SupportAction from "@/shared/components/ui/SupportAction";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -131,7 +133,7 @@ const RouteCard = ({ route, target }) => {
 
 /** The total from the user's own balances, and the cards that add nothing to it. */
 const MyCardsSummary = ({ result }) => {
-  const { target, target_points: wanted, received, shortfall, noRoute, notSearched, error, routes } = result;
+  const { target, target_points: wanted, received, shortfall, noRoute, notSearched, error, support, routes } = result;
   const total = received !== null && `${formatNumber(received)} ${target}`;
   return (
     <Stack spacing={2}>
@@ -146,7 +148,7 @@ const MyCardsSummary = ({ result }) => {
         <Alert severity="info">Add your points to the cards below to see what they give and whether it&apos;s enough.</Alert>
       )}
       {notSearched.length > 0 && (
-        <Alert severity="warning">
+        <Alert severity="warning" action={support && <SupportAction subject="Transfer routes problem" details={support} />}>
           {calculationErrorMessage(error, "The search stopped early.")} Not searched, so not counted: {cardNames(notSearched)}.
         </Alert>
       )}
@@ -179,7 +181,7 @@ const TransferRouteFinder = () => {
   const [targetPoints, setTargetPoints] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [result, setResult] = useState(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null); // { message, support }
 
   const [view, setView] = useState("all"); // "all" | "mine"
   const [myCards, setMyCards] = useState(null); // null until loaded
@@ -208,7 +210,7 @@ const TransferRouteFinder = () => {
         if (!cancelled) setPrograms(Array.isArray(list) ? list.filter((program) => program.reachable) : []);
       })
       .catch(() => {
-        if (!cancelled) setError("Could not load transfer programs. Please try again.");
+        if (!cancelled) setError({ message: "Could not load transfer programs. Please try again." });
       })
       .finally(() => {
         if (!cancelled) setIsLoadingPrograms(false);
@@ -258,7 +260,7 @@ const TransferRouteFinder = () => {
     searchId.current += 1;
     const thisSearch = searchId.current;
     const isStale = () => isOtherRegion() || searchId.current !== thisSearch;
-    setError("");
+    setError(null);
     setResult(null);
     trackButtonClick("find_transfer_routes", { target: target.name, region, view });
     const search = (data) => findTransferRoutes(data, region.toLowerCase());
@@ -278,12 +280,18 @@ const TransferRouteFinder = () => {
             ...(Number(targetPoints) > 0 && { target_points: Number(targetPoints) }),
           });
       if (isStale()) return;
-      setResult(data);
+      // My cards: a later part of the search can fail while the earlier results still count
+      setResult({ ...data, support: calculationSupport(data.error) });
       if (data.error?.limitReached) setLimitOpen(true);
     } catch (err) {
       if (isStale()) return;
       if (err.limitReached || err.response?.data?.code === "FEATURE_LIMIT_EXCEEDED") setLimitOpen(true);
-      else setError(calculationErrorMessage(err, "Could not find transfer routes. Please try again."));
+      else {
+        setError({
+          message: calculationErrorMessage(err, "Could not find transfer routes. Please try again."),
+          support: calculationSupport(err),
+        });
+      }
     } finally {
       if (!isStale()) setIsSearching(false);
     }
@@ -315,7 +323,7 @@ const TransferRouteFinder = () => {
               onChange={(_, next) => {
                 if (!next) return;
                 setView(next);
-                setError("");
+                setError(null);
                 clearResult();
               }}
               aria-label="Cards to search"
@@ -400,7 +408,17 @@ const TransferRouteFinder = () => {
           </>
         )}
 
-        {error && <Alert severity="error">{error}</Alert>}
+        {error && (
+          <Alert
+            severity="error"
+            action={error.support && (
+              <SupportAction subject="Transfer routes problem" details={error.support} onClose={() => setError(null)} />
+            )}
+          >
+            {error.message}
+          </Alert>
+        )}
+        {isSearching && !result && <RowsSkeleton label="Finding transfer routes" />}
         <LimitReachedCard
           feature={RateLimitedFeature.TRANSFERS}
           open={limitOpen}

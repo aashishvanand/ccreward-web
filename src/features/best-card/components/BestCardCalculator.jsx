@@ -52,8 +52,10 @@ import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
 import SignInGate from "@/shared/components/auth/SignInGate";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
-import { calculationErrorMessage } from "@/core/utils/apiErrors";
+import { calculationErrorMessage, calculationSupport } from "@/core/utils/apiErrors";
 import CalculatingNote from "@/shared/components/ui/CalculatingNote";
+import SupportAction from "@/shared/components/ui/SupportAction";
+import RowsSkeleton from "@/shared/components/ui/RowsSkeleton";
 import { useRegion } from "@/core/providers/RegionContext";
 import { useAccountLeft } from "@/core/hooks/useAccountLeft";
 import { useNewMonth } from "@/core/hooks/useNewMonth";
@@ -740,6 +742,7 @@ const BestCardCalculator = () => {
       setAlert({
         open: true,
         message: calculationErrorMessage(error, "Error calculating best card. Please try again."),
+        support: calculationSupport(error),
         severity: "error",
       });
     }
@@ -894,9 +897,9 @@ const BestCardCalculator = () => {
           />
 
           {needsCards === null ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-              <CircularProgress />
-            </Box>
+            <Paper elevation={2} sx={{ p: { xs: 2, sm: 4 }, borderRadius: 2 }}>
+              <RowsSkeleton label="Loading your cards" />
+            </Paper>
           ) : needsCards ? (
             <MoreCardsNeeded cards={userCards} />
           ) : (
@@ -1097,6 +1100,8 @@ const BestCardCalculator = () => {
                 />
               )}
 
+              {isLoading && !isCalculated && <RowsSkeleton rows={Math.min(userCards.length, 4)} />}
+
               {isCalculated && calculated && (
                 <Box>
                   <OutdatedResultNote
@@ -1163,16 +1168,19 @@ const BestCardCalculator = () => {
               )}
 
               <List sx={{ width: "100%" }}>
-                <CardListRenderer
-                  isCardListLoading={isCardListLoading}
-                  isCalculated={isCalculated}
-                  cardRewards={currentRanking}
-                  userCards={userCards}
-                  failedImages={failedImages}
-                  handleImageError={handleImageError}
-                  metric={sortMethod}
-                  isOutdated={isOutdated}
-                />
+                {/* The placeholder rows above stand in for the list during a first calculation */}
+                {(isCalculated || !isLoading) && (
+                  <CardListRenderer
+                    isCardListLoading={isCardListLoading}
+                    isCalculated={isCalculated}
+                    cardRewards={currentRanking}
+                    userCards={userCards}
+                    failedImages={failedImages}
+                    handleImageError={handleImageError}
+                    metric={sortMethod}
+                    isOutdated={isOutdated}
+                  />
+                )}
               </List>
 
               {isCalculated && (
@@ -1193,6 +1201,13 @@ const BestCardCalculator = () => {
           <Alert
             severity={alert.severity}
             onClose={() => setAlert({ ...alert, open: false })}
+            action={alert.support && (
+              <SupportAction
+                subject="Best Card problem"
+                details={alert.support}
+                onClose={() => setAlert({ ...alert, open: false })}
+              />
+            )}
             sx={{
               position: "fixed",
               bottom: "calc(var(--consent-banner-space, 0px) + 24px)",

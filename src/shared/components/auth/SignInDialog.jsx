@@ -10,6 +10,7 @@ import {
   Button,
 } from '@mui/material';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
+import CopyDetailsButton from '@/shared/components/ui/CopyDetailsButton';
 import EmailSignInNote from './EmailSignInNote';
 import SignInButtons from './SignInButtons';
 import { BlockedSignInContext } from './blockedSignIn';
@@ -37,7 +38,7 @@ const SignInDialog = ({
   PaperProps,
 }) => {
   const handleCancel = onCancel || onClose;
-  const { message: blockedMessage, severity, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
+  const { message: blockedMessage, severity, details, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
 
   useEffect(() => (open ? trackDialog() : undefined), [open, trackDialog]);
 
@@ -63,6 +64,7 @@ const SignInDialog = ({
         {blockedMessage && (
           <Alert severity={severity} onClose={clearBlocked} sx={{ mt: 2, textAlign: 'left' }}>
             {blockedMessage}
+            {details && <div><CopyDetailsButton details={details} inline /></div>}
           </Alert>
         )}
       </DialogContent>

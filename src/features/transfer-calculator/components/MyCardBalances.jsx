@@ -1,7 +1,8 @@
 "use client";
 
-import { Alert, Box, Button, CircularProgress, InputAdornment, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, InputAdornment, TextField, Typography } from "@mui/material";
 import NextLink from "@/shared/components/NextLink";
+import RowsSkeleton from "@/shared/components/ui/RowsSkeleton";
 import { bankDisplayName } from "@/core/utils/bankNames";
 import { searchesNeeded } from "../myCardRoutes";
 
@@ -19,9 +20,7 @@ const MyCardBalances = ({ cards, error, onRetry, balances, onBalanceChange }) =>
   }
   if (!cards) {
     return (
-      <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
-        <CircularProgress size={28} aria-label="Loading your cards" />
-      </Box>
+      <RowsSkeleton label="Loading your cards" />
     );
   }
   if (cards.length === 0) {

@@ -18,7 +18,7 @@ import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
 import CalculatorForm from "./CalculatorForm";
 import AddToMyCardsButton from "../../cards/components/AddToMyCardsButton";
-import { addCardErrorMessage } from "../../cards/addCardErrors";
+import { addCardFailure } from "../../cards/addCardErrors";
 import QuickCardSelector from "@/shared/components/ui/QuickCardSelector";
 import { ReportMissingButton, ReportIncorrectButton } from "@/shared/components/ui/ReportButtons";
 import FeedbackButtons from "@/shared/components/ui/FeedbackButtons";
@@ -39,8 +39,9 @@ import SignInDialog from "@/shared/components/auth/SignInDialog";
 import dynamic from "next/dynamic";
 const Confetti = dynamic(() => import("react-confetti"), { ssr: false });
 import ReferralButton from "./ReferralButton";
-import { calculationErrorMessage } from "@/core/utils/apiErrors";
+import { calculationErrorMessage, calculationSupport } from "@/core/utils/apiErrors";
 import CalculatingNote from "@/shared/components/ui/CalculatingNote";
+import SupportAction from "@/shared/components/ui/SupportAction";
 import { useRegion } from "@/core/providers/RegionContext";
 import { useAccountLeft } from "@/core/hooks/useAccountLeft";
 import { useNewMonth } from "@/core/hooks/useNewMonth";
@@ -213,8 +214,7 @@ function Calculator() {
         console.error("Error adding card:", error);
         setAlert({
           open: true,
-          message: addCardErrorMessage(error),
-          severity: "error",
+          ...addCardFailure(error),
         });
       }
     }
@@ -423,6 +423,7 @@ function Calculator() {
     setAlert({
       open: true,
       message: calculationErrorMessage(error, "Error calculating rewards. Please try again."),
+      support: calculationSupport(error),
       severity: error.status === 429 ? "warning" : "error",
     });
   };
@@ -643,6 +644,13 @@ function Calculator() {
           <Alert
             severity={alert.severity}
             onClose={() => setAlert({ ...alert, open: false })}
+            action={alert.support && (
+              <SupportAction
+                subject="Reward Calculator problem"
+                details={alert.support}
+                onClose={() => setAlert({ ...alert, open: false })}
+              />
+            )}
             sx={{
               position: "fixed",
               bottom: "calc(var(--consent-banner-space, 0px) + 24px)",

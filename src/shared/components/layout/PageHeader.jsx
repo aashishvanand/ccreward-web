@@ -6,7 +6,7 @@ import PropTypes from 'prop-types';
 
 const PageHeader = ({ title, subtitle, children }) => {
     return (
-        <Box sx={{ mb: 8, textAlign: 'center' }}>
+        <Box sx={{ mb: 4, textAlign: 'center' }}>
             <Typography
                 variant="h2"
                 component="h1"
@@ -22,27 +22,24 @@ const PageHeader = ({ title, subtitle, children }) => {
                     backgroundClip: 'text',
                     WebkitBackgroundClip: 'text',
                     WebkitTextFillColor: 'transparent',
-                    mb: 2,
-                    fontSize: { xs: '2.5rem', md: '3.5rem' }
+                    mb: 1,
                 }}>
                 {title}
             </Typography>
             {subtitle && (
                 <Typography
-                    variant="h6"
+                    variant="body1"
+                    component="p"
                     sx={{
                         color: "text.secondary",
                         maxWidth: 650,
                         mx: 'auto',
-                        mb: 5,
-                        lineHeight: 1.6,
-                        fontWeight: 400
                     }}>
                     {subtitle}
                 </Typography>
             )}
             {/* isolation keeps the zIndex: -1 glow inside this box, so a parent background can't cover it */}
-            <Box sx={{ maxWidth: 700, mx: 'auto', position: 'relative', isolation: 'isolate' }}>
+            <Box sx={{ maxWidth: 700, mx: 'auto', mt: children ? 4 : 0, position: 'relative', isolation: 'isolate' }}>
                 {/* Glow effect */}
                 <Box sx={{
                     position: 'absolute',

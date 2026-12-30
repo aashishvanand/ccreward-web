@@ -8,6 +8,7 @@ import { createContext } from 'react';
 export const BlockedSignInContext = createContext({
   message: null,
   severity: 'error',
+  details: null,
   clear: () => {},
   trackDialog: () => () => {},
 });
