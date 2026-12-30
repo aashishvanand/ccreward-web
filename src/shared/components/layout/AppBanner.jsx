@@ -27,7 +27,9 @@ const AppBanner = () => {
 
   const close = () => {
     document.documentElement.removeAttribute('data-app-banner');
-    safeSetItem(CLOSED_KEY, '1');
+    if (safeSetItem(CLOSED_KEY, '1')) return;
+    // Not saved for good, so at least keep it closed in this tab
+    try { sessionStorage.setItem(CLOSED_KEY, '1'); } catch { /* storage blocked */ }
   };
 
   return (
