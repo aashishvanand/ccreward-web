@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL, supportDetails } from './support';
+
 const BLOCKED_FALLBACK = 'Sign-in was blocked. Please use a different email address.';
 
 /**
@@ -43,8 +45,9 @@ const SIGN_IN_MESSAGES = {
 };
 
 /**
- * What to tell the user when a sign-in fails: { message, severity }, or null when there is nothing
- * to say (a second click replaced the first window). Never Firebase's own text.
+ * What to tell the user when a sign-in fails: { message, severity, details }, or null when there
+ * is nothing to say (a second click replaced the first window). Never Firebase's own text.
+ * details: a line to copy for support, only when we don't know the cause.
  */
 export const signInProblem = (error) => {
   const code = error?.code || '';
@@ -56,9 +59,10 @@ export const signInProblem = (error) => {
   if (known) return { message: known, severity: 'error' };
 
   // Only a Firebase code, never the message: that can hold more than the user should pass on
-  const reference = /^auth\/[a-z-]+$/.test(code) ? ` with the code ${code.slice(5)}` : '';
+  const reference = /^auth\/[a-z-]+$/.test(code) ? code.slice(5) : 'unknown';
   return {
-    message: `We couldn't sign you in. Please try again. If it keeps happening, email support@ccreward.app${reference}.`,
+    message: `We couldn't sign you in. Please try again. If it keeps happening, email ${SUPPORT_EMAIL} with the code ${reference}.`,
     severity: 'error',
+    details: supportDetails(reference),
   };
 };

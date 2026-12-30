@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from 'react';
+import { usePhone } from '@/core/hooks/usePhone';
 import { Box, Button, CircularProgress, Container, Paper, Typography } from '@mui/material';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
@@ -123,6 +124,16 @@ const PROBLEMS = {
   },
 };
 
+/** Only on phones: that's where the app is. The words beside it say what to do if nothing opens. */
+function OpenAppButton() {
+  if (!usePhone()) return null;
+  return (
+    <Button variant="contained" href="ccreward://" sx={{ mt: 3 }}>
+      Open the app
+    </Button>
+  );
+}
+
 function Content({ state, email, onVerify, onRetry }) {
   if (state === 'checking') {
     return <CircularProgress size={32} sx={{ my: 4 }} aria-label="Checking your link" />;
@@ -139,6 +150,7 @@ function Content({ state, email, onVerify, onRetry }) {
           {email ? <><strong>{email}</strong> is confirmed. </> : 'Your email is confirmed. '}
           Go back to the ccreward app and tap <strong>I&apos;ve Verified</strong> to continue.
         </Typography>
+        <OpenAppButton />
       </>
     );
   }
@@ -159,6 +171,7 @@ function Content({ state, email, onVerify, onRetry }) {
             Try again
           </Button>
         )}
+        {!problem.canRetry && <OpenAppButton />}
       </>
     );
   }

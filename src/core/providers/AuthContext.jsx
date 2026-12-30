@@ -10,6 +10,7 @@ import { whenIdle } from '@/core/utils/scheduler';
 import { clearCardAnswers } from '@/core/utils/cardAnswers';
 import { clearDueDays } from '@/core/utils/dueDays';
 import { clearPointsBalances } from '@/core/utils/pointsBalances';
+import CopyDetailsButton from '@/shared/components/ui/CopyDetailsButton';
 import { signInProblem } from '@/core/utils/authErrors';
 import { onSessionExpired } from '@/core/utils/events';
 import { useRouter, usePathname } from "next/navigation";
@@ -67,7 +68,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isNewUser, setIsNewUser] = useState(false);
-  // Why the last sign-in failed ({ message, severity }), shown here so every sign-in button reports it
+  // Why the last sign-in failed ({ message, severity, details }), shown here so every sign-in button reports it
   const [signInIssue, setSignInIssue] = useState(null);
   const [sessionEnded, setSessionEnded] = useState(false);
   const [signInAgainOpen, setSignInAgainOpen] = useState(false);
@@ -90,6 +91,7 @@ export function AuthProvider({ children }) {
     () => ({
       message: signInIssue?.message ?? null,
       severity: signInIssue?.severity ?? 'error',
+      details: signInIssue?.details ?? null,
       clear: clearIssue,
       trackDialog,
     }),
@@ -306,6 +308,7 @@ export function AuthProvider({ children }) {
     notice = (
       <AuthNotice
         severity={signInIssue.severity}
+        details={signInIssue.details}
         onClose={clearIssue}
         // Closing the window was their own choice, so that note leaves by itself
         autoHideDuration={signInIssue.severity === 'info' ? 6000 : null}
@@ -362,7 +365,7 @@ export function AuthProvider({ children }) {
   );
 }
 
-function AuthNotice({ severity, onClose, autoHideDuration = null, actionLabel, onAction, children }) {
+function AuthNotice({ severity, onClose, autoHideDuration = null, actionLabel, onAction, details, children }) {
   return (
     <Snackbar
       open
@@ -385,9 +388,10 @@ function AuthNotice({ severity, onClose, autoHideDuration = null, actionLabel, o
         variant="filled"
         onClose={onClose}
         // A custom action replaces the close button, so it needs its own
-        action={onAction ? (
+        action={onAction || details ? (
           <>
-            <Button color="inherit" size="small" onClick={onAction}>{actionLabel}</Button>
+            {onAction && <Button color="inherit" size="small" onClick={onAction}>{actionLabel}</Button>}
+            {details && <CopyDetailsButton details={details} />}
             <Button color="inherit" size="small" onClick={onClose}>Close</Button>
           </>
         ) : undefined}
@@ -404,6 +408,7 @@ AuthNotice.propTypes = {
   autoHideDuration: PropTypes.number,
   actionLabel: PropTypes.string,
   onAction: PropTypes.func,
+  details: PropTypes.string,
   children: PropTypes.node.isRequired,
 };
 

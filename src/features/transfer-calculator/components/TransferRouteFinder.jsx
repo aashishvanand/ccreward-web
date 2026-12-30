@@ -1,7 +1,9 @@
 // src/features/transfer-calculator/components/TransferRouteFinder.jsx
 "use client";
 
-import { calculationErrorMessage } from "@/core/utils/apiErrors";
+import { calculationErrorMessage, calculationSupport } from "@/core/utils/apiErrors";
+import RowsSkeleton from "@/shared/components/ui/RowsSkeleton";
+import SupportAction from "@/shared/components/ui/SupportAction";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -180,6 +182,7 @@ const TransferRouteFinder = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
+  const [support, setSupport] = useState(null);
 
   const [view, setView] = useState("all"); // "all" | "mine"
   const [myCards, setMyCards] = useState(null); // null until loaded
@@ -283,7 +286,10 @@ const TransferRouteFinder = () => {
     } catch (err) {
       if (isStale()) return;
       if (err.limitReached || err.response?.data?.code === "FEATURE_LIMIT_EXCEEDED") setLimitOpen(true);
-      else setError(calculationErrorMessage(err, "Could not find transfer routes. Please try again."));
+      else {
+        setError(calculationErrorMessage(err, "Could not find transfer routes. Please try again."));
+        setSupport(calculationSupport(err));
+      }
     } finally {
       if (!isStale()) setIsSearching(false);
     }
@@ -400,7 +406,17 @@ const TransferRouteFinder = () => {
           </>
         )}
 
-        {error && <Alert severity="error">{error}</Alert>}
+        {error && (
+          <Alert
+            severity="error"
+            action={support && (
+              <SupportAction subject="Transfer routes problem" details={support} onClose={() => setError("")} />
+            )}
+          >
+            {error}
+          </Alert>
+        )}
+        {isSearching && !result && <RowsSkeleton label="Finding transfer routes" />}
         <LimitReachedCard
           feature={RateLimitedFeature.TRANSFERS}
           open={limitOpen}

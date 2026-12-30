@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useAuth } from '@/core/providers/AuthContext';
+import CopyDetailsButton from '@/shared/components/ui/CopyDetailsButton';
 import { signInProblem } from '@/core/utils/authErrors';
 
 const deleteErrorMessage = (error) => (error?.code === 'auth/network-request-failed'
@@ -26,7 +27,7 @@ const DeleteAccountDialog = ({ uid, open, onClose, onDeleted }) => {
   const { deleteAccount, reauthenticate } = useAuth();
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState(null); // { message, severity }
+  const [notice, setNotice] = useState(null); // { message, severity, details }
 
   const reset = () => {
     setNeedsSignIn(false);
@@ -84,7 +85,12 @@ const DeleteAccountDialog = ({ uid, open, onClose, onDeleted }) => {
             ? 'For your safety, deleting your account needs a recent sign-in. Sign in again, then confirm the deletion.'
             : "Deleting removes your account and the cards you saved. This can't be undone. Premium bought in the app is managed in the App Store or Google Play and is not cancelled here."}
         </Typography>
-        {notice && <Alert severity={notice.severity} sx={{ mt: 2 }}>{notice.message}</Alert>}
+        {notice && (
+          <Alert severity={notice.severity} sx={{ mt: 2 }}>
+            {notice.message}
+            {notice.details && <div><CopyDetailsButton details={notice.details} inline /></div>}
+          </Alert>
+        )}
       </DialogContent>
       <DialogActions sx={{ p: 2 }}>
         <Button onClick={handleClose} disabled={busy}>Cancel</Button>

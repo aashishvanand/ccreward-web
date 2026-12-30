@@ -1,6 +1,6 @@
 "use client";
 
-import { addCardErrorMessage } from "../addCardErrors";
+import { addCardFailure } from "../addCardErrors";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Box,
@@ -474,7 +474,7 @@ function MyCardsPage() {
       user_id: user.uid,
     });
     console.error("Error adding card:", error);
-    const failure = { message: addCardErrorMessage(error), severity: "error" };
+    const failure = addCardFailure(error);
     if (!addDialogOpen.current) showAlert(failure.message, failure.severity);
     return failure;
   }
@@ -585,7 +585,7 @@ function MyCardsPage() {
       trackComponentError("card_remove_undo_failed", { card_bank: bank, error_message: error.message });
       console.error("Error putting the card back:", error);
       if (uid !== userRef.current?.uid || cardRegion !== selectedRegion.current) return;
-      showAlert(addCardErrorMessage(error), "error", null, { ...removed, undoFailed: true });
+      showAlert(addCardFailure(error).message, "error", null, { ...removed, undoFailed: true });
     }
   };
 

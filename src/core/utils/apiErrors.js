@@ -1,3 +1,5 @@
+import { supportDetails } from './support';
+
 /** Our own words for API failures, so the server's text (or a bare status code) is never shown. */
 
 export const SECURITY_CHECK_MESSAGE =
@@ -8,6 +10,12 @@ export const CHOOSE_REGION_MESSAGE = 'Choose your country at the top of the page
 
 /** A 403 because Turnstile or App Check didn't pass, after api.js already tried again once. */
 export const isSecurityCheckCode = (code) => code === 'TURNSTILE_FAILED' || code === 'APP_CHECK_FAILED';
+
+/** Details for a "Contact support" button when trying again may not help, or null. */
+export const calculationSupport = (error) => {
+    if (error?.isTimeout) return supportDetails('TIMEOUT');
+    return isSecurityCheckCode(error?.code) ? supportDetails(error.code) : null;
+};
 
 /** What to show when a calculation fails. fallback: for a failure we have no better words for. */
 export const calculationErrorMessage = (error, fallback) => {

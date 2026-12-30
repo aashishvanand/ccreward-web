@@ -32,8 +32,10 @@ import {
 } from "@mui/icons-material";
 import { useAuth } from "@/core/providers/AuthContext";
 import SignInButtons from "@/shared/components/auth/SignInButtons";
-import { calculationErrorMessage } from "@/core/utils/apiErrors";
+import { calculationErrorMessage, calculationSupport } from "@/core/utils/apiErrors";
 import CalculatingNote from "@/shared/components/ui/CalculatingNote";
+import SupportAction from "@/shared/components/ui/SupportAction";
+import RowsSkeleton from "@/shared/components/ui/RowsSkeleton";
 import { useRegion } from "@/core/providers/RegionContext";
 import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { getUserCards } from "@/core/services/api";
@@ -263,8 +265,8 @@ const TransferCalculator = () => {
     };
   }, [selectedBank, isInitialized, region]);
 
-  const showAlert = (message, severity = "info") => {
-    setAlert({ open: true, message, severity });
+  const showAlert = (message, severity = "info", support = null) => {
+    setAlert({ open: true, message, severity, support });
   };
 
   const handleBankChange = (event, newValue) => {
@@ -350,7 +352,8 @@ const TransferCalculator = () => {
         // Handle other errors
         showAlert(
           calculationErrorMessage(error, "Error calculating transfers. Please try again."),
-          "error"
+          "error",
+          calculationSupport(error)
         );
       }
       trackFormSubmission(false, error.message);
@@ -740,6 +743,8 @@ const TransferCalculator = () => {
               </Alert>
             )}
 
+            {isCalculating && !calculationResult && <RowsSkeleton />}
+
             {calculationResult && (
               <Box>
                 <Typography variant="h5" gutterBottom>
@@ -820,6 +825,13 @@ const TransferCalculator = () => {
           <Alert
             severity={alert.severity}
             onClose={() => setAlert({ ...alert, open: false })}
+            action={alert.support && (
+              <SupportAction
+                subject="Transfer Calculator problem"
+                details={alert.support}
+                onClose={() => setAlert({ ...alert, open: false })}
+              />
+            )}
             sx={{
               position: "fixed",
               bottom: "calc(var(--consent-banner-space, 0px) + 24px)",
