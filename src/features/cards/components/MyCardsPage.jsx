@@ -7,7 +7,6 @@ import {
   Container,
   Typography,
   Alert,
-  CircularProgress,
   Paper,
   Stack,
   useTheme,
@@ -27,12 +26,13 @@ import {
 } from "@/core/services/api";
 import { notifyCardUpdate } from "@/core/utils/events";
 import { cardId } from "@/core/utils/cardValues";
-import { saveDueDays } from "@/core/utils/dueDays";
-import { savePointsBalance } from "@/core/utils/pointsBalances";
+import { loadDueDays, saveDueDays } from "@/core/utils/dueDays";
+import { loadPointsBalances, savePointsBalance } from "@/core/utils/pointsBalances";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
 import BillingDates from "./BillingDates";
+import CardGridSkeleton from "./CardGridSkeleton";
 import CardList from "./CardList";
 import AddCardDialog from "./AddCardDialog";
 import CardDetailsModal from "./CardDetailsModal";
@@ -49,6 +49,8 @@ import {
   useJourneyTracking,
   useComponentAnalytics,
 } from "@/core/hooks/useAnalytics";
+
+const UNDO_TIME_MS = 8000;
 
 const pageVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -116,7 +118,18 @@ function MyCardsPage() {
   // The dialog holds one account's card in one country: never save or delete it in another
   useEffect(() => {
     setOpenedCard(null);
+    // Nor put a removed card back into another account or country
+    setAlert((current) => (current.removed ? { ...current, open: false, removed: null } : current));
   }, [user?.uid, region]);
+
+  useEffect(() => {
+    if (!alert.open || !alert.removed) return undefined;
+    const timer = setTimeout(
+      () => setAlert((current) => (current === alert ? { ...current, open: false } : current)),
+      UNDO_TIME_MS
+    );
+    return () => clearTimeout(timer);
+  }, [alert]);
 
   const trigger = useScrollTrigger({
     disableHysteresis: true,
@@ -479,10 +492,19 @@ function MyCardsPage() {
     });
     try {
       const country = (region || 'IN').toLowerCase();
+      const id = cardId({ bank, cardName });
+      // For Undo: what the server forgets, and what is only kept on this device
+      const removed = {
+        card: cards.find((card) => card.bank === bank && card.cardName === cardName),
+        points: loadPointsBalances(user.uid, region)[id],
+        dueDays: loadDueDays(user.uid, region)[id],
+        uid: user.uid,
+        region,
+      };
       await deleteUserCard({ bank, cardName, country });
       // Added again later, the card starts without the old balance and days to pay
-      savePointsBalance(user.uid, region, cardId({ bank, cardName }), undefined);
-      saveDueDays(user.uid, region, cardId({ bank, cardName }), undefined);
+      savePointsBalance(user.uid, region, id, undefined);
+      saveDueDays(user.uid, region, id, undefined);
       setCards((prevCards) =>
         prevCards.filter(
           (card) => card.bank !== bank || card.cardName !== cardName
@@ -507,7 +529,10 @@ function MyCardsPage() {
           last_card_removed: `${bank} ${cardName}`,
         });
       }
-      showAlert("Card deleted successfully", "success");
+      // Nothing to undo on screen once the account or country has changed
+      if (removed.uid === userRef.current?.uid && region === selectedRegion.current) {
+        showAlert(`${bank} ${cardName} removed from your cards.`, "success", null, removed.card ? removed : null);
+      }
     } catch (error) {
       trackComponentError("card_delete_failed", {
         card_bank: bank,
@@ -517,6 +542,41 @@ function MyCardsPage() {
       });
       console.error("Error deleting card:", error);
       showAlert("Error deleting card. Please try again later.", "error");
+    }
+  };
+
+  const handleUndoRemove = async ({ card, points, dueDays, uid, region: cardRegion }) => {
+    closeAlert();
+    if (uid !== userRef.current?.uid || cardRegion !== selectedRegion.current) return;
+    const { bank, cardName, network, lastFourDigits, billingDate, limit, since, noAnnualFee } = card;
+    trackButtonClick("card_remove_undo", { card_bank: bank, card_name: cardName });
+    try {
+      await addUserCard({
+        bank,
+        cardName,
+        country: (cardRegion || 'IN').toLowerCase(),
+        ...(network && { network }),
+        ...(lastFourDigits && { lastFourDigits }),
+        ...(billingDate && { billingDate }),
+        ...(limit && { limit }),
+        ...(since && { since }),
+        ...(typeof noAnnualFee === "boolean" && { noAnnualFee }),
+      });
+      if (uid !== userRef.current?.uid) return;
+      if (points !== undefined) savePointsBalance(uid, cardRegion, cardId(card), points);
+      if (dueDays !== undefined) saveDueDays(uid, cardRegion, cardId(card), dueDays);
+      if (cardRegion !== selectedRegion.current) return;
+      setCards((prevCards) =>
+        prevCards.some((other) => other.bank === bank && other.cardName === cardName)
+          ? prevCards
+          : [...prevCards, card]
+      );
+      notifyCardUpdate();
+      showAlert(`${bank} ${cardName} is back in your cards.`, "success");
+    } catch (error) {
+      trackComponentError("card_remove_undo_failed", { card_bank: bank, error_message: error.message });
+      console.error("Error putting the card back:", error);
+      showAlert(addCardErrorMessage(error), "error");
     }
   };
 
@@ -552,8 +612,9 @@ function MyCardsPage() {
   };
 
   // addedCard: the card this message is about, to offer its details
-  const showAlert = (message, severity = "info", addedCard = null) => {
-    setAlert({ open: true, message, severity, addedCard });
+  // removed: the card just removed with its saved values, to offer Undo
+  const showAlert = (message, severity = "info", addedCard = null, removed = null) => {
+    setAlert({ open: true, message, severity, addedCard, removed });
     trackEvent("alert_shown", {
       message_type: severity,
       message_content: message.substring(0, 50),
@@ -614,11 +675,7 @@ function MyCardsPage() {
 
   const renderContent = () => {
     if (isLoading || loading) {
-      return (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-          <CircularProgress />
-        </Box>
-      );
+      return <CardGridSkeleton />;
     }
     if (cards.length === 0 && loadFailed) {
       return (
@@ -832,18 +889,24 @@ function MyCardsPage() {
           <Alert
             severity={alert.severity}
             onClose={closeAlert}
-            action={addedCard && (
+            action={(addedCard || alert.removed) && (
               <>
-                <Button
-                  color="inherit"
-                  size="small"
-                  onClick={() => {
-                    closeAlert();
-                    setOpenedCard(addedCard);
-                  }}
-                >
-                  Add details
-                </Button>
+                {alert.removed ? (
+                  <Button color="inherit" size="small" onClick={() => handleUndoRemove(alert.removed)}>
+                    Undo
+                  </Button>
+                ) : (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => {
+                      closeAlert();
+                      setOpenedCard(addedCard);
+                    }}
+                  >
+                    Add details
+                  </Button>
+                )}
                 <IconButton aria-label="Close" color="inherit" size="small" onClick={closeAlert}>
                   <CloseIcon fontSize="small" />
                 </IconButton>

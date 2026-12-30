@@ -4,7 +4,6 @@ import { useState, useEffect, useMemo } from "react";
 import {
   Box,
   Typography,
-  CircularProgress,
   Alert,
   Paper,
   Stack,
@@ -17,6 +16,7 @@ import { m, AnimatePresence } from "framer-motion";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
+import CardGridSkeleton from "./CardGridSkeleton";
 import CardDetailsModal from "./CardDetailsModal";
 import TiltCard from "@/shared/components/ui/TiltCard";
 import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
@@ -74,18 +74,6 @@ const emptyStateVariants = {
     transition: {
       delay: 0.2,
       duration: 0.6,
-    },
-  },
-};
-
-const loadingSpinnerVariants = {
-  hidden: { opacity: 0, scale: 0.8 },
-  visible: {
-    opacity: 1,
-    scale: [0.8, 1.2, 0.8],
-    transition: {
-      repeat: Infinity,
-      duration: 1.5,
     },
   },
 };
@@ -166,19 +154,7 @@ const CardList = ({ cards = [], onDeleteCard, onUpdateCard }) => {
     }, 300);
   };
 
-  if (isLoading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-        <m.div
-          variants={loadingSpinnerVariants}
-          initial="hidden"
-          animate="visible"
-        >
-          <CircularProgress />
-        </m.div>
-      </Box>
-    );
-  }
+  if (isLoading) return <CardGridSkeleton />;
 
   if (error) {
     return (

@@ -108,7 +108,7 @@ export const getFirebaseAuth = () => {
     if (auth) return Promise.resolve({ auth, googleProvider, appleProvider });
 
     if (!_authInitPromise) {
-        _authInitPromise = (async () => {
+        const promise = (async () => {
             // App Check has to be initialized before Auth makes any request, or
             // those requests go out without an X-Firebase-AppCheck header and are
             // rejected once App Check is enforced for Authentication. This only
@@ -122,6 +122,11 @@ export const getFirebaseAuth = () => {
             appleProvider.addScope('name');
             return { auth, googleProvider, appleProvider };
         })();
+        _authInitPromise = promise;
+        // As in initAppCheck: a failed load must not be cached, so the next call can retry
+        promise.catch(() => {
+            if (_authInitPromise === promise) _authInitPromise = null;
+        });
     }
 
     return _authInitPromise;

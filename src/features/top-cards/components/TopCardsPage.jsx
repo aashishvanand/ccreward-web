@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
-import { blockedSignInMessage } from "@/core/utils/authErrors";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
@@ -359,15 +358,7 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
           ? `${selectedCard.bank} ${selectedCard.cardName}`
           : "none",
       });
-
-      // AuthProvider already shows why a blocked sign-in was refused
-      if (!blockedSignInMessage(error)) {
-        setAlert({
-          open: true,
-          message: "Failed to sign in. Please try again.",
-          severity: "error",
-        });
-      }
+      // AuthProvider shows why the sign-in failed
     }
   };
 

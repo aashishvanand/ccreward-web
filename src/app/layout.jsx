@@ -7,6 +7,7 @@ import { baseJsonLd } from '../shared/constants/jsonLd';
 import { keywordsFor } from '../shared/constants/seo';
 import ErrorBoundary from '../shared/components/ErrorBoundary';
 import SkipLink from '../shared/components/layout/SkipLink';
+import { APP_BANNER_SCRIPT } from '../shared/components/layout/appBannerScript';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
 
 // Root metadata — shared defaults. Pages override via generateMetadata().
@@ -76,6 +77,9 @@ function RootLayout({ children }) {
             __html: `(function(){try{var t=localStorage.getItem('mui-mode')||localStorage.getItem('app-theme');var isDark=t==='dark'||((t!=='light')&&window.matchMedia('(prefers-color-scheme:dark)').matches);if(isDark){document.documentElement.classList.add('dark-mode')}var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=isDark?'#0F172A':'#ffffff'}catch(e){}})()`,
           }}
         />
+        {/* Decides before the first paint whether the app banner shows, and whether this is a
+            phone, which gets the app page instead of a tool (AppBanner.jsx, PhoneAppGate.jsx) */}
+        <script dangerouslySetInnerHTML={{ __html: APP_BANNER_SCRIPT }} />
         {/* Preconnect to critical external origins for faster resource loading.
             identitytoolkit.googleapis.com is deliberately absent: only
             signed-in visitors ever reach it, so a preconnect on every page

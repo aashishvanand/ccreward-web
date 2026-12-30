@@ -1,5 +1,6 @@
 import nextDynamic from 'next/dynamic';
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
+import PhoneAppGate from '@/shared/components/layout/PhoneAppGate';
 
 // Per-user (signed-in state, query parameters): rendered per request, never prerendered.
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,9 @@ const MyCardsList = nextDynamic(() => import('@/features/cards/components/MyCard
 export default function MyCardsPage() {
   return (
     <PerformanceWrapper name="my_cards_page">
-      <MyCardsList />
+      <PhoneAppGate>
+        <MyCardsList />
+      </PhoneAppGate>
     </PerformanceWrapper>
   );
 }

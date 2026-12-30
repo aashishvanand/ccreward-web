@@ -47,7 +47,7 @@ const sendErrorMessage = (error) => {
 const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = false, initialBank = "", initialCard = "", initialNetwork = "" }) => {
   const theme = useTheme();
   const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
-  const { message: blockedMessage, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
+  const { message: blockedMessage, severity, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
   const { region } = useRegion();
   const [activeStep, setActiveStep] = useState(0);
   const [reportType, setReportType] = useState("");
@@ -325,7 +325,7 @@ const MissingBankCardForm = ({ open, onClose, onSubmitSuccess, startOnCard = fal
                 onAppleSignIn={() => signInWithApple().catch(() => {})}
               />
               {blockedMessage && (
-                <Alert severity="error" onClose={clearBlocked} sx={{ mt: 2, textAlign: "left" }}>
+                <Alert severity={severity} onClose={clearBlocked} sx={{ mt: 2, textAlign: "left" }}>
                   {blockedMessage}
                 </Alert>
               )}

@@ -19,3 +19,14 @@ export const onAppDisconnected = (callback) => {
     window.addEventListener('appDisconnected', listener);
     return () => window.removeEventListener('appDisconnected', listener);
 };
+
+
+// The server or Firebase no longer accepts this sign-in, even after renewing it
+export const notifySessionExpired = () => {
+    window.dispatchEvent(new Event('sessionExpired'));
+};
+
+export const onSessionExpired = (callback) => {
+    window.addEventListener('sessionExpired', callback);
+    return () => window.removeEventListener('sessionExpired', callback);
+};

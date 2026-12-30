@@ -80,7 +80,7 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
   
   const handleDelete = () => {
     if (onDelete && card) {
-      if (!window.confirm(`Remove ${card.cardName} from your cards? This cannot be undone.`)) return;
+      // No question first: the page offers Undo
       onDelete(card.bank, card.cardName);
       onClose();
     }
@@ -186,7 +186,7 @@ const CardDetailsModal = ({ open, onClose, card, onSave, onDelete }) => {
             '&:hover': { bgcolor: 'error.lighter' }
           }}
         >
-          Delete Card
+          Remove card
         </Button>
         <Box sx={{ display: 'flex', gap: 2 }}>
           <Button 

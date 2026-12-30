@@ -5,20 +5,25 @@ import { getFirebaseAuth, firebaseApp } from '@/firebase';
 import { resetUsageState } from '../services/usageLimitService';
 import { clearServerLimitsCache } from '../services/api';
 import { isAnalyticsDenied } from '../services/consent';
+import { usePhone } from '@/core/hooks/usePhone';
 import { whenIdle } from '@/core/utils/scheduler';
 import { clearCardAnswers } from '@/core/utils/cardAnswers';
 import { clearDueDays } from '@/core/utils/dueDays';
 import { clearPointsBalances } from '@/core/utils/pointsBalances';
-import { blockedSignInMessage } from '@/core/utils/authErrors';
+import { signInProblem } from '@/core/utils/authErrors';
+import { onSessionExpired } from '@/core/utils/events';
 import { useRouter, usePathname } from "next/navigation";
 import SignInDialog from '@/shared/components/auth/SignInDialog';
 import { BlockedSignInContext } from '@/shared/components/auth/blockedSignIn';
 import AppsIcon from '@mui/icons-material/Apps';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
-import { Alert, Snackbar } from '@mui/material';
+import { Alert, Button, Snackbar } from '@mui/material';
 
 const AuthContext = createContext();
+
+const SESSION_ENDED_MESSAGE = 'Your session ended. Sign in again to see your cards.';
+const START_FAILED_MESSAGE = "We couldn't check whether you're signed in. Check your connection and try again.";
 
 // Define which routes require authentication
 const PROTECTED_ROUTES = [
@@ -27,6 +32,8 @@ const PROTECTED_ROUTES = [
     title: 'Sign in to see your cards',
     message: 'Your saved cards belong to your account. Sign in to view and manage them.',
     Icon: CreditCardIcon,
+    // Phones get the app page there (PhoneAppGate), which needs no sign-in
+    isAppOnPhones: true,
   },
   {
     path: '/milestones',
@@ -60,23 +67,36 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isNewUser, setIsNewUser] = useState(false);
-  // Why the server refused a sign-in, shown here so every sign-in button reports it
-  const [blockedMessage, setBlockedMessage] = useState(null);
+  // Why the last sign-in failed ({ message, severity }), shown here so every sign-in button reports it
+  const [signInIssue, setSignInIssue] = useState(null);
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const [signInAgainOpen, setSignInAgainOpen] = useState(false);
+  // Firebase Auth didn't load. Raising startAttempt runs the startup effect again.
+  const [startFailed, setStartFailed] = useState(false);
+  const [startAttempt, setStartAttempt] = useState(0);
   const [openDialogs, setOpenDialogs] = useState(0);
   const authRef = useRef(null);
+  const lastUidRef = useRef(null);
 
-  const clearBlocked = useCallback(() => setBlockedMessage(null), []);
+  const clearIssue = useCallback(() => setSignInIssue(null), []);
   const trackDialog = useCallback(() => {
     setOpenDialogs((count) => count + 1);
     return () => {
       setOpenDialogs((count) => count - 1);
-      setBlockedMessage(null);
+      setSignInIssue(null);
     };
   }, []);
   const blockedSignIn = useMemo(
-    () => ({ message: blockedMessage, clear: clearBlocked, trackDialog }),
-    [blockedMessage, clearBlocked, trackDialog]
+    () => ({
+      message: signInIssue?.message ?? null,
+      severity: signInIssue?.severity ?? 'error',
+      clear: clearIssue,
+      trackDialog,
+    }),
+    [signInIssue, clearIssue, trackDialog]
   );
+
+  useEffect(() => onSessionExpired(() => setSessionEnded(true)), []);
 
   useEffect(() => {
     let unsubscribe;
@@ -94,11 +114,20 @@ export function AuthProvider({ children }) {
         const { onAuthStateChanged } = await import('firebase/auth');
         if (cancelled) return;
         authRef.current = auth;
+        setStartFailed(false);
 
         unsubscribe = onAuthStateChanged(auth, (user) => {
+          // The previous account's usage must not show for the next one, or after a sign-out
+          // that didn't go through logout() (another tab, or an ended session)
+          if (lastUidRef.current && lastUidRef.current !== user?.uid) {
+            clearServerLimitsCache();
+            resetUsageState();
+          }
+          lastUidRef.current = user?.uid ?? null;
           if (user) {
             const isNew = user.metadata.creationTime === user.metadata.lastSignInTime;
             setUser(user);
+            setSessionEnded(false);
             setIsNewUser(isNew);
             // Log sign_up event if it's a new user
             if (isNew) {
@@ -115,7 +144,13 @@ export function AuthProvider({ children }) {
           }
           setLoading(false);
         });
-      })();
+      })().catch((error) => {
+        if (cancelled) return;
+        // Without this the pages would wait for the sign-in check forever
+        console.error('Could not start sign-in', error);
+        setStartFailed(true);
+        setLoading(false);
+      });
     });
 
     return () => {
@@ -123,21 +158,31 @@ export function AuthProvider({ children }) {
       cancelIdle();
       if (unsubscribe) unsubscribe();
     };
-  }, []);
+  }, [startAttempt]);
 
-  const signInWithGoogle = useCallback(async () => {
-    setBlockedMessage(null);
+  // Shared by both providers. Every failure is reported from here (Snackbar or open dialog),
+  // so callers only need to catch it.
+  const signInWith = useCallback(async (method) => {
+    setSignInIssue(null);
     try {
       // Auth may not be initialized yet if the user clicks before the idle
       // callback has run; getFirebaseAuth() is memoized, so this is cheap.
-      const { auth, googleProvider } = await getFirebaseAuth();
+      const { auth, googleProvider, appleProvider } = await getFirebaseAuth();
       const { signInWithPopup } = await import('firebase/auth');
-      const result = await signInWithPopup(auth, googleProvider);
-      logAuthEvent('login', { method: 'google' });
+      const result = await signInWithPopup(auth, method === 'apple' ? appleProvider : googleProvider);
+      setSessionEnded(false);
+      if (authRef.current) {
+        // Signing in again as the same user doesn't fire onAuthStateChanged
+        setUser(result.user);
+      } else {
+        // The first start failed, so nothing listens for sign-in changes yet
+        setStartAttempt((attempt) => attempt + 1);
+      }
+      logAuthEvent('login', { method });
       return result.user;
     } catch (error) {
-      console.error("Error signing in with Google", error);
-      setBlockedMessage(blockedSignInMessage(error));
+      console.error(`Error signing in with ${method}`, error);
+      setSignInIssue(signInProblem(error));
       logAuthEvent('error', {
         error_code: error.code,
         error_message: error.message,
@@ -146,23 +191,16 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const signInWithApple = useCallback(async () => {
-    setBlockedMessage(null);
-    try {
-      const { auth, appleProvider } = await getFirebaseAuth();
-      const { signInWithPopup } = await import('firebase/auth');
-      const result = await signInWithPopup(auth, appleProvider);
-      logAuthEvent('login', { method: 'apple' });
-      return result.user;
-    } catch (error) {
-      console.error("Error signing in with Apple", error);
-      setBlockedMessage(blockedSignInMessage(error));
-      logAuthEvent('error', {
-        error_code: error.code,
-        error_message: error.message,
-      });
-      throw error;
-    }
+  const signInWithGoogle = useCallback(() => signInWith('google'), [signInWith]);
+  const signInWithApple = useCallback(() => signInWith('apple'), [signInWith]);
+
+  // Firebase only deletes an account soon after a sign-in. Uses the provider they signed in with.
+  const reauthenticate = useCallback(async () => {
+    const { auth, googleProvider, appleProvider } = await getFirebaseAuth();
+    if (!auth.currentUser) throw new Error('No user logged in');
+    const { reauthenticateWithPopup } = await import('firebase/auth');
+    const isApple = auth.currentUser.providerData?.[0]?.providerId === 'apple.com';
+    await reauthenticateWithPopup(auth.currentUser, isApple ? appleProvider : googleProvider);
   }, []);
 
   const logout = useCallback(async () => {
@@ -175,6 +213,7 @@ export function AuthProvider({ children }) {
       logAuthEvent('logout');
       setUser(null);
       setIsNewUser(false);
+      setSessionEnded(false);
       resetUsageState();
       if (typeof window !== 'undefined') {
         const keysToRemove = Object.keys(localStorage).filter(key =>
@@ -251,32 +290,125 @@ export function AuthProvider({ children }) {
     isNewUser,
     markUserAsNotNew,
     deleteAccount,
-  }), [user, loading, isNewUser, signInWithGoogle, signInWithApple, logout, isAuthenticated, markUserAsNotNew, deleteAccount]);
+    reauthenticate,
+  }), [user, loading, isNewUser, signInWithGoogle, signInWithApple, logout, isAuthenticated, markUserAsNotNew, deleteAccount, reauthenticate]);
+
+  let notice = null;
+  if (signInIssue) {
+    notice = (
+      <AuthNotice
+        severity={signInIssue.severity}
+        onClose={clearIssue}
+        // Closing the window was their own choice, so that note leaves by itself
+        autoHideDuration={signInIssue.severity === 'info' ? 6000 : null}
+      >
+        {signInIssue.message}
+      </AuthNotice>
+    );
+  } else if (sessionEnded) {
+    notice = (
+      <AuthNotice
+        severity="warning"
+        onClose={() => setSessionEnded(false)}
+        actionLabel="Sign in again"
+        onAction={() => setSignInAgainOpen(true)}
+      >
+        {SESSION_ENDED_MESSAGE}
+      </AuthNotice>
+    );
+  } else if (startFailed) {
+    notice = (
+      <AuthNotice
+        severity="warning"
+        onClose={() => setStartFailed(false)}
+        actionLabel="Try again"
+        onAction={() => {
+          setStartFailed(false);
+          setLoading(true);
+          setStartAttempt((attempt) => attempt + 1);
+        }}
+      >
+        {START_FAILED_MESSAGE}
+      </AuthNotice>
+    );
+  }
 
   return (
     <AuthContext.Provider value={value}>
       <BlockedSignInContext.Provider value={blockedSignIn}>
-        <RouteGuard>
+        <RouteGuard
+          notice={(sessionEnded && SESSION_ENDED_MESSAGE) || (startFailed && START_FAILED_MESSAGE) || null}
+        >
           {children}
         </RouteGuard>
+        <SignInDialog
+          open={signInAgainOpen}
+          onClose={() => setSignInAgainOpen(false)}
+          onCancel={() => setSignInAgainOpen(false)}
+          onGoogleSignIn={() => signInWithGoogle().then(() => setSignInAgainOpen(false), () => {})}
+          onAppleSignIn={() => signInWithApple().then(() => setSignInAgainOpen(false), () => {})}
+          title="Sign in again"
+          message={SESSION_ENDED_MESSAGE}
+        />
       </BlockedSignInContext.Provider>
-      {blockedMessage && openDialogs === 0 && (
-        <Snackbar open anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-          <Alert severity="error" variant="filled" onClose={clearBlocked}>
-            {blockedMessage}
-          </Alert>
-        </Snackbar>
-      )}
+      {/* One notice at a time. An open sign-in dialog shows the same words itself. */}
+      {openDialogs === 0 && notice}
     </AuthContext.Provider>
   );
 }
+
+function AuthNotice({ severity, onClose, autoHideDuration = null, actionLabel, onAction, children }) {
+  return (
+    <Snackbar
+      open
+      autoHideDuration={autoHideDuration}
+      onClose={(event, reason) => reason === 'timeout' && onClose()}
+      // One that stays until it's dealt with goes under the header: a page's own error, often from
+      // the same cause, is at the bottom. Others stay clear of the analytics notice there.
+      anchorOrigin={{ vertical: onAction ? 'top' : 'bottom', horizontal: 'center' }}
+      sx={onAction
+        ? { top: { xs: 72, sm: 80 } }
+        : {
+          bottom: {
+            xs: 'calc(var(--consent-banner-space, 0px) + 8px)',
+            sm: 'calc(var(--consent-banner-space, 0px) + 24px)',
+          },
+        }}
+    >
+      <Alert
+        severity={severity}
+        variant="filled"
+        onClose={onClose}
+        // A custom action replaces the close button, so it needs its own
+        action={onAction ? (
+          <>
+            <Button color="inherit" size="small" onClick={onAction}>{actionLabel}</Button>
+            <Button color="inherit" size="small" onClick={onClose}>Close</Button>
+          </>
+        ) : undefined}
+      >
+        {children}
+      </Alert>
+    </Snackbar>
+  );
+}
+
+AuthNotice.propTypes = {
+  severity: PropTypes.string.isRequired,
+  onClose: PropTypes.func.isRequired,
+  autoHideDuration: PropTypes.number,
+  actionLabel: PropTypes.string,
+  onAction: PropTypes.func,
+  children: PropTypes.node.isRequired,
+};
 
 // Route protection lives in this child component so the AuthProvider itself
 // doesn't depend on usePathname/useRouter and re-render on every navigation.
 // Only RouteGuard re-renders when the route changes. Signed-out visitors on
 // a protected route get the sign-in dialog on the page itself — not a silent
 // redirect to / with no explanation.
-function RouteGuard({ children }) {
+// `notice` replaces the page's own message when the sign-in ended or couldn't be checked.
+function RouteGuard({ notice, children }) {
   const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
   const pathname = usePathname() || '';
@@ -284,7 +416,8 @@ function RouteGuard({ children }) {
   const protectedRoute = PROTECTED_ROUTES.find(
     ({ path }) => pathname === path || pathname.startsWith(`${path}/`)
   );
-  const needsSignIn = !loading && !user && protectedRoute;
+  const phone = usePhone();
+  const needsSignIn = !loading && !user && protectedRoute && !(phone && protectedRoute.isAppOnPhones);
 
   return (
     <>
@@ -294,7 +427,7 @@ function RouteGuard({ children }) {
           onGoogleSignIn={signInWithGoogle}
           onAppleSignIn={signInWithApple}
           title={protectedRoute.title}
-          message={protectedRoute.message}
+          message={notice || protectedRoute.message}
           icon={<protectedRoute.Icon color="primary" sx={{ fontSize: 40 }} />}
           cancelLabel="Go home"
           onCancel={() => router.push('/')}
@@ -304,6 +437,11 @@ function RouteGuard({ children }) {
     </>
   );
 }
+
+RouteGuard.propTypes = {
+  notice: PropTypes.string,
+  children: PropTypes.node,
+};
 
 AuthProvider.propTypes = {
   children: PropTypes.node.isRequired,

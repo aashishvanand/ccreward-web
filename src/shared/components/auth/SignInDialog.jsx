@@ -35,7 +35,7 @@ const SignInDialog = ({
   PaperProps,
 }) => {
   const handleCancel = onCancel || onClose;
-  const { message: blockedMessage, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
+  const { message: blockedMessage, severity, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
 
   useEffect(() => (open ? trackDialog() : undefined), [open, trackDialog]);
 
@@ -58,7 +58,7 @@ const SignInDialog = ({
           {message}
         </Typography>
         {blockedMessage && (
-          <Alert severity="error" onClose={clearBlocked} sx={{ mt: 2, textAlign: 'left' }}>
+          <Alert severity={severity} onClose={clearBlocked} sx={{ mt: 2, textAlign: 'left' }}>
             {blockedMessage}
           </Alert>
         )}

@@ -1,6 +1,7 @@
 // src/features/transfer-calculator/components/TransferRouteFinder.jsx
 "use client";
 
+import { calculationErrorMessage } from "@/core/utils/apiErrors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -282,7 +283,7 @@ const TransferRouteFinder = () => {
     } catch (err) {
       if (isStale()) return;
       if (err.limitReached || err.response?.data?.code === "FEATURE_LIMIT_EXCEEDED") setLimitOpen(true);
-      else setError(err.message || "Could not find transfer routes. Please try again.");
+      else setError(calculationErrorMessage(err, "Could not find transfer routes. Please try again."));
     } finally {
       if (!isStale()) setIsSearching(false);
     }
