@@ -151,7 +151,7 @@ function Header() {
   const [cardCount, setCardCount] = useState(0);
   const telegramBot = useTelegramBot(user?.uid, Boolean(anchorEl || mobileAnchorEl));
   const [botToDisconnect, setBotToDisconnect] = useState(null); // { uid, grants }
-  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [accountToDelete, setAccountToDelete] = useState(null); // uid
   const [botDisconnected, setBotDisconnected] = useState(false);
 
   // Theme cycle: light → dark → system. Labels and icons describe the next mode.
@@ -231,7 +231,7 @@ function Header() {
   };
 
   const handleDeleteAccount = () => {
-    setDeleteAccountOpen(true);
+    setAccountToDelete(user.uid);
     handleMenuClose();
     handleMobileMenuClose();
   };
@@ -843,11 +843,13 @@ function Header() {
           onDisconnected={() => setBotDisconnected(true)}
         />
       )}
+      {/* Closes if another tab switches account: the confirmation is for the one that opened it */}
       <DeleteAccountDialog
-        open={deleteAccountOpen}
-        onClose={() => setDeleteAccountOpen(false)}
+        uid={accountToDelete}
+        open={Boolean(accountToDelete) && accountToDelete === user?.uid}
+        onClose={() => setAccountToDelete(null)}
         onDeleted={() => {
-          setDeleteAccountOpen(false);
+          setAccountToDelete(null);
           setCardCount(0);
           router.push("/");
         }}

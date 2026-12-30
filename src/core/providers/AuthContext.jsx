@@ -195,10 +195,11 @@ export function AuthProvider({ children }) {
   const signInWithApple = useCallback(() => signInWith('apple'), [signInWith]);
 
   // Firebase only deletes an account soon after a sign-in. Uses the provider they signed in with.
-  const reauthenticate = useCallback(async () => {
+  // uid: the account that asked. Another tab can switch the account at any time.
+  const reauthenticate = useCallback(async (uid) => {
     const { auth, googleProvider, appleProvider } = await getFirebaseAuth();
-    if (!auth.currentUser) throw new Error('No user logged in');
     const { reauthenticateWithPopup } = await import('firebase/auth');
+    if (!uid || auth.currentUser?.uid !== uid) throw new Error('The account has changed');
     const isApple = auth.currentUser.providerData?.[0]?.providerId === 'apple.com';
     await reauthenticateWithPopup(auth.currentUser, isApple ? appleProvider : googleProvider);
   }, []);
@@ -233,15 +234,16 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const deleteAccount = useCallback(async () => {
+  // uid: the account the user confirmed deleting, never whichever one is signed in by now
+  const deleteAccount = useCallback(async (uid) => {
     try {
-      if (!authRef.current?.currentUser) throw new Error("No user logged in");
-
       // 1. Delete user from Firebase Auth. This triggers ccreward-api /webhook/user-deleted,
       //    which deletes the user's cards from D1 and revokes the MCP key (which also ends
       //    any OAuth access, since OAuth tokens run on the same mcp:<uid> credentials).
       const { deleteUser } = await import('firebase/auth');
-      await deleteUser(authRef.current.currentUser);
+      const currentUser = authRef.current?.currentUser;
+      if (!uid || currentUser?.uid !== uid) throw new Error('The account has changed');
+      await deleteUser(currentUser);
       clearServerLimitsCache();
 
       // 2. Analytics
@@ -293,6 +295,12 @@ export function AuthProvider({ children }) {
     reauthenticate,
   }), [user, loading, isNewUser, signInWithGoogle, signInWithApple, logout, isAuthenticated, markUserAsNotNew, deleteAccount, reauthenticate]);
 
+  const retryStart = () => {
+    setStartFailed(false);
+    setLoading(true);
+    setStartAttempt((attempt) => attempt + 1);
+  };
+
   let notice = null;
   if (signInIssue) {
     notice = (
@@ -322,11 +330,7 @@ export function AuthProvider({ children }) {
         severity="warning"
         onClose={() => setStartFailed(false)}
         actionLabel="Try again"
-        onAction={() => {
-          setStartFailed(false);
-          setLoading(true);
-          setStartAttempt((attempt) => attempt + 1);
-        }}
+        onAction={retryStart}
       >
         {START_FAILED_MESSAGE}
       </AuthNotice>
@@ -338,6 +342,7 @@ export function AuthProvider({ children }) {
       <BlockedSignInContext.Provider value={blockedSignIn}>
         <RouteGuard
           notice={(sessionEnded && SESSION_ENDED_MESSAGE) || (startFailed && START_FAILED_MESSAGE) || null}
+          onRetry={startFailed && !sessionEnded ? retryStart : undefined}
         >
           {children}
         </RouteGuard>
@@ -408,7 +413,8 @@ AuthNotice.propTypes = {
 // a protected route get the sign-in dialog on the page itself — not a silent
 // redirect to / with no explanation.
 // `notice` replaces the page's own message when the sign-in ended or couldn't be checked.
-function RouteGuard({ notice, children }) {
+// `onRetry` checks the sign-in again: the dialog hides the notice that offers it elsewhere.
+function RouteGuard({ notice, onRetry, children }) {
   const { user, loading, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
   const pathname = usePathname() || '';
@@ -428,6 +434,7 @@ function RouteGuard({ notice, children }) {
           onAppleSignIn={signInWithApple}
           title={protectedRoute.title}
           message={notice || protectedRoute.message}
+          onRetry={onRetry}
           icon={<protectedRoute.Icon color="primary" sx={{ fontSize: 40 }} />}
           cancelLabel="Go home"
           onCancel={() => router.push('/')}
@@ -440,6 +447,7 @@ function RouteGuard({ notice, children }) {
 
 RouteGuard.propTypes = {
   notice: PropTypes.string,
+  onRetry: PropTypes.func,
   children: PropTypes.node,
 };
 

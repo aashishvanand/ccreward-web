@@ -20,8 +20,9 @@ const deleteErrorMessage = (error) => (error?.code === 'auth/network-request-fai
 /**
  * Confirms deleting the account (Figma: Account / Delete account). Firebase refuses when the last
  * sign-in is too old, so the dialog then asks for a new sign-in and a second confirmation.
+ * uid: the account it was opened for, the only one it may delete.
  */
-const DeleteAccountDialog = ({ open, onClose, onDeleted }) => {
+const DeleteAccountDialog = ({ uid, open, onClose, onDeleted }) => {
   const { deleteAccount, reauthenticate } = useAuth();
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,7 +42,7 @@ const DeleteAccountDialog = ({ open, onClose, onDeleted }) => {
     setBusy(true);
     setNotice(null);
     try {
-      await deleteAccount();
+      await deleteAccount(uid);
       onDeleted();
     } catch (error) {
       if (error?.code === 'auth/requires-recent-login') setNeedsSignIn(true);
@@ -55,7 +56,7 @@ const DeleteAccountDialog = ({ open, onClose, onDeleted }) => {
     setBusy(true);
     setNotice(null);
     try {
-      await reauthenticate();
+      await reauthenticate(uid);
       setNeedsSignIn(false);
       setNotice({ message: "Thanks, you're signed in again. You can now delete your account.", severity: 'success' });
     } catch (error) {
@@ -102,6 +103,7 @@ const DeleteAccountDialog = ({ open, onClose, onDeleted }) => {
 };
 
 DeleteAccountDialog.propTypes = {
+  uid: PropTypes.string,
   open: PropTypes.bool.isRequired,
   onClose: PropTypes.func.isRequired,
   onDeleted: PropTypes.func.isRequired,

@@ -123,7 +123,8 @@ function MyCardsPage() {
   }, [user?.uid, region]);
 
   useEffect(() => {
-    if (!alert.open || !alert.removed) return undefined;
+    // After a failed Undo it stays: closing it would lose the card's details
+    if (!alert.open || !alert.removed || alert.removed.undoFailed) return undefined;
     const timer = setTimeout(
       () => setAlert((current) => (current === alert ? { ...current, open: false } : current)),
       UNDO_TIME_MS
@@ -545,38 +546,46 @@ function MyCardsPage() {
     }
   };
 
-  const handleUndoRemove = async ({ card, points, dueDays, uid, region: cardRegion }) => {
+  const handleUndoRemove = async (removed) => {
+    const { card, points, dueDays, uid, region: cardRegion, undoFailed } = removed;
     closeAlert();
     if (uid !== userRef.current?.uid || cardRegion !== selectedRegion.current) return;
     const { bank, cardName, network, lastFourDigits, billingDate, limit, since, noAnnualFee } = card;
     trackButtonClick("card_remove_undo", { card_bank: bank, card_name: cardName });
+    const country = (cardRegion || 'IN').toLowerCase();
+    const isCard = (other) => other.bank === bank && other.cardName === cardName;
+    const loadBefore = latestLoad.current;
     try {
-      await addUserCard({
+      // A failed try may still have reached the server
+      const isBack = undoFailed && (await getUserCards(country)).some(isCard);
+      if (!isBack) await addUserCard({
         bank,
         cardName,
-        country: (cardRegion || 'IN').toLowerCase(),
+        country,
         ...(network && { network }),
         ...(lastFourDigits && { lastFourDigits }),
         ...(billingDate && { billingDate }),
         ...(limit && { limit }),
         ...(since && { since }),
         ...(typeof noAnnualFee === "boolean" && { noAnnualFee }),
-      });
+      }, { onlyAsUid: uid });
       if (uid !== userRef.current?.uid) return;
       if (points !== undefined) savePointsBalance(uid, cardRegion, cardId(card), points);
       if (dueDays !== undefined) saveDueDays(uid, cardRegion, cardId(card), dueDays);
       if (cardRegion !== selectedRegion.current) return;
-      setCards((prevCards) =>
-        prevCards.some((other) => other.bank === bank && other.cardName === cardName)
-          ? prevCards
-          : [...prevCards, card]
-      );
+      if (latestLoad.current === loadBefore) {
+        setCards((prevCards) => (prevCards.some(isCard) ? prevCards : [...prevCards, card]));
+      } else {
+        // The list was loaded meanwhile, maybe from before the card was back
+        fetchUserCards();
+      }
       notifyCardUpdate();
       showAlert(`${bank} ${cardName} is back in your cards.`, "success");
     } catch (error) {
       trackComponentError("card_remove_undo_failed", { card_bank: bank, error_message: error.message });
       console.error("Error putting the card back:", error);
-      showAlert(addCardErrorMessage(error), "error");
+      if (uid !== userRef.current?.uid || cardRegion !== selectedRegion.current) return;
+      showAlert(addCardErrorMessage(error), "error", null, { ...removed, undoFailed: true });
     }
   };
 
@@ -893,7 +902,7 @@ function MyCardsPage() {
               <>
                 {alert.removed ? (
                   <Button color="inherit" size="small" onClick={() => handleUndoRemove(alert.removed)}>
-                    Undo
+                    {alert.removed.undoFailed ? "Try again" : "Undo"}
                   </Button>
                 ) : (
                   <Button

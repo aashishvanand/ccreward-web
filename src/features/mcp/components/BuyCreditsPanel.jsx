@@ -20,6 +20,7 @@ import {
 } from "@/core/services/mcpApi";
 import { loadRazorpayScript } from "@/core/utils/loadRazorpayScript";
 import { fetchCreditPackages } from "@/core/services/api";
+import { useAuth } from "@/core/providers/AuthContext";
 import { useRegion } from "@/core/providers/RegionContext";
 import { getRegionConfig } from "@/core/config/regions";
 import { toSafeHttpsUrl } from "@/core/utils/safeUrl";
@@ -64,20 +65,31 @@ const readCachedPacks = (region) => {
 const POLL_INTERVAL_MS = 3000;
 const POLL_TIMEOUT_MS = 45000;
 
+// Read right before paying: credits from an earlier purchase may have arrived since the page
+// loaded, and would otherwise look like this one's. One that arrives during the payment still
+// does; telling them apart needs the API to report on a single order.
+const readCreditLimit = async () => {
+  const { credits } = await getMcpCredentialsStatus();
+  if (!Number.isFinite(credits?.limit)) {
+    throw new Error("We couldn't check your credits, so checkout didn't start. Please try again.");
+  }
+  return credits.limit;
+};
+
 // The credit limit just before leaving for Stripe. The page reloads on the way back, and by then
 // the credits may already be there, so the limit seen after the return proves nothing.
 const STRIPE_BASELINE_KEY = "mcpCreditLimitBeforeCheckout";
 
-const saveBaseline = (limit) => {
-  try { sessionStorage.setItem(STRIPE_BASELINE_KEY, String(limit)); } catch { /* storage blocked */ }
+const saveBaseline = (uid, limit) => {
+  try { sessionStorage.setItem(STRIPE_BASELINE_KEY, JSON.stringify({ uid, limit })); } catch { /* storage blocked */ }
 };
 
-// null when it isn't known: the purchase can then not be confirmed here
-const takeBaseline = () => {
+// null when it isn't known, or was another account's: the purchase can then not be confirmed here
+const takeBaseline = (uid) => {
   try {
-    const saved = sessionStorage.getItem(STRIPE_BASELINE_KEY);
+    const saved = JSON.parse(sessionStorage.getItem(STRIPE_BASELINE_KEY) || "null");
     sessionStorage.removeItem(STRIPE_BASELINE_KEY);
-    return saved !== null && Number.isFinite(Number(saved)) ? Number(saved) : null;
+    return saved?.uid === uid && Number.isFinite(saved.limit) ? saved.limit : null;
   } catch {
     return null;
   }
@@ -91,6 +103,7 @@ const takeBaseline = () => {
 function BuyCreditsPanel({ status, onCreditsUpdated }) {
   const creditLimit = status?.credits?.limit;
   const { region } = useRegion();
+  const { user } = useAuth();
   const [packages, setPackages] = useState([]);
   const [packsState, setPacksState] = useState("loading"); // loading | ready | error
 
@@ -164,7 +177,7 @@ function BuyCreditsPanel({ status, onCreditsUpdated }) {
     if (!checkout) return;
 
     if (checkout === "success") {
-      const baseline = takeBaseline();
+      const baseline = takeBaseline(user?.uid);
       if (baseline === null) {
         setCheckoutState("timeout");
       } else {
@@ -172,7 +185,7 @@ function BuyCreditsPanel({ status, onCreditsUpdated }) {
         startPolling(baseline);
       }
     } else if (checkout === "cancelled") {
-      takeBaseline();
+      takeBaseline(user?.uid);
       setCheckoutState("cancelled");
     }
 
@@ -194,10 +207,11 @@ function BuyCreditsPanel({ status, onCreditsUpdated }) {
 
     if (getRegionConfig(region)?.creditsCheckout === "stripe") {
       try {
+        const limitBefore = await readCreditLimit();
         const session = await createMcpStripeCheckoutSession(pkg.id, region);
         const checkoutUrl = toSafeHttpsUrl(session?.url, STRIPE_CHECKOUT_HOSTS);
         if (!checkoutUrl) throw new Error("Checkout returned an unexpected link. Please try again.");
-        saveBaseline(creditLimit);
+        saveBaseline(user?.uid, limitBefore);
         window.location.href = checkoutUrl;
       } catch (err) {
         setError(err.message || "Failed to start checkout.");
@@ -207,6 +221,7 @@ function BuyCreditsPanel({ status, onCreditsUpdated }) {
     }
 
     try {
+      const limitBefore = await readCreditLimit();
       const order = await createMcpRazorpayOrder(pkg.id);
       const Razorpay = await loadRazorpayScript();
 
@@ -220,7 +235,7 @@ function BuyCreditsPanel({ status, onCreditsUpdated }) {
         description: `${order.credits} MCP credits`,
         handler: () => {
           setCheckoutState("processing");
-          startPolling(creditLimit);
+          startPolling(limitBefore);
         },
         modal: {
           ondismiss: () => {

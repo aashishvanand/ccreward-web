@@ -104,9 +104,9 @@ const buildUrl = (url, params = {}) => {
 /**
  * One HTTP request through fetch, replicating the old axios interceptors:
  * the region gate, the auth/App Check/Turnstile headers, the timeout (10s unless config.timeoutMs),
- * and the usage-limit bookkeeping on the response.
+ * and the usage-limit bookkeeping on the response. signer.uid is set to the account it's signed as.
  */
-const requestOnce = async (config) => {
+const requestOnce = async (config, signer) => {
     const method = (config.method || 'get').toLowerCase();
     const isPost = method === 'post';
 
@@ -135,6 +135,7 @@ const requestOnce = async (config) => {
     if (config.onlyAsUid !== undefined && user?.uid !== config.onlyAsUid) {
         throw new ApiError('Request cancelled', { cancelled: true });
     }
+    signer.uid = user?.uid;
     const authenticated = callerAuth || Boolean(user);
     const { getIdToken } = user ? await getAuthModule() : {};
 
@@ -259,10 +260,14 @@ const request = async (config) => {
     const method = (config.method || 'get').toLowerCase();
 
     for (let attempt = 0; ; attempt++) {
+        const signer = {};
         try {
-            return await requestOnce(config);
+            return await requestOnce(config, signer);
         } catch (error) {
             if (error.cancelled) throw error;
+
+            // The account can change before a retry: it must not send one account's data as another
+            if (signer.uid && config.onlyAsUid === undefined) config = { ...config, onlyAsUid: signer.uid };
 
             // The forced App Check refresh is for the first attempt after an APP_CHECK_FAILED
             // only; network/timeout retries reuse the token the SDK has now cached.
@@ -873,9 +878,9 @@ export const fetchCreditPackages = async (country) => {
  * Add a card to the user's portfolio.
  * POST /v4/user/cards
  */
-export const addUserCard = async (cardData) => {
+export const addUserCard = async (cardData, { onlyAsUid } = {}) => {
     try {
-        const response = await api.post('/v4/user/cards', cardData, { params: { country: cardData.country } });
+        const response = await api.post('/v4/user/cards', cardData, { params: { country: cardData.country }, onlyAsUid });
         return response.data;
     } catch (error) {
         return handleApiError(error);

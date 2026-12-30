@@ -48,7 +48,7 @@ function McpPage() {
                 <CircularProgress aria-label="Loading" />
               </Box>
             ) : isAuthenticated() && user ? (
-              phone ? <GetAppContent headingLevel="h2" /> : <McpDashboard />
+              phone ? <GetAppContent headingLevel="h2" /> : <McpDashboard key={user.uid} />
             ) : (
               <McpMarketing />
             )}

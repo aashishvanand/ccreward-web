@@ -147,7 +147,7 @@ const MyCardsSummary = ({ result }) => {
       )}
       {notSearched.length > 0 && (
         <Alert severity="warning">
-          {error?.message || "The search stopped early."} Not searched, so not counted: {cardNames(notSearched)}.
+          {calculationErrorMessage(error, "The search stopped early.")} Not searched, so not counted: {cardNames(notSearched)}.
         </Alert>
       )}
       {noRoute.length > 0 && (
