@@ -133,7 +133,7 @@ const RouteCard = ({ route, target }) => {
 
 /** The total from the user's own balances, and the cards that add nothing to it. */
 const MyCardsSummary = ({ result }) => {
-  const { target, target_points: wanted, received, shortfall, noRoute, notSearched, error, routes } = result;
+  const { target, target_points: wanted, received, shortfall, noRoute, notSearched, error, support, routes } = result;
   const total = received !== null && `${formatNumber(received)} ${target}`;
   return (
     <Stack spacing={2}>
@@ -148,7 +148,7 @@ const MyCardsSummary = ({ result }) => {
         <Alert severity="info">Add your points to the cards below to see what they give and whether it&apos;s enough.</Alert>
       )}
       {notSearched.length > 0 && (
-        <Alert severity="warning">
+        <Alert severity="warning" action={support && <SupportAction subject="Transfer routes problem" details={support} />}>
           {calculationErrorMessage(error, "The search stopped early.")} Not searched, so not counted: {cardNames(notSearched)}.
         </Alert>
       )}
@@ -280,7 +280,8 @@ const TransferRouteFinder = () => {
             ...(Number(targetPoints) > 0 && { target_points: Number(targetPoints) }),
           });
       if (isStale()) return;
-      setResult(data);
+      // My cards: a later part of the search can fail while the earlier results still count
+      setResult({ ...data, support: calculationSupport(data.error) });
       if (data.error?.limitReached) setLimitOpen(true);
     } catch (err) {
       if (isStale()) return;

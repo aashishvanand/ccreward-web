@@ -39,7 +39,7 @@ const PageHeader = ({ title, subtitle, children }) => {
                 </Typography>
             )}
             {/* isolation keeps the zIndex: -1 glow inside this box, so a parent background can't cover it */}
-            <Box sx={{ maxWidth: 700, mx: 'auto', position: 'relative', isolation: 'isolate' }}>
+            <Box sx={{ maxWidth: 700, mx: 'auto', mt: children ? 4 : 0, position: 'relative', isolation: 'isolate' }}>
                 {/* Glow effect */}
                 <Box sx={{
                     position: 'absolute',

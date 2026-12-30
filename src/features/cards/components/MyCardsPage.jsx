@@ -1,6 +1,7 @@
 "use client";
 
 import { addCardFailure } from "../addCardErrors";
+import SupportAction from "@/shared/components/ui/SupportAction";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Box,
@@ -475,7 +476,7 @@ function MyCardsPage() {
     });
     console.error("Error adding card:", error);
     const failure = addCardFailure(error);
-    if (!addDialogOpen.current) showAlert(failure.message, failure.severity);
+    if (!addDialogOpen.current) showAlert(failure.message, failure.severity, null, null, failure.support);
     return failure;
   }
 };
@@ -585,7 +586,8 @@ function MyCardsPage() {
       trackComponentError("card_remove_undo_failed", { card_bank: bank, error_message: error.message });
       console.error("Error putting the card back:", error);
       if (uid !== userRef.current?.uid || cardRegion !== selectedRegion.current) return;
-      showAlert(addCardFailure(error).message, "error", null, { ...removed, undoFailed: true });
+      const failure = addCardFailure(error);
+      showAlert(failure.message, "error", null, { ...removed, undoFailed: true }, failure.support);
     }
   };
 
@@ -622,8 +624,9 @@ function MyCardsPage() {
 
   // addedCard: the card this message is about, to offer its details
   // removed: the card just removed with its saved values, to offer Undo
-  const showAlert = (message, severity = "info", addedCard = null, removed = null) => {
-    setAlert({ open: true, message, severity, addedCard, removed });
+  // support: details for a Contact support button
+  const showAlert = (message, severity = "info", addedCard = null, removed = null, support = null) => {
+    setAlert({ open: true, message, severity, addedCard, removed, support });
     trackEvent("alert_shown", {
       message_type: severity,
       message_content: message.substring(0, 50),
@@ -898,13 +901,14 @@ function MyCardsPage() {
           <Alert
             severity={alert.severity}
             onClose={closeAlert}
-            action={(addedCard || alert.removed) && (
+            action={(addedCard || alert.removed || alert.support) && (
               <>
-                {alert.removed ? (
-                  <Button color="inherit" size="small" onClick={() => handleUndoRemove(alert.removed)}>
+                {alert.removed && (
+                  <Button color="inherit" size="small" sx={{ whiteSpace: "nowrap" }} onClick={() => handleUndoRemove(alert.removed)}>
                     {alert.removed.undoFailed ? "Try again" : "Undo"}
                   </Button>
-                ) : (
+                )}
+                {addedCard && !alert.removed && (
                   <Button
                     color="inherit"
                     size="small"
@@ -916,6 +920,7 @@ function MyCardsPage() {
                     Add details
                   </Button>
                 )}
+                {alert.support && <SupportAction subject="Couldn't add a card" details={alert.support} />}
                 <IconButton aria-label="Close" color="inherit" size="small" onClick={closeAlert}>
                   <CloseIcon fontSize="small" />
                 </IconButton>
