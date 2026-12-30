@@ -41,6 +41,7 @@ const PROTECTED_ROUTES = [
     title: 'Sign in to see your milestones',
     message: 'This page lists the spend milestones on your saved cards. Sign in to view them.',
     Icon: EmojiEventsIcon,
+    isAppOnPhones: true,
   },
   {
     path: '/connected-apps',
