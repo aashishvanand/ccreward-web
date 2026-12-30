@@ -56,7 +56,9 @@ const PremiumMenuItem = ({ subscription, onClick, ...menuItemProps }) => {
         alignItems: "flex-start",
         whiteSpace: "normal",
         bgcolor: `rgba(${theme.vars.palette.success.mainChannel} / 0.1)`,
-        "&:hover, &.Mui-focusVisible": { bgcolor: `rgba(${theme.vars.palette.success.mainChannel} / 0.18)` },
+        // Without a link there is nothing to click, so hovering changes nothing
+        "&:hover": { bgcolor: `rgba(${theme.vars.palette.success.mainChannel} / ${manage ? 0.18 : 0.1})` },
+        "&.Mui-focusVisible": { bgcolor: `rgba(${theme.vars.palette.success.mainChannel} / 0.18)` },
         ...(!manage && { cursor: "default" }),
       })}
     >
