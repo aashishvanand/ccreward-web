@@ -2,7 +2,7 @@
  * The details a result was calculated with, against the ones in the form now. Shared by the
  * Calculator and Best Card, which keep an earlier result on screen while the form changes.
  */
-import { formatMoney } from './currency';
+import { formatMoney, groupAmount } from './currency';
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isEmpty = (value) => value === null || value === undefined || value === '';
@@ -51,3 +51,38 @@ export const outdatedMessage = (changes, before, now) => {
 /** "For ₹5,000 at 5812 · Restaurants". merchant: { mcc, name } or null */
 export const spendSummary = ({ amount, currency }, merchant) =>
     `For ${formatMoney(amount, currency)}${merchant ? ` at ${merchant.mcc} · ${merchant.name}` : ''}`;
+
+/** Whether the headline ("100 points - Worth ₹1,250.00") already gives this amount. */
+const mentionsAmount = (text, amount) => {
+    const numbers = (text ?? '').replace(/(\d),(?=\d)/g, '$1').match(/\d+(?:\.\d+)?/g) ?? [];
+    return numbers.some((number) => Number(number) === Number(amount.toFixed(2)));
+};
+
+/**
+ * The lines under a result: base earn, bonus and worth, as [{ label, value }]. A line is left out
+ * when the server didn't send its figure. currency: the card's own, which its rewards are in.
+ */
+export const rewardDetails = (result, currency) => {
+    const rows = [];
+    const money = (amount) => formatMoney(amount.toFixed(2), currency);
+
+    // bonusReward is the part above the base rate. It names no unit, so it's clear only when the
+    // card earned one kind of reward. Without a bonus, the headline already says it all.
+    const units = ['points', 'miles', 'cashback'].filter((unit) => result[unit] > 0);
+    const [unit] = units;
+    const bonus = result.bonusReward;
+    if (units.length === 1 && bonus > 0 && bonus < result[unit]) {
+        const amount = (value) =>
+            unit === 'cashback' ? money(value) : `${groupAmount(Number(value.toFixed(2)), currency)} ${unit}`;
+        rows.push(
+            { label: 'Base earn', value: amount(result[unit] - bonus) },
+            { label: 'Bonus', value: amount(bonus) }
+        );
+    }
+
+    const worth = result.cashbackValue?.cashValue;
+    if (worth > 0 && !(result.cashback > 0) && !mentionsAmount(result.rewardText, worth)) {
+        rows.push({ label: 'Worth', value: `About ${money(worth)}` });
+    }
+    return rows;
+};
