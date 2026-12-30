@@ -1,13 +1,22 @@
 "use client";
 
+import { Fragment } from "react";
 import { Paper, Typography, Box, CircularProgress, alpha } from "@mui/material";
 import { m, AnimatePresence } from "framer-motion";
 import CurrencyConversionInfo from "@/shared/components/ui/CurrencyConversionInfo";
+import { rewardDetails } from "@/core/utils/calculationDetails";
 
-/** spend: what the result is for, "For ₹5,000 at 5812 · Restaurants with HDFC Infinia Metal" */
-const CalculationResults = ({ result, spend, isLoading, isOutdated = false }) => {
+/**
+ * spend: what the result is for, "For ₹5,000 at 5812 · Restaurants with HDFC Infinia Metal"
+ * currency: the one the amount was entered in
+ */
+const CalculationResults = ({ result, spend, currency, isLoading, isOutdated = false }) => {
   const hasRewards =
     result && (result.points > 0 || result.cashback > 0 || result.miles > 0);
+  // An amount in another currency is converted, and the rewards are in the card's own
+  const details = hasRewards
+    ? rewardDetails(result, result.currencyConversion?.nativeCurrency ?? currency)
+    : [];
 
   // Animation variants
   const containerVariants = {
@@ -185,6 +194,29 @@ const CalculationResults = ({ result, spend, isLoading, isOutdated = false }) =>
                   )}
                 </Typography>
               </Box>
+
+              {details.length > 0 && (
+                <Box
+                  component="dl"
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "auto auto",
+                    justifyContent: "center",
+                    columnGap: 3,
+                    rowGap: 0.5,
+                    mt: 1.5,
+                    mb: 0,
+                    typography: "body2",
+                  }}
+                >
+                  {details.map(({ label, value }) => (
+                    <Fragment key={label}>
+                      <Box component="dt" sx={{ color: "text.secondary" }}>{label}</Box>
+                      <Box component="dd" sx={{ m: 0, color: isOutdated ? "text.secondary" : "text.primary" }}>{value}</Box>
+                    </Fragment>
+                  ))}
+                </Box>
+              )}
 
               {result?.currencyConversion && (
                 <Box sx={{ mt: 1 }}>
