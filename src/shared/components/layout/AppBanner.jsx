@@ -5,13 +5,14 @@ import { usePathname } from 'next/navigation';
 import { Box, Button, IconButton, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { APP_STORE_URL, PLAY_STORE_URL } from '@/core/utils/deviceUtils';
+import { safeSetItem } from '@/core/utils/storage';
 import { CLOSED_KEY } from './appBannerScript';
 
 /**
  * "Get the app" on phones and tablets (Figma: App / Banner). It is in the server's HTML but hidden;
  * APP_BANNER_SCRIPT, run before the first paint, sets data-app-banner on <html> to show it, so the
- * page never jumps. Left out for crawlers, and for Safari on iPhone, which shows Apple's own banner
- * (metadata.itunes in layout.jsx).
+ * page never jumps. Once closed, it stays closed in that browser. Left out for crawlers, and for
+ * Safari on iPhone, which shows Apple's own banner (metadata.itunes in layout.jsx).
  */
 const AppBanner = () => {
   const pathname = usePathname() || '';
@@ -26,7 +27,7 @@ const AppBanner = () => {
 
   const close = () => {
     document.documentElement.removeAttribute('data-app-banner');
-    try { sessionStorage.setItem(CLOSED_KEY, '1'); } catch { /* storage blocked: back on the next load */ }
+    safeSetItem(CLOSED_KEY, '1');
   };
 
   return (

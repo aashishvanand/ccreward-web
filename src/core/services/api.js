@@ -835,12 +835,13 @@ export const searchCards = async (query, country, signal) => {
 // Only the authenticated user can access their own cards. The country a card belongs to is also
 // sent as ?country=, so the query can't follow a region picked in another tab.
 
-// This account's daily limits from the server (GET /v4/config/limits, signed in only).
+// This account's daily limits and what's left of them today, from the server
+// (GET /v4/config/limits?usage=1, signed in only).
 // Stored as the last-known values the limit UI reads; failures keep the old values.
 let serverLimitsPromise = null;
 export const refreshServerLimits = ({ force = false } = {}) => {
     if (serverLimitsPromise && !force) return serverLimitsPromise;
-    const thisRequest = request({ method: 'get', url: '/config/limits' })
+    const thisRequest = request({ method: 'get', url: '/config/limits', params: { usage: 1 } })
         .then(({ data, headers }) => {
             // An older request finishing late must not overwrite a newer account's limits
             if (serverLimitsPromise === thisRequest) {

@@ -20,8 +20,8 @@ let limitsFetchedFor = null;
 /**
  * React hook for usage limit display on a specific feature.
  *
- * Limits and the reset time come from the server (see usageLimitService); usage is
- * counted on every 2xx response and set to used-up on 429 FEATURE_LIMIT_EXCEEDED.
+ * Limits, uses left and the reset time come from the server (see usageLimitService); usage is
+ * updated on every 2xx response and set to used-up on 429 FEATURE_LIMIT_EXCEEDED.
  * limit and remaining are null until the server has sent a limit.
  *
  * @param {string} feature - One of RateLimitedFeature values ('calculator', 'bestCard', 'transfers')
