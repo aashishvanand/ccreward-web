@@ -10,20 +10,7 @@ const PageHeader = ({ title, subtitle, children }) => {
             <Typography
                 variant="h2"
                 component="h1"
-                gutterBottom
-                sx={{
-                    fontWeight: "800",
-                    "&": (theme) => ({
-                      backgroundImage: `linear-gradient(45deg, ${theme.vars.palette.primary.main} 30%, ${theme.vars.palette.secondary.main} 90%)`,
-                      ...theme.applyStyles('dark', {
-                        backgroundImage: `linear-gradient(45deg, ${theme.vars.palette.primary.light} 30%, ${theme.vars.palette.secondary.light} 90%)`,
-                      }),
-                    }),
-                    backgroundClip: 'text',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    mb: 1,
-                }}>
+                sx={{ mb: 1 }}>
                 {title}
             </Typography>
             {subtitle && (

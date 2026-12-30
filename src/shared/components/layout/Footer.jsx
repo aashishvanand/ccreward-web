@@ -17,6 +17,9 @@ import dynamic from "next/dynamic";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useRegion, REGIONS } from "@/core/providers/RegionContext";
 import { resetAnalyticsConsent } from "@/core/services/consent";
+import { APP_STORE_URL, PLAY_STORE_URL } from "@/core/utils/deviceUtils";
+import NextLink from "@/shared/components/NextLink";
+import BrandLogo from "./BrandLogo";
 
 // Only loaded when a signed-in user opens it
 const AppFeedbackDialog = dynamic(() => import("../ui/AppFeedbackDialog"), { ssr: false });
@@ -28,10 +31,8 @@ const footerVariants = {
     opacity: 1,
     y: 0,
     transition: {
-      delay: 0.3,
-      duration: 0.5,
-      when: "beforeChildren",
-      staggerChildren: 0.1,
+      duration: 0.4,
+      staggerChildren: 0.05,
     },
   },
 };
@@ -79,10 +80,20 @@ const SOCIAL_LINKS = [
   { href: "https://t.me/ccrewardapp", label: "Join ccreward on Telegram", Icon: Telegram },
 ];
 
-const EXPLORE_LINKS = [
-  { href: "/tools", label: "Tools" },
-  // Region-specific: resolved in Footer to /in/howto or /sg/howto
-  { href: "/howto", label: "How-to Guides" },
+const TOOL_LINKS = [
+  { href: "/calculator", label: "Reward Calculator" },
+  { href: "/best-card", label: "Best Card" },
+  { href: "/spend-simulator", label: "Spend Simulator" },
+  { href: "/transfer-calculator", label: "Transfer Calculator" },
+  { href: "/mcc-lookup", label: "MCC Lookup" },
+  { href: "/mcp", label: "MCP for AI apps" },
+  { href: "/tools", label: "About the tools" },
+];
+
+// Straight to the visitor's region, so the footer never goes through a redirect
+const exploreLinks = (region) => [
+  { href: `/${region}/top-cards`, label: "Top cards" },
+  { href: `/${region}/howto`, label: "How-to guides" },
   { href: "/faq", label: "FAQs" },
   { href: "/support", label: "Support" },
 ];
@@ -94,42 +105,54 @@ const LEGAL_LINKS = [
   { href: "/security", label: "Security" },
 ];
 
-const columnHeadingSx = {
-  fontSize: "0.75rem",
-  fontWeight: 700,
-  letterSpacing: "0.08em",
-  textTransform: "uppercase",
-  color: "text.secondary",
-  mb: 1.5,
-};
+const APP_LINKS = [
+  { href: APP_STORE_URL, label: "App Store" },
+  { href: PLAY_STORE_URL, label: "Google Play" },
+];
 
 const linkSx = {
   width: "fit-content",
-  fontSize: "0.9375rem",
-  lineHeight: 1.5,
+  typography: "body2",
+  color: "text.secondary",
   textDecoration: "none",
   transition: "color 0.2s ease",
   "&:hover": { color: "primary.main" },
 };
 
 const buttonLinkSx = {
-  font: "inherit",
-  fontSize: "0.9375rem",
-  lineHeight: 1.5,
   p: 0,
   textAlign: "left",
   verticalAlign: "baseline",
 };
 
+/** A titled list of links. children: extra items after them. */
+const LinkColumn = ({ title, links, external = false, children }) => (
+  <m.nav variants={itemVariants} aria-label={title}>
+    <Typography variant="subtitle1" component="p" sx={{ mb: 1 }}>
+      {title}
+    </Typography>
+    <Stack spacing={1}>
+      {links.map(({ href, label }) => (
+        <Link
+          key={href}
+          component={external ? "a" : NextLink}
+          href={href}
+          sx={linkSx}
+          {...(external && { target: "_blank", rel: "noopener noreferrer" })}
+        >
+          {label}
+        </Link>
+      ))}
+      {children}
+    </Stack>
+  </m.nav>
+);
+
 function Footer() {
   const { user } = useAuth();
   const { region } = useRegion();
-  // Link straight to the guide for the visitor's region (India until it is known),
-  // so the footer never goes through the /howto redirect
-  const howtoRegion = REGIONS[region] ? region.toLowerCase() : "in";
-  const exploreLinks = EXPLORE_LINKS.map((link) =>
-    link.href === "/howto" ? { ...link, href: `/${howtoRegion}/howto` } : link
-  );
+  // India until the region is known
+  const regionPath = REGIONS[region] ? region.toLowerCase() : "in";
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   return (
@@ -157,9 +180,10 @@ function Footer() {
               display: "grid",
               gridTemplateColumns: {
                 xs: "1fr 1fr",
-                md: "minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr)",
+                sm: "repeat(4, minmax(0, 1fr))",
+                md: "minmax(0, 1.8fr) repeat(4, minmax(0, 1fr))",
               },
-              columnGap: { xs: 3, md: 6 },
+              columnGap: { xs: 3, md: 4 },
               rowGap: 4,
               pb: 4,
             }}
@@ -167,12 +191,9 @@ function Footer() {
             {/* Brand + social */}
             <Box sx={{ gridColumn: { xs: "1 / -1", md: "auto" } }}>
             <m.div variants={itemVariants}>
-              <Typography
-                component="p"
-                sx={{ fontWeight: 700, fontSize: "1.125rem", mb: 1 }}
-              >
-                ccreward
-              </Typography>
+              <Box sx={{ mb: 1 }}>
+                <BrandLogo component="p" />
+              </Box>
               <Typography
                 variant="body2"
                 sx={{ color: "text.secondary", maxWidth: 360, mb: 2 }}
@@ -208,56 +229,35 @@ function Footer() {
             </m.div>
             </Box>
 
-            <m.nav variants={itemVariants} aria-label="Explore">
-              <Typography component="p" sx={columnHeadingSx}>
-                Explore
-              </Typography>
-              <Stack spacing={1.25}>
-                {exploreLinks.map(({ href, label }) => (
-                  <Link key={href} href={href} color="inherit" sx={linkSx}>
-                    {label}
-                  </Link>
-                ))}
-                {user && (
-                  <Link
-                    component="button"
-                    type="button"
-                    color="inherit"
-                    onClick={() => setFeedbackOpen(true)}
-                    sx={{ ...linkSx, ...buttonLinkSx }}
-                  >
-                    Send feedback
-                  </Link>
-                )}
-              </Stack>
-            </m.nav>
-
-            <m.nav variants={itemVariants} aria-label="Legal">
-              <Typography component="p" sx={columnHeadingSx}>
-                Legal
-              </Typography>
-              <Stack spacing={1.25}>
-                {LEGAL_LINKS.map(({ href, label }) => (
-                  <Link key={href} href={href} color="inherit" sx={linkSx}>
-                    {label}
-                  </Link>
-                ))}
+            <LinkColumn title="Tools" links={TOOL_LINKS} />
+            <LinkColumn title="Explore" links={exploreLinks(regionPath)} />
+            <LinkColumn title="Legal" links={LEGAL_LINKS}>
+              <Link
+                component="button"
+                type="button"
+                onClick={() => {
+                  // Clears the stored analytics choice and reloads, so
+                  // the consent notice reappears for a fresh decision.
+                  resetAnalyticsConsent();
+                  window.location.reload();
+                }}
+                sx={{ ...linkSx, ...buttonLinkSx }}
+              >
+                Analytics choices
+              </Link>
+            </LinkColumn>
+            <LinkColumn title="Apps" links={APP_LINKS} external>
+              {user && (
                 <Link
                   component="button"
                   type="button"
-                  color="inherit"
-                  onClick={() => {
-                    // Clears the stored analytics choice and reloads, so
-                    // the consent notice reappears for a fresh decision.
-                    resetAnalyticsConsent();
-                    window.location.reload();
-                  }}
+                  onClick={() => setFeedbackOpen(true)}
                   sx={{ ...linkSx, ...buttonLinkSx }}
                 >
-                  Analytics choices
+                  Send feedback
                 </Link>
-              </Stack>
-            </m.nav>
+              )}
+            </LinkColumn>
           </Box>
 
           <Divider />
