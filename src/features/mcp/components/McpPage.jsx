@@ -8,6 +8,8 @@ import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
 import McpMarketing from "./McpMarketing";
 import McpDashboard from "./McpDashboard";
+import GetAppContent from "@/shared/components/layout/GetAppContent";
+import { usePhone } from "@/core/hooks/usePhone";
 
 const pageVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -20,6 +22,7 @@ const pageVariants = {
 
 function McpPage() {
   const { user, isAuthenticated, loading } = useAuth();
+  const phone = usePhone();
 
   return (
     <m.div variants={pageVariants} initial="hidden" animate="visible">
@@ -45,7 +48,7 @@ function McpPage() {
                 <CircularProgress aria-label="Loading" />
               </Box>
             ) : isAuthenticated() && user ? (
-              <McpDashboard />
+              phone ? <GetAppContent headingLevel="h2" /> : <McpDashboard key={user.uid} />
             ) : (
               <McpMarketing />
             )}

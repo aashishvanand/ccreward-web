@@ -52,6 +52,8 @@ import LimitReachedCard from "@/shared/components/ui/LimitReachedCard";
 import SignInGate from "@/shared/components/auth/SignInGate";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import { debounce, groupBy } from "@/core/utils/functions";
+import { calculationErrorMessage } from "@/core/utils/apiErrors";
+import CalculatingNote from "@/shared/components/ui/CalculatingNote";
 import { useRegion } from "@/core/providers/RegionContext";
 import { useAccountLeft } from "@/core/hooks/useAccountLeft";
 import { useNewMonth } from "@/core/hooks/useNewMonth";
@@ -176,6 +178,9 @@ const BestCardCalculator = () => {
   useAccountLeft(user?.uid, forgetAnswers);
   // "This month" answers no longer hold
   const checkNewMonth = useNewMonth(forgetAnswers);
+
+  // The calculation under way, for its Cancel button
+  const calculationRef = useRef(null);
 
   // The category code in the link, until it's looked up or the visitor picks their own
   const linkedMcc = useRef(null);
@@ -612,10 +617,12 @@ const BestCardCalculator = () => {
     setIsLoading(true);
     const isStale = startRequest();
     const startTime = performance.now();
+    const controller = new AbortController();
+    calculationRef.current = controller;
 
     try {
       const response = await trackAPICall(
-        () => calculateBestCard(calculationParams),
+        () => calculateBestCard(calculationParams, controller.signal),
         "calculate_best_card",
         {
           cards_count: cards.length,
@@ -624,7 +631,7 @@ const BestCardCalculator = () => {
         }
       );
 
-      if (isStale()) return;
+      if (isStale() || !response) return; // null: cancelled
 
       const calculationDuration = performance.now() - startTime;
 
@@ -732,7 +739,7 @@ const BestCardCalculator = () => {
     } else {
       setAlert({
         open: true,
-        message: "Error calculating best card. Please try again.",
+        message: calculationErrorMessage(error, "Error calculating best card. Please try again."),
         severity: "error",
       });
     }
@@ -1082,6 +1089,13 @@ const BestCardCalculator = () => {
                   </Button>
                 </Stack>
 
+              {isLoading && (
+                <CalculatingNote
+                  title="Finding your best card…"
+                  detail={`Checking your ${userCards.length} cards: ${spendSummary(currentParams, selectedMcc)}`}
+                  onCancel={() => calculationRef.current?.abort()}
+                />
+              )}
 
               {isCalculated && calculated && (
                 <Box>

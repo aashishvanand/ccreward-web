@@ -22,7 +22,6 @@ import CardComparisonTable from "@/features/card/components/CardComparisonTable"
 import { bankDisplayName } from "@/core/utils/bankNames";
 import TopCardsGrid from "../../top-cards/components/TopCardsGrid";
 import { useAuth } from "@/core/providers/AuthContext";
-import { blockedSignInMessage } from "@/core/utils/authErrors";
 import SignInDialog from "@/shared/components/auth/SignInDialog";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { m } from "framer-motion";
@@ -281,15 +280,7 @@ const BankPage = ({ bank, cards, comparison }) => {
         error_message: error.message,
         sign_in_duration: Math.round(signInDuration),
       });
-
-      // AuthProvider already shows why a blocked sign-in was refused
-      if (!blockedSignInMessage(error)) {
-        setAlert({
-          open: true,
-          message: "Failed to sign in. Please try again.",
-          severity: "error",
-        });
-      }
+      // AuthProvider shows why the sign-in failed
     }
   };
 

@@ -1,3 +1,5 @@
+import { SECURITY_CHECK_MESSAGE, isSecurityCheckCode } from '@/core/utils/apiErrors';
+
 /**
  * What to tell the user when adding a card fails (Figma: Cards / Add card / Couldn't add).
  * Never the server's own text. A 403 gets support details, with a code and time the
@@ -8,9 +10,10 @@ export const addCardErrorMessage = (error) => {
     const status = error?.response?.status ?? error?.status;
 
     if (status === 403) {
-        const code = error.response?.data?.code || 'FORBIDDEN';
+        const code = error.response?.data?.code || error.code || 'FORBIDDEN';
         const when = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-        return `This account can't add cards right now. If it keeps happening, email support@ccreward.app with the code ${code} and the time ${when}.`;
+        const reason = isSecurityCheckCode(code) ? SECURITY_CHECK_MESSAGE : "This account can't add cards right now.";
+        return `${reason} If it keeps happening, email support@ccreward.app with the code ${code} and the time ${when}.`;
     }
     if (status === 401) {
         return 'Your sign-in has ended. Please sign in again, then add the card.';

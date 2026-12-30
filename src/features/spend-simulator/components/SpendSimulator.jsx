@@ -1,5 +1,6 @@
 "use client";
 
+import { calculationErrorMessage } from "@/core/utils/apiErrors";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -123,7 +124,7 @@ function Planner({ user, region, candidates }) {
     } catch (err) {
       if (isStale()) return;
       if (err.limitReached) setLimitOpen(true);
-      else setError(err.message || "Something went wrong. Please try again.");
+      else setError(calculationErrorMessage(err, "Something went wrong. Please try again."));
     }
     setPlan(done.length > 0 ? { entries: done, ownKeys, candidates: suggestible, asked: Boolean(bracket), missing: entries.slice(done.length).map((e) => e.category.label) } : null);
     setProgress(null);

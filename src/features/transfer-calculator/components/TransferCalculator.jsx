@@ -32,6 +32,8 @@ import {
 } from "@mui/icons-material";
 import { useAuth } from "@/core/providers/AuthContext";
 import SignInButtons from "@/shared/components/auth/SignInButtons";
+import { calculationErrorMessage } from "@/core/utils/apiErrors";
+import CalculatingNote from "@/shared/components/ui/CalculatingNote";
 import { useRegion } from "@/core/providers/RegionContext";
 import { useRegionRequests } from "@/core/hooks/useRegionRequests";
 import { getUserCards } from "@/core/services/api";
@@ -121,6 +123,8 @@ const TransferCalculator = () => {
   const [isLoadingBanks, setIsLoadingBanks] = useState(false);
   const [isLoadingCards, setIsLoadingCards] = useState(false);
   const [isCalculating, setIsCalculating] = useState(false);
+  // The calculation under way, for its Cancel button
+  const calculationRef = useRef(null);
 
   // Result State
   const [calculationResult, setCalculationResult] = useState(null);
@@ -310,6 +314,8 @@ const TransferCalculator = () => {
     setIsCalculating(true);
     const isStale = startRequest();
     setCalculationResult(null);
+    const controller = new AbortController();
+    calculationRef.current = controller;
     trackButtonClick("calculate_transfers", {
       bank: selectedBank,
       card: selectedCard,
@@ -324,8 +330,8 @@ const TransferCalculator = () => {
         points: amount,
         // Also return other programs and partners reachable via another program
         include_indirect: true,
-      });
-      if (isStale()) return;
+      }, controller.signal);
+      if (isStale() || !result) return; // null: cancelled
       setCalculationResult(result);
       trackFormSubmission(true);
       trackConversion("transfer_calculation", amount);
@@ -337,14 +343,13 @@ const TransferCalculator = () => {
         setLimitOpen(true);
       } else if (error.response?.data?.code === "NO_TRANSFER_CURRENCY") {
         showAlert(
-          error.response.data.error ||
-            "The selected card does not have a transferable points currency.",
+          "The selected card does not have a transferable points currency.",
           "info"
         );
       } else {
         // Handle other errors
         showAlert(
-          error.message || "Error calculating transfers. Please try again.",
+          calculationErrorMessage(error, "Error calculating transfers. Please try again."),
           "error"
         );
       }
@@ -706,6 +711,13 @@ const TransferCalculator = () => {
                     Clear
                   </Button>
                 </Stack>
+                {isCalculating && (
+                  <CalculatingNote
+                    title="Finding transfer partners…"
+                    detail={`Checking ${selectedBank} ${selectedCard}`}
+                    onCancel={() => calculationRef.current?.abort()}
+                  />
+                )}
                 {!isAuthenticated() && (
                   <Alert severity="info" sx={{ "& .MuiAlert-message": { width: "100%" } }}>
                     Sign in to calculate transfer partners.

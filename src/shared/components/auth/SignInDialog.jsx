@@ -19,6 +19,7 @@ import { BlockedSignInContext } from './blockedSignIn';
  *
  * Composition rules:
  * - Pass `icon` to show a decorative icon above the message (e.g. <CreditCardIcon />)
+ * - Pass `onRetry` to show a "Try again" button, when `message` says the sign-in couldn't be checked
  * - Pass `onCancel` + `cancelLabel` to show a cancel button — omit both to hide it
  */
 const SignInDialog = ({
@@ -31,11 +32,12 @@ const SignInDialog = ({
   icon = null,
   cancelLabel = 'Cancel',
   onCancel,
+  onRetry,
   isLoading = false,
   PaperProps,
 }) => {
   const handleCancel = onCancel || onClose;
-  const { message: blockedMessage, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
+  const { message: blockedMessage, severity, clear: clearBlocked, trackDialog } = use(BlockedSignInContext);
 
   useEffect(() => (open ? trackDialog() : undefined), [open, trackDialog]);
 
@@ -57,8 +59,9 @@ const SignInDialog = ({
         <Typography sx={{ color: "text.secondary" }}>
           {message}
         </Typography>
+        {onRetry && <Button onClick={onRetry} sx={{ mt: 1 }}>Try again</Button>}
         {blockedMessage && (
-          <Alert severity="error" onClose={clearBlocked} sx={{ mt: 2, textAlign: 'left' }}>
+          <Alert severity={severity} onClose={clearBlocked} sx={{ mt: 2, textAlign: 'left' }}>
             {blockedMessage}
           </Alert>
         )}

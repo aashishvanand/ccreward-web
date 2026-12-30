@@ -56,6 +56,8 @@ import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
 import { TELEGRAM_BOT_LOGIN_URL } from "@/core/utils/telegramBot";
 import { useTelegramBot } from "@/shared/components/connectedApps/useTelegramBot";
 import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
+import DeleteAccountDialog from "@/shared/components/auth/DeleteAccountDialog";
+import AppBanner from "./AppBanner";
 import CardSearch from "./CardSearch";
 import RegionSelector from "./RegionSelector";
 
@@ -128,7 +130,7 @@ function Header() {
   const hideNavigation = false;
   const { mode, resolvedMode, toggleTheme } = useAppTheme();
   const { region } = useRegion();
-  const { user, logout, deleteAccount, isAuthenticated, signInWithGoogle, signInWithApple } = useAuth();
+  const { user, logout, isAuthenticated, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
   const pathname = usePathname() || "/";
   const theme = useTheme();
@@ -149,6 +151,7 @@ function Header() {
   const [cardCount, setCardCount] = useState(0);
   const telegramBot = useTelegramBot(user?.uid, Boolean(anchorEl || mobileAnchorEl));
   const [botToDisconnect, setBotToDisconnect] = useState(null); // { uid, grants }
+  const [accountToDelete, setAccountToDelete] = useState(null); // uid
   const [botDisconnected, setBotDisconnected] = useState(false);
 
   // Theme cycle: light → dark → system. Labels and icons describe the next mode.
@@ -227,16 +230,8 @@ function Header() {
     handleMobileMenuClose();
   };
 
-  const handleDeleteAccount = async () => {
-    if (window.confirm("Are you sure you want to delete your account? This action cannot be undone.")) {
-      try {
-        await deleteAccount();
-        setCardCount(0);
-        router.push("/");
-      } catch (error) {
-        console.error("Delete account error:", error);
-      }
-    }
+  const handleDeleteAccount = () => {
+    setAccountToDelete(user.uid);
     handleMenuClose();
     handleMobileMenuClose();
   };
@@ -838,6 +833,7 @@ function Header() {
           {isMobile && renderMobileMenu()}
         </Toolbar>
       </AppBar>
+      <AppBanner />
       {/* Closes if another tab switches account: these grants belong to the one that opened it */}
       {botToDisconnect && botToDisconnect.uid === user?.uid && (
         <DisconnectAppDialog
@@ -847,6 +843,17 @@ function Header() {
           onDisconnected={() => setBotDisconnected(true)}
         />
       )}
+      {/* Closes if another tab switches account: the confirmation is for the one that opened it */}
+      <DeleteAccountDialog
+        uid={accountToDelete}
+        open={Boolean(accountToDelete) && accountToDelete === user?.uid}
+        onClose={() => setAccountToDelete(null)}
+        onDeleted={() => {
+          setAccountToDelete(null);
+          setCardCount(0);
+          router.push("/");
+        }}
+      />
       <Snackbar
         open={botDisconnected}
         autoHideDuration={4000}
@@ -859,9 +866,10 @@ function Header() {
 
 /**
  * Minimal header variant — logo + theme toggle only, no navigation.
+ * showRegion adds the country selector.
  * Use on pages that direct mobile users to the app (e.g. mobile landing).
  */
-export function MinimalHeader() {
+export function MinimalHeader({ showRegion = false }) {
   const { mode, resolvedMode, toggleTheme } = useAppTheme();
   const { region } = useRegion();
   const nextTheme = { light: "dark", dark: "system", system: "light" }[mode] || "dark";
@@ -913,6 +921,7 @@ export function MinimalHeader() {
             </Box>
           </m.div>
           <Box sx={{ flexGrow: 1 }} />
+          {showRegion && <RegionSelector />}
           <Tooltip title={`Switch to ${nextThemeLabel}`} arrow>
             <IconButton
               onClick={toggleTheme}

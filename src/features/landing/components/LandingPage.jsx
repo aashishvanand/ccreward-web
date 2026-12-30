@@ -10,7 +10,6 @@ import { useAuth } from "@/core/providers/AuthContext";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { getUserCardsShared } from "@/core/services/userCards";
-import { blockedSignInMessage } from "@/core/utils/authErrors";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { heroCandidates, HERO_CARD_COUNT } from "../heroCards";
 import { REGION_CODES } from "@/core/config/regions";
@@ -403,30 +402,9 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
 
       console.error("Error signing in:", error);
 
+      // AuthProvider shows why the sign-in failed
       if (error.code === "auth/popup-closed-by-user") {
         trackEvent("sign_in_cancelled", { method: signInMethodName });
-        setAlert({ open: false, message: "", severity: "info" });
-      } else if (error.code === "auth/cancelled-popup-request") {
-        setAlert({
-          open: true,
-          message:
-            "Another sign-in window is already open. Please close it and try again.",
-          severity: "warning",
-        });
-      } else if (error.code === "auth/popup-blocked") {
-        setAlert({
-          open: true,
-          message:
-            "Pop-up was blocked by your browser. Please enable pop-ups and try again.",
-          severity: "warning",
-        });
-      } else if (!blockedSignInMessage(error)) {
-        // AuthProvider already shows why a blocked sign-in was refused
-        setAlert({
-          open: true,
-          message: "Failed to sign in. Please try again.",
-          severity: "error",
-        });
       }
     } finally {
       setIsLoading(false);
