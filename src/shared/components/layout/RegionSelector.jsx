@@ -10,7 +10,7 @@ import {
   Tooltip,
   CircularProgress,
 } from "@mui/material";
-import { Public as PublicIcon } from "@mui/icons-material";
+import { ArrowDropDown as ArrowDropDownIcon, Public as PublicIcon } from "@mui/icons-material";
 import { useRegion, REGIONS } from "@/core/providers/RegionContext";
 import { REGION_CONFIG } from "@/core/config/regions";
 
@@ -88,15 +88,21 @@ const RegionSelector = () => {
             display: "flex",
             alignItems: "center",
             gap: 0.5,
+            pl: 1,
+            pr: 0.25,
+            py: 0.5,
+            border: 1,
+            // Figma's input border, from the theme so it also shows in dark mode
+            borderColor: (theme) => `rgba(${theme.vars.palette.common.onBackgroundChannel} / 0.23)`,
+            borderRadius: 5,
           }}
         >
-          <PublicIcon />
-          <Typography
-            variant="caption"
-            sx={{ display: { xs: "none", sm: "inline" } }}
-          >
-            {region} {/* ✅ USE CONTEXT REGION DIRECTLY */}
+          {/* A globe, not the flag: Windows shows flag emoji as letters ("IN IN") */}
+          <PublicIcon sx={{ fontSize: 18, color: "text.secondary" }} />
+          <Typography component="span" variant="subtitle2" sx={{ display: { xs: "none", sm: "inline" } }}>
+            {region}
           </Typography>
+          <ArrowDropDownIcon sx={{ fontSize: 18, color: "text.secondary" }} />
         </IconButton>
       </Tooltip>
       
