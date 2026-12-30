@@ -181,8 +181,7 @@ const TransferRouteFinder = () => {
   const [targetPoints, setTargetPoints] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [result, setResult] = useState(null);
-  const [error, setError] = useState("");
-  const [support, setSupport] = useState(null);
+  const [error, setError] = useState(null); // { message, support }
 
   const [view, setView] = useState("all"); // "all" | "mine"
   const [myCards, setMyCards] = useState(null); // null until loaded
@@ -211,7 +210,7 @@ const TransferRouteFinder = () => {
         if (!cancelled) setPrograms(Array.isArray(list) ? list.filter((program) => program.reachable) : []);
       })
       .catch(() => {
-        if (!cancelled) setError("Could not load transfer programs. Please try again.");
+        if (!cancelled) setError({ message: "Could not load transfer programs. Please try again." });
       })
       .finally(() => {
         if (!cancelled) setIsLoadingPrograms(false);
@@ -261,7 +260,7 @@ const TransferRouteFinder = () => {
     searchId.current += 1;
     const thisSearch = searchId.current;
     const isStale = () => isOtherRegion() || searchId.current !== thisSearch;
-    setError("");
+    setError(null);
     setResult(null);
     trackButtonClick("find_transfer_routes", { target: target.name, region, view });
     const search = (data) => findTransferRoutes(data, region.toLowerCase());
@@ -287,8 +286,10 @@ const TransferRouteFinder = () => {
       if (isStale()) return;
       if (err.limitReached || err.response?.data?.code === "FEATURE_LIMIT_EXCEEDED") setLimitOpen(true);
       else {
-        setError(calculationErrorMessage(err, "Could not find transfer routes. Please try again."));
-        setSupport(calculationSupport(err));
+        setError({
+          message: calculationErrorMessage(err, "Could not find transfer routes. Please try again."),
+          support: calculationSupport(err),
+        });
       }
     } finally {
       if (!isStale()) setIsSearching(false);
@@ -321,7 +322,7 @@ const TransferRouteFinder = () => {
               onChange={(_, next) => {
                 if (!next) return;
                 setView(next);
-                setError("");
+                setError(null);
                 clearResult();
               }}
               aria-label="Cards to search"
@@ -409,11 +410,11 @@ const TransferRouteFinder = () => {
         {error && (
           <Alert
             severity="error"
-            action={support && (
-              <SupportAction subject="Transfer routes problem" details={support} onClose={() => setError("")} />
+            action={error.support && (
+              <SupportAction subject="Transfer routes problem" details={error.support} onClose={() => setError(null)} />
             )}
           >
-            {error}
+            {error.message}
           </Alert>
         )}
         {isSearching && !result && <RowsSkeleton label="Finding transfer routes" />}
