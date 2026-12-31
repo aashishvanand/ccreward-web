@@ -2,7 +2,7 @@
 import { firebaseApp } from '@/firebase';
 import { getSafeReferrer, stripUrlQuery } from '@/core/utils/safeUrl';
 import { runAfterYield } from '@/core/utils/scheduler';
-import { isAnalyticsDenied, onAnalyticsConsentChange } from './consent';
+import { isAnalyticsAllowed, onAnalyticsConsentChange } from './consent';
 
 let analytics = null;
 let firebasePerformance = null;
@@ -33,17 +33,17 @@ const initializeAnalytics = () => {
 };
 
 const runInitializeAnalytics = async () => {
-    // Consent gate (opt-out): a stored 'denied' skips analytics and
-    // performance monitoring entirely, so neither loads or reports.
-    if (isAnalyticsDenied()) return false;
+    // Consent gate (opt-in): until the visitor accepts, neither analytics nor
+    // performance monitoring loads or reports.
+    if (!isAnalyticsAllowed()) return false;
 
     try {
         // Dynamic imports
         const { getAnalytics, logEvent, setUserId, setUserProperties } = await import('firebase/analytics');
         const { getPerformance, trace } = await import('firebase/performance');
 
-        // The visitor may have declined while the SDKs were loading
-        if (isAnalyticsDenied()) return false;
+        // The visitor may have changed their choice while the SDKs were loading
+        if (!isAnalyticsAllowed()) return false;
 
         // Store functions for later use
         logEventFn = logEvent;
@@ -61,7 +61,7 @@ const runInitializeAnalytics = async () => {
             // The GA disable flag doesn't cover Firebase Performance: a decline on this page
             // has to switch off its automatic and custom traces too.
             onAnalyticsConsentChange(({ detail }) => {
-                const allowed = detail !== 'denied';
+                const allowed = detail === 'granted';
                 firebasePerformance.instrumentationEnabled = allowed;
                 firebasePerformance.dataCollectionEnabled = allowed;
             });
@@ -117,7 +117,7 @@ function generateSecureRandomString(length = 9) {
 const logAnalyticsEvent = (eventName, eventParams = {}) => {
     // Only run on client-side. The consent check also covers a mid-session
     // decline, when analytics were initialized before the visitor said no.
-    if (!analytics || typeof window === 'undefined' || !isInitialized || isAnalyticsDenied()) {
+    if (!analytics || typeof window === 'undefined' || !isInitialized || !isAnalyticsAllowed()) {
 
         return;
     }

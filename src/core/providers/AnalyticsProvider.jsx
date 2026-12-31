@@ -17,7 +17,7 @@ import { useAuth } from "./AuthContext";
 import { usePathname } from "next/navigation";
 import { getSafePageUrl, getSafeReferrer } from "../utils/safeUrl";
 import { whenIdle } from "@/core/utils/scheduler";
-import { isAnalyticsDenied } from "../services/consent";
+import { isAnalyticsAllowed, onAnalyticsConsentChange } from "../services/consent";
 
 // Point gtag at a URL without query string or fragment, so email-link codes and
 // checkout ids never reach analytics. Applies to every later event.
@@ -29,77 +29,75 @@ const setSafePageLocation = () => {
   });
 };
 
+// Set up gtag for Firebase Analytics. Runs once, and only after the visitor accepted.
+const setupGtag = () => {
+  if (window.gtagInitialized) return;
+  window.gtagInitialized = true;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function gtag() {
+    window.dataLayer.push(arguments);
+  };
+  window.gtag("js", new Date());
+  setSafePageLocation();
+
+  const measurementId = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
+  if (!measurementId) return;
+  window.gtag("config", measurementId, {
+    page_path: window.location.pathname,
+    page_location: getSafePageUrl(),
+    send_page_view: false, // We'll handle page views manually
+    custom_map: {
+      custom_error: "error_name",
+      custom_user_id: "user_id",
+      custom_session_id: "session_id",
+    },
+  });
+
+  // Enhanced error tracking
+  window.gtag("config", measurementId, {
+    transport_type: "beacon",
+    anonymize_ip: true,
+  });
+};
+
+// Google Analytics and Firebase Performance. Resolves to false without loading
+// anything until the visitor has accepted analytics (see core/services/consent.js).
+const startAnalytics = async () => {
+  if (!isAnalyticsAllowed()) return false;
+  setupGtag();
+  try {
+    // Firebase Analytics injects gtag.js itself (no separate <Script>), so
+    // loading it here in idle time keeps it off the critical path.
+    const { isSupported } = await import("firebase/analytics");
+    if (!(await isSupported())) return false;
+  } catch (e) {
+    console.warn("Firebase analytics import failed", e);
+    return false;
+  }
+  // Idempotent: calls getAnalytics(), sets up web-vitals and network observers once.
+  return initializeAnalytics();
+};
+
 // whenIdle now lives in core/utils/scheduler.js and is shared with AuthContext.
 
 export function AnalyticsProvider({ children }) {
   const initialized = useRef(false);
+  // Crash reporting and Turnstile are set up (these don't depend on the analytics choice)
   const [analyticsReady, setAnalyticsReady] = useState(false);
+  // The visitor accepted and Google Analytics is running
+  const [measuring, setMeasuring] = useState(false);
   const { user } = useAuth();
   const pathname = usePathname();
   const currentPath = useRef("");
-
-  // Initialize gtag early for Firebase Analytics
-  useEffect(() => {
-    if (typeof window !== "undefined" && !window.gtagInitialized) {
-      const measurementId = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
-
-      if (isAnalyticsDenied() && measurementId) {
-        // The visitor declined analytics: set the GA4 disable flag and set
-        // up nothing. initializeAnalytics() also refuses to load gtag.js.
-        window.gtagInitialized = true;
-        window[`ga-disable-${measurementId}`] = true;
-        return;
-      }
-
-      window.gtagInitialized = true;
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = function gtag() {
-        window.dataLayer.push(arguments);
-      };
-      window.gtag("js", new Date());
-      setSafePageLocation();
-
-      if (measurementId) {
-        window.gtag("config", measurementId, {
-          page_path: window.location.pathname,
-          page_location: getSafePageUrl(),
-          send_page_view: false, // We'll handle page views manually
-          custom_map: {
-            custom_error: "error_name",
-            custom_user_id: "user_id",
-            custom_session_id: "session_id",
-          },
-        });
-
-        // Enhanced error tracking
-        window.gtag("config", measurementId, {
-          transport_type: "beacon",
-          anonymize_ip: true,
-        });
-      }
-    }
-  }, []);
+  const loggedPath = useRef("");
 
   // Initialize analytics services
   useEffect(() => {
     const initializeAllAnalytics = async () => {
       if (!initialized.current && typeof window !== "undefined") {
         try {
-          // Firebase Analytics injects gtag.js itself (no separate <Script>), so
-          // loading it here in idle time keeps it off the critical path.
-          let firebaseAnalyticsReady = false;
-          try {
-            const { isSupported } = await import("firebase/analytics");
-            firebaseAnalyticsReady = await isSupported();
-          } catch (e) {
-            console.warn("Firebase analytics import failed", e);
-          }
-
-          // Single entry point: initializeAnalytics() is idempotent and calls
-          // getAnalytics(), sets up web-vitals and network observers once.
-          const enhancedAnalyticsReady = firebaseAnalyticsReady
-            ? await initializeAnalytics()
-            : false;
+          const measuringNow = await startAnalytics();
+          if (measuringNow) setMeasuring(true);
 
           // Initialize Crashlytics-like error reporting
           const crashlyticsReady = await initializeCrashlytics();
@@ -114,8 +112,7 @@ export function AnalyticsProvider({ children }) {
 
           // Log initial breadcrumb
           logBreadcrumb("Analytics services initialized", "info", {
-            firebase_analytics: firebaseAnalyticsReady,
-            enhanced_analytics: enhancedAnalyticsReady,
+            firebase_analytics: measuringNow,
             crashlytics: crashlyticsReady,
           });
 
@@ -139,18 +136,33 @@ export function AnalyticsProvider({ children }) {
     return whenIdle(initializeAllAnalytics);
   }, []);
 
+  // Accepting in the consent banner starts analytics on this page, without a reload;
+  // declining or withdrawing consent (also in another tab) ends it
+  useEffect(() => onAnalyticsConsentChange(async ({ detail }) => {
+    if (detail !== "granted") {
+      setMeasuring(false);
+      return;
+    }
+    const started = await startAnalytics();
+    // The choice may have changed again while the SDKs were loading
+    setMeasuring(started && isAnalyticsAllowed());
+  }), []);
+
+  // Tell analytics who is signed in, also when they accept after signing in
+  useEffect(() => {
+    if (!measuring || !user) return;
+    setUserAnalytics(user.uid, {
+      signupMethod: "google",
+      emailVerified: user.emailVerified || false,
+      creationTime: user.metadata?.creationTime,
+      lastSignInTime: user.metadata?.lastSignInTime,
+    });
+  }, [user, measuring]);
+
   // Track user authentication changes
   useEffect(() => {
     if (analyticsReady && user && initialized.current) {
       try {
-        // Set user ID for analytics
-        setUserAnalytics(user.uid, {
-          signupMethod: "google",
-          emailVerified: user.emailVerified || false,
-          creationTime: user.metadata?.creationTime,
-          lastSignInTime: user.metadata?.lastSignInTime,
-        });
-
         // Set user ID for crashlytics
         setCrashlyticsUserId(user.uid);
 
@@ -165,18 +177,27 @@ export function AnalyticsProvider({ children }) {
     }
   }, [user, analyticsReady]);
 
-  // Track page views: initial load and every client-side navigation
+  // Track page views: the page they accepted on (or loaded) and every client-side navigation
+  useEffect(() => {
+    if (!measuring) return;
+    const newPath = window.location.pathname;
+    const previousPath = loggedPath.current;
+    if (newPath === previousPath) return;
+    loggedPath.current = newPath;
+
+    setSafePageLocation();
+    logPageView(newPath, previousPath
+      ? { previous_page: previousPath, navigation_type: "route_change" }
+      : { navigation_type: "initial_load" });
+  }, [measuring, pathname]);
+
+  // Navigation breadcrumbs for crash reports
   useEffect(() => {
     if (!analyticsReady || typeof window === "undefined") return;
     const newPath = window.location.pathname;
     const previousPath = currentPath.current;
     if (newPath === previousPath) return;
     currentPath.current = newPath;
-
-    setSafePageLocation();
-    logPageView(newPath, previousPath
-      ? { previous_page: previousPath, navigation_type: "route_change" }
-      : { navigation_type: "initial_load" });
 
     if (previousPath) {
       logBreadcrumb(`Navigated to ${newPath}`, "navigation", {

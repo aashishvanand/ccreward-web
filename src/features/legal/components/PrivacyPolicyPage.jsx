@@ -127,7 +127,7 @@ const PrivacyPolicyPage = () => {
             Privacy Policy
           </Typography>
           <Typography variant="subtitle1" gutterBottom sx={{ mb: 4, color: 'text.secondary' }}>
-            Last Updated: December 27, 2026
+            Last Updated: December 31, 2026
           </Typography>
           <Typography 
             variant="body1" 
@@ -187,13 +187,13 @@ const PrivacyPolicyPage = () => {
                 bots and abuse, and keep request logs (see section 4). We may
                 also collect pages visited, time spent on pages, coarse device
                 type (phone, tablet or desktop) and diagnostic data (such as
-                timing and error summaries) to improve performance. The first
-                time you visit, a small notice lets you decline these
-                analytics and measurement tools (Google Analytics,
-                Firebase Performance Monitoring and Microsoft Clarity);
-                declining stops them from loading, and
-                the &ldquo;Analytics choices&rdquo; link in the footer lets
-                you change your decision at any time. Crash and error
+                timing and error summaries) to improve performance. On our
+                website, analytics and measurement tools (Google Analytics,
+                Firebase Performance Monitoring and Microsoft Clarity) load
+                only if you accept them in the notice shown when you first
+                visit. If you decline or make no choice, they stay off. The
+                &ldquo;Analytics choices&rdquo; link in the footer lets you
+                withdraw your consent or change your decision at any time. Crash and error
                 reports (Firebase Crashlytics) are separate: they include a
                 random session ID and may include a random ID for this
                 browser&apos;s installation of our site, but not your account

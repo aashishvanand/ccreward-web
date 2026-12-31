@@ -136,19 +136,4 @@ export const getFirebaseAuth = () => {
 export const db = null;
 export const firebaseApp = app;
 
-// Initialize Analytics only on client side
-export const initializeFirebaseAnalytics = async () => {
-    if (typeof window !== 'undefined') {
-        try {
-            const { getAnalytics, isSupported } = await import('firebase/analytics');
-            if (await isSupported()) {
-                return getAnalytics(app);
-            }
-        } catch (e) {
-            console.warn("Analytics import failed", e);
-        }
-    }
-    return null;
-};
-
 export default app;
