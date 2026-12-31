@@ -3,7 +3,7 @@
 // src/features/landing/components/LandingPage.jsx - Enhanced with Analytics (FIXED)
 // This component manages the main landing page including all sections, 
 // analytics tracking, user authentication state, and responsive behavior
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Box, Alert } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
@@ -70,6 +70,9 @@ const pageVariants = {
 // (LCP stability) and rotates the pick on later loads in the same session.
 const HERO_ROTATION_KEY = "heroCardsRotated";
 
+// The device_type for every event here. Tablets first: detectDevice() calls them mobile too.
+const deviceTypeOf = ({ isTablet, isMobile }) => (isTablet ? "tablet" : isMobile ? "mobile" : "desktop");
+
 // Main LandingPage component that orchestrates all sections and tracking
 const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverHeroCards }) => {
   const router = useRouter();
@@ -82,6 +85,12 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
   } = useAuth();
   const theme = useTheme();
   const phone = usePhone();
+  // usePhone() is null while hydrating, on phones too. Wait for the real answer before loading
+  // One Tap or counting a view, or phones would fetch Google's script and count as desktop.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const { region } = useRegion();
   // On /in and /sg the URL decides which bank and category links to show, so the server HTML
   // matches the page (the context region is still null while rendering on the server)
@@ -181,11 +190,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
   useEffect(() => {
     trackFeatureUsage("landing_page_visit", {
       region,
-      device_type: deviceInfo.isMobile
-        ? "mobile"
-        : deviceInfo.isTablet
-        ? "tablet"
-        : "desktop",
+      device_type: deviceTypeOf(deviceInfo),
       is_authenticated: isAuthenticated(),
     });
 
@@ -226,7 +231,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
       trackEvent("viewport_changed", {
         new_width: typeof window !== "undefined" ? window.innerWidth : 0,
         new_height: typeof window !== "undefined" ? window.innerHeight : 0,
-        device_type: updatedDeviceInfo.isMobile ? "mobile" : "desktop",
+        device_type: deviceTypeOf(updatedDeviceInfo),
       });
     }, 150);
 
@@ -351,7 +356,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
     trackButtonClick("sign_in_attempt", {
       method: signInMethodName,
       location: "hero_section",
-      device_type: deviceInfo.isMobile ? "mobile" : "desktop",
+      device_type: deviceTypeOf(deviceInfo),
     });
 
     trackJourneyStep("sign_in_initiated", {
@@ -466,7 +471,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
               trackEvent("section_viewed", {
                 section_name: sectionName,
                 visibility_ratio: entry.intersectionRatio,
-                device_type: deviceInfo.isMobile ? "mobile" : "desktop",
+                device_type: deviceTypeOf(deviceInfo),
               });
 
               trackCustomEngagement("section_engagement", {
@@ -498,6 +503,8 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
     alert,
     setAlert,
     phone,
+    mounted,
+    deviceInfo,
     region,
     sectionRegion,
     browse,
@@ -516,7 +523,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
       <Box
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
-        {!phone && <GoogleOneTap />}
+        {mounted && !phone && <GoogleOneTap />}
         <LandingView
           {...commonProps}
           cardImages={cardImages}
@@ -555,6 +562,8 @@ const LandingView = ({
   alert,
   setAlert,
   phone,
+  mounted,
+  deviceInfo,
   region,
   trackButtonClick,
   trackFeatureUsage,
@@ -565,19 +574,23 @@ const LandingView = ({
     trackButtonClick("cta_get_started", {
       location: "call_to_action_section",
       is_authenticated: isAuthenticated,
-      device_type: phone ? "mobile" : "desktop",
+      device_type: deviceTypeOf(deviceInfo),
     });
 
     handleSignIn(signInWithGoogle);
   };
 
+  // Once per visit, when the region is known. Without the ref, a region change or a sign-in counts again.
+  const viewTracked = useRef(false);
   useEffect(() => {
+    if (!mounted || !region || viewTracked.current) return;
+    viewTracked.current = true;
     trackFeatureUsage(phone ? "mobile_view_loaded" : "desktop_view_loaded", {
       screen_width: typeof window !== "undefined" ? window.innerWidth : 0,
       screen_height: typeof window !== "undefined" ? window.innerHeight : 0,
       region,
     });
-  }, [phone, region, trackFeatureUsage]);
+  }, [mounted, phone, region, trackFeatureUsage]);
 
   return (
     <Box
