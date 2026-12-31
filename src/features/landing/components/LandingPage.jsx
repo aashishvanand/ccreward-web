@@ -4,17 +4,18 @@
 // This component manages the main landing page including all sections, 
 // analytics tracking, user authentication state, and responsive behavior
 import { useState, useEffect, useMemo } from "react";
-import { Box, Alert, Container, Typography } from "@mui/material";
+import { Box, Alert } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { getUserCardsShared } from "@/core/services/userCards";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
+import { usePhone } from "@/core/hooks/usePhone";
 import { heroCandidates, HERO_CARD_COUNT } from "../heroCards";
 import { REGION_CODES } from "@/core/config/regions";
 import { useRegion } from "@/core/providers/RegionContext";
-import Header, { MinimalHeader } from "@/shared/components/layout/Header";
+import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import HeroSection from "./HeroSection";
 import BrowseCategoriesSection from "./sections/BrowseCategoriesSection";
@@ -24,7 +25,6 @@ import CallToActionSection from "./sections/CallToActionSection";
 import AppStoreSection from "./sections/AppStoreSection";
 import AiAppsSection from "./sections/AiAppsSection";
 import TestimonialsSection from "./sections/TestimonialsSection";
-import MobileAppPromotion from "./MobileAppPromotion";
 import { tweets } from "@/shared/constants/testimonials";
 import { detectDevice } from "@/core/utils/deviceUtils";
 import TopSearchs from "./sections/TopSearchs";
@@ -81,6 +81,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
     loading,
   } = useAuth();
   const theme = useTheme();
+  const phone = usePhone();
   const { region } = useRegion();
   // On /in and /sg the URL decides which bank and category links to show, so the server HTML
   // matches the page (the context region is still null while rendering on the server)
@@ -279,7 +280,8 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
     const authenticated = isAuthenticated();
     // A check for the previous region must not redirect or count as this region's
     let cancelled = false;
-    if (!loading && authenticated && user?.uid && region && !hasCheckedCards) {
+    // Not on phones: My Cards only shows "Get the app" there, and this page should stay open
+    if (!phone && !loading && authenticated && user?.uid && region && !hasCheckedCards) {
       trackJourneyStep("checking_user_cards", {
         is_new_user:
           user.metadata?.creationTime === user.metadata?.lastSignInTime,
@@ -327,6 +329,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
       cancelled = true;
     };
   }, [
+    phone,
     loading,
     isAuthenticated,
     user?.uid,
@@ -483,10 +486,6 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
     return () => observer.disconnect();
   }, [trackEvent, trackCustomEngagement, deviceInfo]);
 
-  const isMobileDevice = Boolean(
-    deviceInfo?.isMobile || deviceInfo?.isAndroid || deviceInfo?.isIOS
-  );
-
   const commonProps = {
     cardStats,
     pageRegion,
@@ -498,14 +497,13 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
     theme,
     alert,
     setAlert,
-    deviceInfo,
+    phone,
     region,
     sectionRegion,
     browse,
     // Add analytics tracking functions
     trackButtonClick,
     trackFeatureUsage,
-    trackEvent,
   };
 
   return (
@@ -518,232 +516,25 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
       <Box
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
-        {!isMobileDevice ? <GoogleOneTap /> : null}
-        {isMobileDevice ? (
-          <MobileView {...commonProps} />
-        ) : (
-          <DesktopView
-            {...commonProps}
-            cardImages={cardImages}
-            isTablet={isTablet}
-            isLargeScreen={isLargeScreen}
-            handleSignIn={handleSignIn}
-            isLoading={isLoading}
-            isAuthenticated={isAuthenticated()}
-            signInWithGoogle={signInWithGoogle}
-            signInWithApple={signInWithApple}
-          />
-        )}
+        {!phone && <GoogleOneTap />}
+        <LandingView
+          {...commonProps}
+          cardImages={cardImages}
+          isTablet={isTablet}
+          isLargeScreen={isLargeScreen}
+          handleSignIn={handleSignIn}
+          isLoading={isLoading}
+          isAuthenticated={isAuthenticated()}
+          signInWithGoogle={signInWithGoogle}
+          signInWithApple={signInWithApple}
+        />
       </Box>
     </m.div>
   );
 };
 
-// Enhanced Mobile View with analytics
-const MobileView = ({
-  sectionRegion,
-  pageRegion,
-  browse,
-  cardStats,
-  deviceInfo,
-  visibleTweets,
-  handlePrevPage,
-  handleNextPage,
-  isMobile,
-  theme,
-  alert,
-  setAlert,
-  region,
-  trackButtonClick,
-  trackFeatureUsage,
-  trackEvent,
-  carouselProps,
-}) => {
-  // Track mobile app promotion interaction
-  const handleAppStoreClick = (store) => {
-    trackButtonClick(`app_store_${store}`, {
-      source: "mobile_promotion",
-      device_type: "mobile",
-      region,
-    });
-
-    trackEvent("app_store_click", { store, source: "mobile_promotion" });
-  };
-
-  useEffect(() => {
-    trackFeatureUsage("mobile_view_loaded", {
-      device_info: deviceInfo,
-      region,
-    });
-  }, [deviceInfo, region, trackFeatureUsage]);
-
-  if (!deviceInfo) {
-    return null;
-  }
-
-  return (
-    <Box
-      sx={{
-        display: "flex",
-        flexDirection: "column",
-        minHeight: "100vh",
-        position: "relative",
-      }}
-    >
-      <Box sx={{ position: "relative", zIndex: 10 }}>
-        <MinimalHeader />
-        <Box
-          component="main" id="main"
-          sx={{
-            flexGrow: 1,
-            bgcolor: "background.default",
-            "&": (theme) => ({
-              background: `radial-gradient(circle at 50% 0%, rgba(${theme.vars.palette.primary.lightChannel} / 0.082) 0%, transparent 50%), ${theme.vars.palette.background.default}`,
-              ...theme.applyStyles("dark", {
-                background: `radial-gradient(circle at 50% 0%, rgba(${theme.vars.palette.primary.darkChannel} / 0.125) 0%, transparent 50%), ${theme.vars.palette.background.default}`,
-              }),
-            }),
-            backdropFilter: "blur(2px)",
-          }}
-        >
-          <Container maxWidth="lg" sx={{ pt: { xs: 6, sm: 8 }, pb: 4 }}>
-            <Typography
-              variant="h1"
-              align="center"
-              sx={{
-                fontSize: { xs: "2.5rem", sm: "3.5rem" },
-                fontWeight: 800,
-                mb: 2,
-                lineHeight: 1.1,
-                "&": (theme) => ({
-                  backgroundImage: `linear-gradient(90deg, ${theme.vars.palette.primary.main} 0%, ${theme.vars.palette.secondary.main} 100%)`,
-                  ...theme.applyStyles("dark", {
-                    backgroundImage: `linear-gradient(90deg, ${theme.vars.palette.primary.light} 0%, ${theme.vars.palette.secondary.light} 100%)`,
-                  }),
-                }),
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                letterSpacing: "-0.02em",
-              }}
-            >
-              Get the ccreward App
-            </Typography>
-            <Typography
-              variant="h5"
-              align="center"
-              sx={{
-                fontSize: { xs: "1.125rem", sm: "1.25rem" },
-                color: "text.secondary",
-                maxWidth: "600px",
-                mx: "auto",
-                mb: 4,
-                lineHeight: 1.5,
-              }}
-            >
-              Download our app for the best credit card rewards experience.
-              Maximize your benefits on the go.
-            </Typography>
-          </Container>
-
-          <Box component="section" data-section="mobile-promotion">
-            <MobileAppPromotion
-              isAndroid={Boolean(deviceInfo.isAndroid)}
-              onAppStoreClick={handleAppStoreClick}
-            />
-          </Box>
-
-          {/* Bands alternate paper/default after the app promo and end on
-              default, so the paper footer stays distinct. Categories +
-              trending share one band so the alternation holds when trending
-              renders nothing. */}
-          <Box
-            component="section"
-            data-section="ai-apps"
-            sx={{ bgcolor: "background.paper" }}
-          >
-            <AiAppsSection />
-          </Box>
-
-          <Box
-            component="section"
-            data-section="features"
-            sx={{ bgcolor: "background.default" }}
-          >
-            <FeaturesSection />
-          </Box>
-
-          <Box
-            component="section"
-            data-section="stats"
-            sx={{ bgcolor: "background.paper" }}
-          >
-            <StatsSection cardStats={cardStats} pageRegion={pageRegion} />
-          </Box>
-
-          <Box
-            component="section"
-            data-section="banks"
-            sx={{ bgcolor: "background.default" }}
-          >
-            <BankSection
-              region={sectionRegion}
-              banksWithoutLogo={browse?.[sectionRegion]?.banksWithoutLogo}
-            />
-          </Box>
-
-          <Box sx={{ bgcolor: "background.paper" }}>
-            <Box component="section" data-section="categories">
-              <BrowseCategoriesSection
-                region={sectionRegion}
-                categories={browse?.[sectionRegion]?.categories}
-              />
-            </Box>
-            <Box component="section" data-section="trending">
-              <TopSearchs region={pageRegion?.toUpperCase()} />
-            </Box>
-          </Box>
-
-          <Box
-            component="section"
-            data-section="testimonials"
-            sx={{ bgcolor: "background.default" }}
-          >
-            <TestimonialsSection
-              visibleTweets={visibleTweets}
-              handlePrevPage={handlePrevPage}
-              handleNextPage={handleNextPage}
-              isMobile={isMobile}
-              {...carouselProps}
-            />
-          </Box>
-        </Box>
-        <Footer />
-
-        {alert.open && (
-          <Alert
-            severity={alert.severity}
-            onClose={() => setAlert({ ...alert, open: false })}
-            sx={{
-              position: "fixed",
-              bottom: "calc(var(--consent-banner-space, 0px) + 24px)",
-              left: "50%",
-              transform: "translateX(-50%)",
-              zIndex: theme.zIndex.snackbar,
-              maxWidth: "90%",
-              width: "auto",
-              boxShadow: theme.shadows[8],
-            }}
-          >
-            {alert.message}
-          </Alert>
-        )}
-      </Box>
-    </Box>
-  );
-};
-
-// Enhanced Desktop View with analytics
-const DesktopView = ({
+// The same page for phones, tablets and computers. Header brings the app banner.
+const LandingView = ({
   sectionRegion,
   pageRegion,
   browse,
@@ -763,6 +554,7 @@ const DesktopView = ({
   theme,
   alert,
   setAlert,
+  phone,
   region,
   trackButtonClick,
   trackFeatureUsage,
@@ -773,19 +565,19 @@ const DesktopView = ({
     trackButtonClick("cta_get_started", {
       location: "call_to_action_section",
       is_authenticated: isAuthenticated,
-      device_type: "desktop",
+      device_type: phone ? "mobile" : "desktop",
     });
 
     handleSignIn(signInWithGoogle);
   };
 
   useEffect(() => {
-    trackFeatureUsage("desktop_view_loaded", {
+    trackFeatureUsage(phone ? "mobile_view_loaded" : "desktop_view_loaded", {
       screen_width: typeof window !== "undefined" ? window.innerWidth : 0,
       screen_height: typeof window !== "undefined" ? window.innerHeight : 0,
       region,
     });
-  }, [region, trackFeatureUsage]);
+  }, [phone, region, trackFeatureUsage]);
 
   return (
     <Box
