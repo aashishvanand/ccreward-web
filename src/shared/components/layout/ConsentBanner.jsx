@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Paper, Button, Box, Typography, Link as MuiLink } from '@mui/material';
-import { getAnalyticsConsent, setAnalyticsConsent } from '@/core/services/consent';
+import { getAnalyticsConsent, onAnalyticsConsentChange, setAnalyticsConsent } from '@/core/services/consent';
 import NextLink from '@/shared/components/NextLink';
 
 /**
@@ -22,7 +22,10 @@ function ConsentBanner() {
   useEffect(() => {
     // Client-only reveal: the choice lives in localStorage, so nothing to
     // show during SSR or once a choice (either way) is stored.
-    setVisible(getAnalyticsConsent() === null);
+    const update = () => setVisible(getAnalyticsConsent() === null);
+    update();
+    // Also follows a choice made in another tab
+    return onAnalyticsConsentChange(update);
   }, []);
 
   useEffect(() => {

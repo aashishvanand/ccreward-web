@@ -136,9 +136,16 @@ export function AnalyticsProvider({ children }) {
     return whenIdle(initializeAllAnalytics);
   }, []);
 
-  // Accepting in the consent banner starts analytics on this page, without a reload
+  // Accepting in the consent banner starts analytics on this page, without a reload;
+  // declining or withdrawing consent (also in another tab) ends it
   useEffect(() => onAnalyticsConsentChange(async ({ detail }) => {
-    if (detail === "granted" && await startAnalytics()) setMeasuring(true);
+    if (detail !== "granted") {
+      setMeasuring(false);
+      return;
+    }
+    const started = await startAnalytics();
+    // The choice may have changed again while the SDKs were loading
+    setMeasuring(started && isAnalyticsAllowed());
   }), []);
 
   // Tell analytics who is signed in, also when they accept after signing in

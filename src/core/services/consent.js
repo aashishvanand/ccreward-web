@@ -51,9 +51,9 @@ const stopRunningAnalytics = () => {
     }
     if (typeof window.clarity === 'function') {
         try {
-            // Documented: erases Clarity's cookies and stops tracking until consent is given
+            // Erases Clarity's cookies, but it then restarts without cookies after 250 ms
             window.clarity('consent', false);
-            // clarity-js API: ends the recorder for this page
+            // So this is needed too: it's queued until that restart and ends the recorder
             window.clarity('stop');
         } catch {
             // Clarity failed to load or changed its API: nothing more to stop
@@ -61,20 +61,30 @@ const stopRunningAnalytics = () => {
     }
 };
 
-/**
- * Store the choice. Accepting starts analytics on this page (AnalyticsProvider and
- * public/scripts/clarity.js listen for the event below); declining stops any that run.
- */
+// Makes this page follow a choice ('granted', 'denied', or null for none) and tells the
+// listeners: AnalyticsProvider, Firebase Performance, the banner and public/scripts/clarity.js.
+const applyChoice = (value) => {
+    if (value) window[MEMORY_KEY] = value;
+    else delete window[MEMORY_KEY];
+
+    if (value === 'granted') {
+        // Left over from an earlier decline or withdrawal on this page
+        delete window[`ga-disable-${process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID}`];
+    } else {
+        stopRunningAnalytics();
+    }
+    window.dispatchEvent(new CustomEvent('analytics-consent-change', { detail: value }));
+};
+
+/** Store the choice. Accepting starts analytics on this page; declining stops any that run. */
 export const setAnalyticsConsent = (value) => {
     if (!VALID_VALUES.includes(value)) return;
-    window[MEMORY_KEY] = value;
     try {
         localStorage.setItem(STORAGE_KEY, value);
     } catch {
         // Storage blocked: the choice holds for this session only.
     }
-    if (value === 'denied') stopRunningAnalytics();
-    window.dispatchEvent(new CustomEvent('analytics-consent-change', { detail: value }));
+    applyChoice(value);
 };
 
 /**
@@ -83,16 +93,38 @@ export const setAnalyticsConsent = (value) => {
  * made. Anything running on this page stops now.
  */
 export const resetAnalyticsConsent = () => {
-    stopRunningAnalytics();
-    delete window[MEMORY_KEY];
     try {
         localStorage.removeItem(STORAGE_KEY);
     } catch {
         // Storage blocked: nothing to clear.
     }
+    applyChoice(null);
 };
 
-/** Listen for consent changes (e.g. the banner being answered). */
+// A choice made in another tab applies here too. Without this, a tab that was accepted in
+// would keep its own copy of 'granted' after consent is withdrawn elsewhere.
+const followStoredChoice = () => {
+    let value;
+    try {
+        value = localStorage.getItem(STORAGE_KEY);
+    } catch {
+        return; // Storage blocked: tabs can't share a choice
+    }
+    applyChoice(VALID_VALUES.includes(value) ? value : null);
+};
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+        // key is null when the whole storage was cleared
+        if (event.key === STORAGE_KEY || event.key === null) followStoredChoice();
+    });
+    // Pages in the back/forward cache miss storage events
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) followStoredChoice();
+    });
+}
+
+/** Listen for consent changes (null when it was withdrawn), in this tab or another. */
 export const onAnalyticsConsentChange = (callback) => {
     window.addEventListener('analytics-consent-change', callback);
     return () => window.removeEventListener('analytics-consent-change', callback);

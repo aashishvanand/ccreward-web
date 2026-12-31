@@ -18,9 +18,17 @@
         return c.__analyticsConsent;
     }
     function load() {
-        if (c[a] || choice() !== "granted") return;
+        if (choice() !== "granted") return;
         if (/^\/verify-email\/?$/.test(c.location.pathname)) return;
         if (/[?&]oobCode=/.test(c.location.search)) return;
+        if (c[a]) {
+            // Stopped earlier on this page: start it again, with cookies. Does nothing while
+            // it's running. consent(true) alone doesn't restart a stopped Clarity, but without it
+            // Clarity still counts consent as denied, and a later decline leaves its cookies.
+            c[a]("start", { track: true });
+            c[a]("consent", true);
+            return;
+        }
         c[a] = function () { (c[a].q = c[a].q || []).push(arguments) };
         t = l.createElement(r); t.async = 1; t.src = "https://www.clarity.ms/tag/" + i;
         y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
