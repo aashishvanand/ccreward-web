@@ -58,8 +58,71 @@ const mentionsAmount = (text, amount) => {
     return numbers.some((number) => Number(number) === Number(amount.toFixed(2)));
 };
 
+const CAP_PERIODS = {
+    transaction: 'per transaction',
+    daily: 'per day',
+    monthly: 'per month',
+    statement: 'per statement',
+    quarterly: 'per quarter',
+    annual: 'per year',
+    cardYear: 'per card year',
+};
+
+/** "monthly" -> "per month", "first90Days" -> "in the first 90 days", '' when not known */
+const capPeriod = (period) => {
+    const [, count, unit] = /^first(\d+)(Days|Months)$/.exec(period ?? '') ?? [];
+    return count ? `in the first ${count} ${unit.toLowerCase()}` : (CAP_PERIODS[period] ?? '');
+};
+
+/** A reward in its unit: "₹1,00,000", "1,000 points" */
+const formatReward = (value, unit, currency) =>
+    unit === 'cashback'
+        ? formatMoney(value.toFixed(2).replace(/\.00$/, ''), currency)
+        : `${groupAmount(Number(value.toFixed(2)), currency)} ${unit}`;
+
 /**
- * The lines under a result: base earn, bonus and worth, as [{ label, value }]. A line is left out
+ * One of the caps the server says this result counts towards. The limit is the card's full one: what
+ * was already earned in the period isn't known. The server's category names are internal ("offline",
+ * "Accelerated"), so they aren't shown.
+ */
+const capRow = ({ scope, unit, limit, period, appliesTo }, currency) => {
+    const amount =
+        unit === 'spend'
+            ? `Bonus on the first ${formatMoney(limit, currency)}`
+            : `${formatReward(limit, unit, currency)}${appliesTo === 'bonus' ? ' of bonus' : ''}`;
+    return {
+        label: scope === 'category' ? 'Category cap' : 'Card cap',
+        value: `${amount} ${capPeriod(period)}`.trim(),
+    };
+};
+
+/**
+ * Whether the result goes past one of its caps: the server returns the caps without applying them.
+ * amount: the spend, in the card's currency
+ */
+export const isAboveCap = (result, amount) =>
+    (result.appliedCaps ?? []).some(({ scope, category, unit, limit, appliesTo }) => {
+        if (unit === 'spend') return amount > limit;
+        // A category cap can cover only a part of the reward
+        if (scope === 'category' && result.capParts?.length) {
+            const capped = result.capParts.filter(({ caps }) => caps?.includes(category));
+            return capped.reduce((sum, part) => sum + part.amount, 0) > limit;
+        }
+        // Without a bonus figure (undefined) this is false: how much of the reward is bonus isn't known
+        return (appliesTo === 'bonus' ? result.bonusReward : result[unit]) > limit;
+    });
+
+/** "2026-12-31" as a date where the visitor is, or null. new Date(text) would read it as UTC. */
+const formatDay = (text) => {
+    const [, year, month, day] = (/^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '') ?? []).map(Number);
+    const date = new Date(year, month - 1, day);
+    // An impossible date rolls over: February 30 would become March 2. Without a match it's NaN.
+    if (date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+    return date.toLocaleDateString(undefined, { dateStyle: 'medium' });
+};
+
+/**
+ * The lines under a result: base earn, bonus, worth, caps and when the rates last changed, as [{ label, value }]. A line is left out
  * when the server didn't send its figure. currency: the card's own, which its rewards are in.
  */
 export const rewardDetails = (result, currency) => {
@@ -84,5 +147,11 @@ export const rewardDetails = (result, currency) => {
     if (worth > 0 && !(result.cashback > 0) && !mentionsAmount(result.rewardText, worth)) {
         rows.push({ label: 'Worth', value: `About ${money(worth)}` });
     }
+
+    rows.push(...(result.appliedCaps ?? []).map((cap) => capRow(cap, currency)));
+
+    // When the card's rates last changed. Not a check that they are right today.
+    const ratesUpdated = formatDay(result.ratesUpdated);
+    if (ratesUpdated) rows.push({ label: 'Rates updated', value: ratesUpdated });
     return rows;
 };
