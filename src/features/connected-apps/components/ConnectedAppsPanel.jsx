@@ -90,7 +90,8 @@ function ConnectedAppsPanel() {
       onTelegramBotConnected(({ uid, grants: found }) => {
         setConnectingBot(false);
         if (uid !== user?.uid) return;
-        setGrants((prev) => prev && [...prev.filter((g) => !found.some((f) => f.id === g.id)), ...found]);
+        // found is every bot sign-in, so one that was replaced goes too
+        setGrants((prev) => prev && [...prev.filter((g) => !isTelegramBotGrant(g)), ...found]);
       }),
     [user?.uid]
   );
