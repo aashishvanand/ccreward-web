@@ -3,7 +3,7 @@
 // src/features/landing/components/LandingPage.jsx - Enhanced with Analytics (FIXED)
 // This component manages the main landing page including all sections, 
 // analytics tracking, user authentication state, and responsive behavior
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Box, Alert } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
@@ -12,6 +12,7 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { getUserCardsShared } from "@/core/services/userCards";
 import useCardImagesData from "@/core/hooks/useCardImagesData";
 import { usePhone } from "@/core/hooks/usePhone";
+import { canLogEvents, onCanLogEventsChange } from "@/core/services/analytics";
 import { heroCandidates, HERO_CARD_COUNT } from "../heroCards";
 import { REGION_CODES } from "@/core/config/regions";
 import { useRegion } from "@/core/providers/RegionContext";
@@ -580,17 +581,19 @@ const LandingView = ({
     handleSignIn(signInWithGoogle);
   };
 
-  // Once per visit, when the region is known. Without the ref, a region change or a sign-in counts again.
+  // Once per visit, when the region is known and analytics can send it (they start late, and only
+  // once accepted). Without the ref, a region change or a sign-in counts again.
+  const canLog = useSyncExternalStore(onCanLogEventsChange, canLogEvents, () => false);
   const viewTracked = useRef(false);
   useEffect(() => {
-    if (!mounted || !region || viewTracked.current) return;
+    if (!mounted || !region || !canLog || viewTracked.current) return;
     viewTracked.current = true;
     trackFeatureUsage(phone ? "mobile_view_loaded" : "desktop_view_loaded", {
       screen_width: typeof window !== "undefined" ? window.innerWidth : 0,
       screen_height: typeof window !== "undefined" ? window.innerHeight : 0,
       region,
     });
-  }, [mounted, phone, region, trackFeatureUsage]);
+  }, [mounted, phone, region, canLog, trackFeatureUsage]);
 
   return (
     <Box

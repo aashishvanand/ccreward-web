@@ -97,7 +97,8 @@ export function AnalyticsProvider({ children }) {
       if (!initialized.current && typeof window !== "undefined") {
         try {
           const measuringNow = await startAnalytics();
-          if (measuringNow) setMeasuring(true);
+          // The choice may have changed while the SDKs were loading
+          if (measuringNow && isAnalyticsAllowed()) setMeasuring(true);
 
           // Initialize Crashlytics-like error reporting
           const crashlyticsReady = await initializeCrashlytics();

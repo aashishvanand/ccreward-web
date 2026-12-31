@@ -52,10 +52,13 @@ export const outdatedMessage = (changes, before, now) => {
 export const spendSummary = ({ amount, currency }, merchant) =>
     `For ${formatMoney(amount, currency)}${merchant ? ` at ${merchant.mcc} · ${merchant.name}` : ''}`;
 
-/** Whether the headline ("100 points - Worth ₹1,250.00") already gives this amount. */
-const mentionsAmount = (text, amount) => {
-    const numbers = (text ?? '').replace(/(\d),(?=\d)/g, '$1').match(/\d+(?:\.\d+)?/g) ?? [];
-    return numbers.some((number) => Number(number) === Number(amount.toFixed(2)));
+/**
+ * Whether the headline ("100 points - Worth ₹1,250.00") already gives this amount of money: a number
+ * right after a currency symbol or code ("S$", "RM", "AED "), so not a count of points.
+ */
+const mentionsMoney = (text, amount) => {
+    const sums = (text ?? '').replace(/(\d),(?=\d)/g, '$1').matchAll(/(?:\p{Sc}|\b(?:[A-Z]{3}|RM|Rs\.?))\s*(\d+(?:\.\d+)?)/gu);
+    return [...sums].some(([, number]) => Number(number) === Number(amount.toFixed(2)));
 };
 
 const CAP_PERIODS = {
@@ -144,7 +147,7 @@ export const rewardDetails = (result, currency) => {
     }
 
     const worth = result.cashbackValue?.cashValue;
-    if (worth > 0 && !(result.cashback > 0) && !mentionsAmount(result.rewardText, worth)) {
+    if (worth > 0 && !(result.cashback > 0) && !mentionsMoney(result.rewardText, worth)) {
         rows.push({ label: 'Worth', value: `About ${money(worth)}` });
     }
 

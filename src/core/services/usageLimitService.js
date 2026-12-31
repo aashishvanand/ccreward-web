@@ -151,7 +151,11 @@ const setResetAt = (feature, resetAt) => {
   ls.set(RESET_KEY(feature), resetAt);
 };
 
+// When the server last refused each feature, so a count asked for before that can't undo it
+const refusedAt = new Map();
+
 export const exhaust = (feature) => {
+  refusedAt.set(feature, Date.now());
   const limit = dailyLimit(feature);
   // Without a known limit, record "used up" as a count no limit can exceed
   ls.set(USED_KEY(feature), limit ?? Number.MAX_SAFE_INTEGER);
@@ -232,15 +236,17 @@ export const handleLimitExceeded = (headers, body, url) => {
  * Store the answer from GET /v4/config/limits?usage=1: { features: { calculateRewards:
  * { limit, remaining }, ... } } for this account, and the reset time from its X-Feature-Reset
  * header. An API without ?usage=1 answers { calculateRewards: limit, ... } instead.
+ * askedAt: when the request was sent (ms).
  */
-export const applyServerLimits = (limits, resetAt) => {
+export const applyServerLimits = (limits, resetAt, askedAt = Date.now()) => {
   if (!limits || typeof limits !== 'object') return;
   Object.entries(BACKEND_FEATURE).forEach(([feature, backendName]) => {
     const entry = limits.features?.[backendName];
     const value = entry ? entry.limit : limits[backendName];
     if (Number.isFinite(value)) ls.set(LIMIT_KEY(feature), value);
     setResetAt(feature, resetAt);
-    if (!resetAt || Date.parse(resetAt) > Date.now()) setRemaining(feature, entry?.remaining);
+    const refusedSince = refusedAt.has(feature) && refusedAt.get(feature) >= askedAt;
+    if (!refusedSince && (!resetAt || Date.parse(resetAt) > Date.now())) setRemaining(feature, entry?.remaining);
   });
   notify();
 };
@@ -248,6 +254,7 @@ export const applyServerLimits = (limits, resetAt) => {
 // ─── Reset ────────────────────────────────────────────────────────────────────
 
 export const resetUsageState = () => {
+  refusedAt.clear();
   const today = todayStr();
   Object.values(RateLimitedFeature).forEach((feature) => {
     ls.remove(`feature_used_${feature}_${today}`);

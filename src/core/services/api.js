@@ -295,7 +295,7 @@ const request = async (config) => {
                 return request({ ...config, _sessionRetried: true, _forceIdTokenRefresh: true });
             }
             if (error.response?.status === 401 && (errorCode === 'INVALID_TOKEN' || errorCode === SESSION_ENDED)) {
-                notifySessionExpired();
+                notifySessionExpired(signer.uid);
             }
 
             if (error.response?.status === 429) {
@@ -841,11 +841,12 @@ export const searchCards = async (query, country, signal) => {
 let serverLimitsPromise = null;
 export const refreshServerLimits = ({ force = false } = {}) => {
     if (serverLimitsPromise && !force) return serverLimitsPromise;
+    const askedAt = Date.now();
     const thisRequest = request({ method: 'get', url: '/config/limits', params: { usage: 1 } })
         .then(({ data, headers }) => {
             // An older request finishing late must not overwrite a newer account's limits
             if (serverLimitsPromise === thisRequest) {
-                applyServerLimits(data, headers?.['x-feature-reset']);
+                applyServerLimits(data, headers?.['x-feature-reset'], askedAt);
             }
             return data;
         })

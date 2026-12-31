@@ -66,9 +66,9 @@ export const generateMcpCredentials = async () => {
  * rather than an error.
  * GET /v4/mcp/api-key
  */
-export const getMcpCredentialsStatus = async () => {
+export const getMcpCredentialsStatus = async ({ onlyAsUid } = {}) => {
     try {
-        const response = await api.get('/v4/mcp/api-key');
+        const response = await api.get('/v4/mcp/api-key', { onlyAsUid });
         return response.data;
     } catch (error) {
         if (error.response?.status === 404) {
@@ -92,12 +92,12 @@ export const rotateMcpCredentials = async () => {
 };
 
 /**
- * Create a Razorpay order to buy MCP credits.
+ * Create a Razorpay order to buy MCP credits, for the account onlyAsUid.
  * POST /v4/payments/razorpay/order
  */
-export const createMcpRazorpayOrder = async (pkg) => {
+export const createMcpRazorpayOrder = async (pkg, { onlyAsUid } = {}) => {
     try {
-        const response = await api.post('/v4/payments/razorpay/order', { package: pkg });
+        const response = await api.post('/v4/payments/razorpay/order', { package: pkg }, { onlyAsUid });
         return response.data;
     } catch (error) {
         return handleMcpError(error);
@@ -109,9 +109,9 @@ export const createMcpRazorpayOrder = async (pkg) => {
  * Returns { url } — redirect the browser to it to reach Stripe-hosted Checkout.
  * POST /v4/payments/stripe/checkout-session
  */
-export const createMcpStripeCheckoutSession = async (pkg, region) => {
+export const createMcpStripeCheckoutSession = async (pkg, region, { onlyAsUid } = {}) => {
     try {
-        const response = await api.post('/v4/payments/stripe/checkout-session', { package: pkg, country: region.toLowerCase() });
+        const response = await api.post('/v4/payments/stripe/checkout-session', { package: pkg, country: region.toLowerCase() }, { onlyAsUid });
         return response.data;
     } catch (error) {
         return handleMcpError(error);

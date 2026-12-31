@@ -801,6 +801,7 @@ function Header() {
       )}
       {/* Closes if another tab switches account: the confirmation is for the one that opened it */}
       <DeleteAccountDialog
+        key={user?.uid} // so a sign-in still running for one account can't change the next one's dialog
         uid={accountToDelete}
         open={Boolean(accountToDelete) && accountToDelete === user?.uid}
         onClose={() => setAccountToDelete(null)}

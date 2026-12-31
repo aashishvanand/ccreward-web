@@ -99,7 +99,12 @@ export function AuthProvider({ children }) {
     [signInIssue, clearIssue, trackDialog]
   );
 
-  useEffect(() => onSessionExpired(() => setSessionEnded(true)), []);
+  useEffect(() => onSessionExpired((uid) => {
+    // A late answer for the previous account says nothing about the one signed in now. With nobody
+    // signed in it still counts: Firebase signs out by itself when a sign-in ends.
+    if (uid && lastUidRef.current && uid !== lastUidRef.current) return;
+    setSessionEnded(true);
+  }), []);
 
   useEffect(() => {
     let unsubscribe;
