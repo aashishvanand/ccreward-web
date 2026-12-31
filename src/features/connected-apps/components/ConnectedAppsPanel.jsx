@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Paper,
   Typography,
@@ -17,11 +17,10 @@ import { Telegram as TelegramIcon } from "@mui/icons-material";
 import Link from "@/shared/components/NextLink";
 import { listMcpOAuthGrants } from "@/core/services/mcpApi";
 import { useAuth } from "@/core/providers/AuthContext";
-import { onAppDisconnected } from "@/core/utils/events";
+import { waitForTelegramBot } from "@/core/services/telegramConnect";
+import { onAppDisconnected, onTelegramBotConnected } from "@/core/utils/events";
 import { TELEGRAM_BOT_LOGIN_URL, isTelegramBotGrant } from "@/core/utils/telegramBot";
 import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
-
-const BOT_CHECK_MS = 10 * 60 * 1000;
 
 function formatDate(iso) {
   return iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : null;
@@ -40,19 +39,20 @@ function ConnectedAppsPanel() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [confirm, setConfirm] = useState(null); // grant to disconnect
 
-  // Connecting the bot finishes in Telegram, so check again when they come back. Not just once: a new
-  // connection can take about a minute to be listed. Stops when it is, or after a while.
-  const checkBotUntil = useRef(0);
+  const [connectingBot, setConnectingBot] = useState(false); // sent to Telegram from here
 
-  const load = useCallback(async () => {
-    setError(null);
+  // In the background a failure keeps the list that's already showing
+  const load = useCallback(async ({ background = false } = {}) => {
+    if (!background) setError(null);
     try {
       const data = await listMcpOAuthGrants();
       setUnavailable(Boolean(data.unavailable));
       setGrants(data.grants || []);
       setCursor(data.cursor || null);
-      if (data.grants?.some(isTelegramBotGrant)) checkBotUntil.current = 0;
+      if (data.grants?.some(isTelegramBotGrant)) setConnectingBot(false);
+      setError(null);
     } catch (err) {
+      if (background) return;
       setError(err.message || "Failed to load connected apps.");
       setGrants([]);
     }
@@ -85,9 +85,20 @@ function ConnectedAppsPanel() {
     []
   );
 
+  useEffect(
+    () =>
+      onTelegramBotConnected(({ uid, grants: found }) => {
+        setConnectingBot(false);
+        if (uid !== user?.uid) return;
+        setGrants((prev) => prev && [...prev.filter((g) => !found.some((f) => f.id === g.id)), ...found]);
+      }),
+    [user?.uid]
+  );
+
+  // Apps can also be connected or signed out elsewhere, like /logout in Telegram
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible" && Date.now() < checkBotUntil.current) load();
+      if (document.visibilityState === "visible") load({ background: true });
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
@@ -193,10 +204,16 @@ function ConnectedAppsPanel() {
           <div>
             <Typography sx={{ fontWeight: 600 }}>Telegram bot</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-              Calculate rewards and find your best card in Telegram.{" "}
-              {user?.email
-                ? `Sign in there with ${user.email} to use this account.`
-                : "You sign in to ccreward there."}
+              {connectingBot ? (
+                "Finish signing in on Telegram. This page updates by itself, usually within a minute."
+              ) : (
+                <>
+                  Calculate rewards and find your best card in Telegram.{" "}
+                  {user?.email
+                    ? `Sign in there with ${user.email} to use this account.`
+                    : "You sign in to ccreward there."}
+                </>
+              )}
             </Typography>
           </div>
           <Button
@@ -207,7 +224,8 @@ function ConnectedAppsPanel() {
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => {
-              checkBotUntil.current = Date.now() + BOT_CHECK_MS;
+              setConnectingBot(true);
+              waitForTelegramBot(user?.uid);
             }}
             aria-label="Connect Telegram bot"
             sx={{ flexShrink: 0 }}
