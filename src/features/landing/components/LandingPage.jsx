@@ -82,6 +82,12 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
   } = useAuth();
   const theme = useTheme();
   const phone = usePhone();
+  // usePhone() is null while hydrating, on phones too. Wait for the real answer before loading
+  // One Tap or counting a view, or phones would fetch Google's script and count as desktop.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const { region } = useRegion();
   // On /in and /sg the URL decides which bank and category links to show, so the server HTML
   // matches the page (the context region is still null while rendering on the server)
@@ -498,6 +504,8 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
     alert,
     setAlert,
     phone,
+    mounted,
+    deviceInfo,
     region,
     sectionRegion,
     browse,
@@ -516,7 +524,7 @@ const LandingPage = ({ cardStats, region: pageRegion, browse, heroCards: serverH
       <Box
         sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
       >
-        {!phone && <GoogleOneTap />}
+        {mounted && !phone && <GoogleOneTap />}
         <LandingView
           {...commonProps}
           cardImages={cardImages}
@@ -555,6 +563,8 @@ const LandingView = ({
   alert,
   setAlert,
   phone,
+  mounted,
+  deviceInfo,
   region,
   trackButtonClick,
   trackFeatureUsage,
@@ -565,19 +575,20 @@ const LandingView = ({
     trackButtonClick("cta_get_started", {
       location: "call_to_action_section",
       is_authenticated: isAuthenticated,
-      device_type: phone ? "mobile" : "desktop",
+      device_type: deviceInfo.isMobile ? "mobile" : "desktop",
     });
 
     handleSignIn(signInWithGoogle);
   };
 
   useEffect(() => {
+    if (!mounted) return;
     trackFeatureUsage(phone ? "mobile_view_loaded" : "desktop_view_loaded", {
       screen_width: typeof window !== "undefined" ? window.innerWidth : 0,
       screen_height: typeof window !== "undefined" ? window.innerHeight : 0,
       region,
     });
-  }, [phone, region, trackFeatureUsage]);
+  }, [mounted, phone, region, trackFeatureUsage]);
 
   return (
     <Box
