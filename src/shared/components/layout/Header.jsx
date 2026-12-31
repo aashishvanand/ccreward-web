@@ -811,7 +811,7 @@ function Header() {
 /**
  * Minimal header variant — logo + theme toggle only, no navigation.
  * showRegion adds the country selector.
- * Use on pages that direct mobile users to the app (e.g. mobile landing).
+ * Use on pages that direct mobile users to the app (PhoneAppGate).
  */
 export function MinimalHeader({ showRegion = false }) {
   const { mode, toggleTheme } = useAppTheme();
