@@ -1,11 +1,11 @@
-// Analytics consent (opt-out model).
+// Analytics consent (opt-in model).
 //
 // The choice is stored on the device under 'analytics-consent':
 //   'granted'  — analytics may run
 //   'denied'   — Google Analytics, Firebase Performance and Microsoft Clarity
 //                do not load
-//   absent     — undecided: analytics run (opt-out), and the consent banner
-//                offers a one-click decline
+//   absent     — undecided: nothing loads until the visitor accepts in the
+//                consent banner
 //
 // Error and crash reports (crashlytics) are NOT gated: they are diagnostic
 // data needed to keep the service working. They carry no account ID, but the
@@ -37,13 +37,33 @@ export const getAnalyticsConsent = () => {
     return readMemory();
 };
 
-/** True once the visitor has declined analytics. */
-export const isAnalyticsDenied = () => getAnalyticsConsent() === 'denied';
+/** True only once the visitor has accepted analytics. */
+export const isAnalyticsAllowed = () => getAnalyticsConsent() === 'granted';
+
+// Stops what's already running on this page: the GA4 disable flag stops gtag collection,
+// and Clarity is told to erase its cookies and stop recording (queued if its script hasn't
+// loaded yet).
+const stopRunningAnalytics = () => {
+    const measurementId = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
+    if (measurementId) {
+        // GA4 checks this flag before every collect request
+        window[`ga-disable-${measurementId}`] = true;
+    }
+    if (typeof window.clarity === 'function') {
+        try {
+            // Documented: erases Clarity's cookies and stops tracking until consent is given
+            window.clarity('consent', false);
+            // clarity-js API: ends the recorder for this page
+            window.clarity('stop');
+        } catch {
+            // Clarity failed to load or changed its API: nothing more to stop
+        }
+    }
+};
 
 /**
- * Store the choice. Declining also stops what's already running on this page:
- * the GA4 disable flag stops gtag collection, and Clarity is told to erase its
- * cookies and stop recording (queued if its script hasn't loaded yet).
+ * Store the choice. Accepting starts analytics on this page (AnalyticsProvider and
+ * public/scripts/clarity.js listen for the event below); declining stops any that run.
  */
 export const setAnalyticsConsent = (value) => {
     if (!VALID_VALUES.includes(value)) return;
@@ -53,32 +73,17 @@ export const setAnalyticsConsent = (value) => {
     } catch {
         // Storage blocked: the choice holds for this session only.
     }
-    if (value === 'denied' && typeof window !== 'undefined') {
-        const measurementId = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
-        if (measurementId) {
-            // GA4 checks this flag before every collect request
-            window[`ga-disable-${measurementId}`] = true;
-        }
-        if (typeof window.clarity === 'function') {
-            try {
-                // Documented: erases Clarity's cookies and stops tracking until consent is given
-                window.clarity('consent', false);
-                // clarity-js API: ends the recorder for this page
-                window.clarity('stop');
-            } catch {
-                // Clarity failed to load or changed its API: nothing more to stop
-            }
-        }
-    }
+    if (value === 'denied') stopRunningAnalytics();
     window.dispatchEvent(new CustomEvent('analytics-consent-change', { detail: value }));
 };
 
 /**
  * Forget a stored choice (the footer's "Analytics choices" link): the banner
- * reappears on the next load, and analytics keep running until a new choice
- * is made — consistent with the opt-out model.
+ * reappears on the next load, and analytics stay off until a new choice is
+ * made. Anything running on this page stops now.
  */
 export const resetAnalyticsConsent = () => {
+    stopRunningAnalytics();
     delete window[MEMORY_KEY];
     try {
         localStorage.removeItem(STORAGE_KEY);

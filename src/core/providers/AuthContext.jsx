@@ -4,7 +4,7 @@ import { createContext, use, useEffect, useState, useRef, useMemo, useCallback }
 import { getFirebaseAuth, firebaseApp } from '@/firebase';
 import { resetUsageState } from '../services/usageLimitService';
 import { clearServerLimitsCache } from '../services/api';
-import { isAnalyticsDenied } from '../services/consent';
+import { isAnalyticsAllowed } from '../services/consent';
 import { usePhone } from '@/core/hooks/usePhone';
 import { whenIdle } from '@/core/utils/scheduler';
 import { clearCardAnswers } from '@/core/utils/cardAnswers';
@@ -51,14 +51,14 @@ const PROTECTED_ROUTES = [
   },
 ];
 
-// getAnalytics() loads gtag.js, so nothing here may call it once the visitor has declined
+// getAnalytics() loads gtag.js, so nothing here may call it until the visitor has accepted
 // analytics. Never throws: a failed event must not turn a working sign-in into an error.
 const logAuthEvent = async (name, params) => {
-  if (isAnalyticsDenied()) return;
+  if (!isAnalyticsAllowed()) return;
   try {
     const { getAnalytics, logEvent } = await import('firebase/analytics');
-    // They may have declined while the SDK was loading
-    if (isAnalyticsDenied()) return;
+    // They may have changed their choice while the SDK was loading
+    if (!isAnalyticsAllowed()) return;
     logEvent(getAnalytics(firebaseApp), name, params);
   } catch (e) {
     console.warn('Analytics error', e);
