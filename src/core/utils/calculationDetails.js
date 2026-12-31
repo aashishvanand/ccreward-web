@@ -105,7 +105,7 @@ export const isAboveCap = (result, amount) =>
         if (unit === 'spend') return amount > limit;
         // A category cap can cover only a part of the reward
         if (scope === 'category' && result.capParts?.length) {
-            const capped = result.capParts.filter(({ caps }) => caps.includes(category));
+            const capped = result.capParts.filter(({ caps }) => caps?.includes(category));
             return capped.reduce((sum, part) => sum + part.amount, 0) > limit;
         }
         // Without a bonus figure (undefined) this is false: how much of the reward is bonus isn't known
@@ -114,8 +114,11 @@ export const isAboveCap = (result, amount) =>
 
 /** "2026-12-31" as a date where the visitor is, or null. new Date(text) would read it as UTC. */
 const formatDay = (text) => {
-    const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '') ?? [];
-    return year ? new Date(year, month - 1, day).toLocaleDateString(undefined, { dateStyle: 'medium' }) : null;
+    const [, year, month, day] = (/^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '') ?? []).map(Number);
+    const date = new Date(year, month - 1, day);
+    // An impossible date rolls over: February 30 would become March 2. Without a match it's NaN.
+    if (date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+    return date.toLocaleDateString(undefined, { dateStyle: 'medium' });
 };
 
 /**
