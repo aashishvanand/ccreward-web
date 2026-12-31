@@ -579,6 +579,7 @@ function Calculator() {
                   <Box aria-live="polite" aria-atomic="true">
                     <CalculationResults
                       result={calculationResult}
+                      amount={calculated.inputs.amount}
                       currency={calculated.inputs.currency}
                       spend={`${spendSummary(calculated.inputs, calculated.form.mcc)} with ${calculated.form.bank} ${calculated.form.card}`}
                       isLoading={isCalculating}
