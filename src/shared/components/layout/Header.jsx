@@ -49,7 +49,8 @@ import { GoogleIcon, AppleIcon } from "@/shared/components/auth/SignInButtons";
 import { useAppTheme } from "@/core/providers/ThemeRegistry";
 import { useRegion } from "@/core/providers/RegionContext";
 import { getUserCardsShared } from "@/core/services/userCards";
-import { onCardUpdate } from "@/core/utils/events";
+import { stopWaitingForOthers, waitForTelegramBot } from "@/core/services/telegramConnect";
+import { onCardUpdate, onTelegramBotConnected } from "@/core/utils/events";
 import { detectDevice } from "@/core/utils/deviceUtils";
 import { REGION_SLUGS } from "@/core/config/regions";
 import { TELEGRAM_BOT_LOGIN_URL } from "@/core/utils/telegramBot";
@@ -148,13 +149,23 @@ function Header() {
   const premium = usePremiumStatus(user?.uid, Boolean(anchorEl || mobileAnchorEl));
   const [botToDisconnect, setBotToDisconnect] = useState(null); // { uid, grants }
   const [accountToDelete, setAccountToDelete] = useState(null); // uid
-  const [botDisconnected, setBotDisconnected] = useState(false);
+  const [botNotice, setBotNotice] = useState({ open: false, message: "" });
+  const showBotNotice = (message) => setBotNotice({ open: true, message });
 
   // Theme cycle: light → dark → system. Labels and icons describe the next mode.
   const nextTheme = { light: "dark", dark: "system", system: "light" }[mode] || "dark";
   const NextThemeIcon =
     nextTheme === "dark" ? DarkModeIcon : nextTheme === "system" ? BrightnessAutoIcon : LightModeIcon;
   const nextThemeLabel = nextTheme === "system" ? "system theme" : `${nextTheme} mode`;
+
+  useEffect(() => stopWaitingForOthers(user?.uid), [user?.uid]);
+  useEffect(
+    () =>
+      onTelegramBotConnected(({ uid }) => {
+        if (uid === user?.uid) showBotNotice("Telegram bot connected");
+      }),
+    [user?.uid]
+  );
 
   useEffect(() => {
     setDeviceInfo(detectDevice());
@@ -470,6 +481,7 @@ function Header() {
           onClick: () => {
             handleMenuClose();
             handleMobileMenuClose();
+            waitForTelegramBot(user.uid);
           },
         };
     // If the check failed, the bot itself says whether they're signed in
@@ -784,7 +796,7 @@ function Header() {
           name="Telegram bot"
           grants={botToDisconnect.grants}
           onClose={() => setBotToDisconnect(null)}
-          onDisconnected={() => setBotDisconnected(true)}
+          onDisconnected={() => showBotNotice("Telegram bot disconnected")}
         />
       )}
       {/* Closes if another tab switches account: the confirmation is for the one that opened it */}
@@ -799,10 +811,10 @@ function Header() {
         }}
       />
       <Snackbar
-        open={botDisconnected}
+        open={botNotice.open}
         autoHideDuration={4000}
-        onClose={() => setBotDisconnected(false)}
-        message="Telegram bot disconnected"
+        onClose={() => setBotNotice((prev) => ({ ...prev, open: false }))}
+        message={botNotice.message}
       />
     </m.div>
   );

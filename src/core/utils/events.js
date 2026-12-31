@@ -20,6 +20,16 @@ export const onAppDisconnected = (callback) => {
     return () => window.removeEventListener('appDisconnected', listener);
 };
 
+// A Telegram bot sign-in started here has gone through. Passes { uid, grants }.
+export const notifyTelegramBotConnected = (detail) => {
+    window.dispatchEvent(new CustomEvent('telegramBotConnected', { detail }));
+};
+
+export const onTelegramBotConnected = (callback) => {
+    const listener = (event) => callback(event.detail);
+    window.addEventListener('telegramBotConnected', listener);
+    return () => window.removeEventListener('telegramBotConnected', listener);
+};
 
 // The server or Firebase no longer accepts this sign-in, even after renewing it
 export const notifySessionExpired = () => {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { listTelegramBotGrants } from "@/core/services/mcpApi";
-import { onAppDisconnected } from "@/core/utils/events";
+import { onAppDisconnected, onTelegramBotConnected } from "@/core/utils/events";
 
 /**
  * Whether this user has connected the Telegram bot. Checked each time `active` turns true (the
@@ -38,6 +38,10 @@ export function useTelegramBot(uid, active) {
     });
   }, []);
   useEffect(() => onAppDisconnected(forget), [forget]);
+  useEffect(
+    () => onTelegramBotConnected(({ uid: owner, grants }) => setResult({ uid: owner, status: "connected", grants })),
+    []
+  );
 
   // Never show one account's connection to the next one signed in
   return result.uid === uid ? result : { uid, status: "loading", grants: [] };
