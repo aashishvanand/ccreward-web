@@ -151,11 +151,12 @@ const setResetAt = (feature, resetAt) => {
   ls.set(RESET_KEY(feature), resetAt);
 };
 
-// When the server last refused each feature, so a count asked for before that can't undo it
+// When the server last refused each feature, so a count asked for before that can't undo it. Keyed
+// by day like the counts: yesterday's refusal says nothing about today.
 const refusedAt = new Map();
 
 export const exhaust = (feature) => {
-  refusedAt.set(feature, Date.now());
+  refusedAt.set(USED_KEY(feature), Date.now());
   const limit = dailyLimit(feature);
   // Without a known limit, record "used up" as a count no limit can exceed
   ls.set(USED_KEY(feature), limit ?? Number.MAX_SAFE_INTEGER);
@@ -245,7 +246,7 @@ export const applyServerLimits = (limits, resetAt, askedAt = Date.now()) => {
     const value = entry ? entry.limit : limits[backendName];
     if (Number.isFinite(value)) ls.set(LIMIT_KEY(feature), value);
     setResetAt(feature, resetAt);
-    const refusedSince = refusedAt.has(feature) && refusedAt.get(feature) >= askedAt;
+    const refusedSince = refusedAt.get(USED_KEY(feature)) >= askedAt;
     if (!refusedSince && (!resetAt || Date.parse(resetAt) > Date.now())) setRemaining(feature, entry?.remaining);
   });
   notify();
