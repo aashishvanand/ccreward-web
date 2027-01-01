@@ -231,6 +231,7 @@ const AGENTS = [
   { id: "claude-app", name: "Claude Desktop / claude.ai", logo: "claude" },
   { id: "cursor", name: "Cursor", logo: "cursor" },
   { id: "vscode", name: "VS Code" },
+  { id: "muse", name: "Meta Muse" },
   { id: "other", name: "Other", logo: "mcp" },
 ];
 const DEFAULT_AGENT = AGENTS[0].id;
@@ -311,6 +312,13 @@ function OAuthAgentSteps({ agent }) {
           empty.
         </Hint>
       );
+    case "muse":
+      return (
+        <Hint mb={0}>
+          Settings → Connectors → <strong>Add custom connector</strong>, enter{" "}
+          <code>{MCP_URL}</code> and connect. Muse then opens the ccreward sign-in page.
+        </Hint>
+      );
     case "cursor":
       return (
         <>
@@ -373,6 +381,15 @@ function ApiKeyAgentSteps({ agent, secret, onUseOAuth }) {
             Custom connectors in Claude Desktop and claude.ai sign in with your ccreward
             account and don&apos;t take an API key.
           </Hint>
+          <Button size="small" variant="outlined" onClick={onUseOAuth}>
+            Show sign-in steps
+          </Button>
+        </>
+      );
+    case "muse":
+      return (
+        <>
+          <Hint>Connect Meta Muse by signing in with your ccreward account instead of a key.</Hint>
           <Button size="small" variant="outlined" onClick={onUseOAuth}>
             Show sign-in steps
           </Button>
