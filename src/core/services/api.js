@@ -61,6 +61,9 @@ const getCurrentUser = async () => {
     return getAuth().currentUser;
 };
 
+// The usage shown is the signed-in account's: a late answer for another one says nothing about it
+const isCurrentAccount = async (uid) => (await getCurrentUser())?.uid === uid;
+
 /** Error carrying the parts of an HTTP response that the app reads. */
 class ApiError extends Error {
     constructor(message, { response, code, isTimeout, isNetwork, cancelled } = {}) {
@@ -234,7 +237,7 @@ const requestOnce = async (config, signer) => {
     }
 
     if (response.ok) {
-        handleSuccessHeaders(responseHeaders, config.url);
+        if (await isCurrentAccount(signer.uid)) handleSuccessHeaders(responseHeaders, config.url);
         return { data: body, headers: responseHeaders, status: response.status };
     }
 
@@ -300,7 +303,7 @@ const request = async (config) => {
 
             if (error.response?.status === 429) {
                 const code = error.response.data?.code || error.response.data?.error;
-                if (code === 'FEATURE_LIMIT_EXCEEDED') {
+                if (code === 'FEATURE_LIMIT_EXCEEDED' && await isCurrentAccount(signer.uid)) {
                     handleLimitExceeded(error.response.headers, error.response.data, config.url);
                 }
             }
