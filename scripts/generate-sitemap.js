@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { bankPath, cardPath, categoryPath, collectionPath } from '../src/core/utils/slug.js';
+import { bankPath, cardPath, categoryPath, collectionPath, transferPartnersPath } from '../src/core/utils/slug.js';
 import { getCollections } from '../src/features/card-collections/collections.js';
 import { getCardFamily } from '../src/features/card/cardFamily.js';
 import { resolveCategories } from '../src/features/top-cards/resolveCategories.js';
@@ -147,6 +147,12 @@ function generateSitemap() {
                 bank: c.bank, cardName: c.cardName, facts: comparedFactsFor(c.bank, c.cardName),
             })));
         }
+
+        // Airline and hotel programs each bank's points reach
+        addDataUrl(transferPartnersPath(region), {
+            airlines: readJson(path.join(DATA_DIR, `transfer_airline_${region}.json`)),
+            hotels: readJson(path.join(DATA_DIR, `transfer_hotel_${region}.json`)),
+        });
 
         // Bank & card pages
         for (const [bank, { cards = [] }] of Object.entries(cardsData.issuers)) {

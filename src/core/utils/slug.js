@@ -40,5 +40,8 @@ export const cardPath = (region, bank, card) =>
 export const collectionPath = (region, slug) =>
     `/${region.toLowerCase()}/cards/${slug}`;
 
+export const transferPartnersPath = (region) =>
+    `/${region.toLowerCase()}/transfer-partners`;
+
 export const categoryPath = (region, category) =>
     `/${region.toLowerCase()}/top-cards/${slugify(category)}`;

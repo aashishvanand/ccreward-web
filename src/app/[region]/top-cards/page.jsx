@@ -5,7 +5,7 @@ import { generateMetadata as generateMetadataHelper, pageMetadata, commonMetadat
 import PerformanceWrapper from '@/shared/components/PerformanceWrapper';
 
 import { bankDisplayName } from '@/core/utils/bankNames';
-import { categoryPath, collectionPath } from '@/core/utils/slug';
+import { categoryPath, collectionPath, transferPartnersPath } from '@/core/utils/slug';
 import { CARD_SUMMARIES } from '@/core/data/cardSummaries';
 import { getCollections } from '@/features/card-collections/collections';
 import { serializeJsonLd } from '@/core/utils/jsonLd';
@@ -51,6 +51,7 @@ export default async function TopCards({ params }) {
         url: collectionPath(region, slug),
         count: cards.length,
     }));
+    featureLinks.push({ name: 'Airline and hotel transfer partners', url: transferPartnersPath(region) });
 
     return (
         <>

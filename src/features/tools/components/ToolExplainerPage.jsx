@@ -19,6 +19,7 @@ import { ArrowForward as ArrowForwardIcon, ExpandMore as ExpandMoreIcon } from "
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import { REGION_SLUGS, regionName } from "@/core/config/regions";
+import { transferPartnersPath } from "@/core/utils/slug";
 
 const sectionSx = { p: { xs: 3, md: 4 }, mb: 4, borderRadius: 4, border: "1px solid", borderColor: "divider" };
 
@@ -131,6 +132,13 @@ function ToolExplainerPage({ tool, others = [] }) {
                 <li key={t.slug}>
                   <MuiLink component={Link} href={`/tools/${t.slug}`} underline="hover">
                     {t.name}
+                  </MuiLink>
+                </li>
+              ))}
+              {tool.slug === "points-transfer-calculator" && REGION_SLUGS.map((slug) => (
+                <li key={`partners-${slug}`}>
+                  <MuiLink component={Link} href={transferPartnersPath(slug)} underline="hover">
+                    {`Airline and hotel transfer partners in ${regionName(slug)}`}
                   </MuiLink>
                 </li>
               ))}
