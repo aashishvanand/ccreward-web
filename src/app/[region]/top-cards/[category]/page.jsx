@@ -27,6 +27,17 @@ export async function generateStaticParams() {
     );
 }
 
+// Bing reports longer titles as an error. The root layout adds the suffix.
+const MAX_TITLE_LENGTH = 70;
+const TITLE_SUFFIX = ' | ccreward';
+
+// The year is left out when it doesn't fit
+const bestCardsTitle = (categoryName, countryName) => {
+    const title = `Best Credit Cards for ${categoryName} in ${countryName}`;
+    const withYear = `${title} ${new Date().getFullYear()}`;
+    return withYear.length + TITLE_SUFFIX.length <= MAX_TITLE_LENGTH ? withYear : title;
+};
+
 export async function generateMetadata({ params }) {
     const { category, region } = await params;
     const categoryName = resolveCategory(region, category);
@@ -37,7 +48,7 @@ export async function generateMetadata({ params }) {
     const isNew = categoryName === 'Newly Added';
     const title = isNew
         ? `Newly Added Credit Cards in ${countryName} - ${new Date().getFullYear()}`
-        : `Best Credit Cards for ${categoryName} in ${countryName} - Top Picks ${new Date().getFullYear()}`;
+        : bestCardsTitle(categoryName, countryName);
     const description = isNew
         ? `Credit cards in ${countryName} added to ccreward in the last 3 months. Compare their rewards and benefits.`
         : `Find the best credit cards for ${categoryName} in ${countryName}. Compare top rated cards for ${categoryName} spending and maximize your rewards.`;
