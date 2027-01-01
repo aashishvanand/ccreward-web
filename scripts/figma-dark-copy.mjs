@@ -148,13 +148,25 @@ async function recolour(root) {
   };
   // Linking a colour resets its opacity to the variable's own, and a new opacity only sticks once the
   // colour is linked. So see-through colours, like the 10% label above the headline, take a second step.
+  const ownOpacity = (item, opacity = 1) => {
+    const light = byId.get(item.boundVariables?.color?.id);
+    return light && Math.abs(opacity - (valueOf(light).a ?? 1)) > 0.001 ? opacity : null;
+  };
   const withOpacity = (before, after) => {
     let changed = false;
     const next = after.map((paint, i) => {
-      const light = byId.get(before[i].boundVariables?.color?.id);
-      const own = light && (valueOf(light).a ?? 1);
-      const opacity = before[i].opacity ?? 1;
-      if (!light || Math.abs(opacity - own) < 0.001) return paint;
+      const was = before[i];
+      if (paint.gradientStops) {
+        const gradientStops = paint.gradientStops.map((stop, j) => {
+          const a = ownOpacity(was.gradientStops[j], was.gradientStops[j].color.a);
+          if (a === null) return stop;
+          changed = true;
+          return { ...stop, color: { ...stop.color, a } };
+        });
+        return { ...paint, gradientStops };
+      }
+      const opacity = ownOpacity(was, was.opacity);
+      if (opacity === null) return paint;
       changed = true;
       return { ...paint, opacity };
     });
