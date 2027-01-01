@@ -26,13 +26,14 @@ const GRADIENT_TEXT = {
 };
 
 if (figma.root.name !== FILE) throw new Error(`Wrong file: ${figma.root.name}`);
-const page = figma.root.children.find((p) => p.name === PAGE);
-await figma.setCurrentPageAsync(page);
-const section = page.children.find((n) => n.type === 'SECTION' && n.name.startsWith(SECTION));
 const only = (list, what) => {
   if (list.length !== 1) throw new Error(`Expected one ${what}, found ${list.length}`);
   return list[0];
 };
+const page = only(figma.root.children.filter((p) => p.name === PAGE), `page "${PAGE}"`);
+await figma.setCurrentPageAsync(page);
+const isDarkSection = (n) => n.type === 'SECTION' && n.name.startsWith(SECTION);
+const section = only(page.children.filter(isDarkSection), `section "${SECTION}"`);
 
 const collections = await figma.variables.getLocalVariableCollectionsAsync();
 const lightId = only(collections.filter((c) => c.name === LIGHT), LIGHT).id;
@@ -40,7 +41,10 @@ const darkId = only(collections.filter((c) => c.name === DARK), DARK).id;
 const variables = await figma.variables.getLocalVariablesAsync('COLOR');
 const byId = new Map(variables.map((v) => [v.id, v]));
 const darkByName = new Map(variables.filter((v) => v.variableCollectionId === darkId).map((v) => [v.name, v]));
-const valueOf = (v) => Object.values(v.valuesByMode)[0];
+const valueOf = (v) => {
+  const value = Object.values(v.valuesByMode)[0];
+  return value.type === 'VARIABLE_ALIAS' ? valueOf(byId.get(value.id)) : value;
+};
 const hex = (c) => `#${[c.r, c.g, c.b].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
 const rgb = ({ r, g, b }) => ({ r, g, b });
 
@@ -103,7 +107,7 @@ async function recolour(root) {
       if (!effect.color) return effect;
       const alias = effect.boundVariables?.color;
       if (!alias) {
-        if (effect.visible) note(report.hardCoded, `${hex(effect.color)} (shadow)`, node);
+        if (effect.visible !== false) note(report.hardCoded, `${hex(effect.color)} (shadow)`, node);
         return effect;
       }
       const dark = darkFor(alias, node);
@@ -149,9 +153,10 @@ async function recolour(root) {
     const next = after.map((paint, i) => {
       const light = byId.get(before[i].boundVariables?.color?.id);
       const own = light && (valueOf(light).a ?? 1);
-      if (!light || Math.abs(before[i].opacity - own) < 0.001) return paint;
+      const opacity = before[i].opacity ?? 1;
+      if (!light || Math.abs(opacity - own) < 0.001) return paint;
       changed = true;
-      return { ...paint, opacity: before[i].opacity };
+      return { ...paint, opacity };
     });
     return changed ? next : null;
   };
