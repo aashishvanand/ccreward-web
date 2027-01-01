@@ -16,6 +16,21 @@ let traceFn = null;
 
 let initPromise = null;
 
+const READY_EVENT = 'analytics-ready';
+
+/** True when an event logged now is sent: analytics have started and the visitor accepts them. */
+const canLogEvents = () => Boolean(analytics) && isInitialized && isAnalyticsAllowed();
+
+/** Calls back whenever canLogEvents() may have changed. */
+const onCanLogEventsChange = (callback) => {
+    window.addEventListener(READY_EVENT, callback);
+    const stopListening = onAnalyticsConsentChange(callback);
+    return () => {
+        window.removeEventListener(READY_EVENT, callback);
+        stopListening();
+    };
+};
+
 // Initialize analytics and performance monitoring (client-side only).
 // Idempotent: every caller shares one initialization, so events, observers and
 // listeners are only set up once.
@@ -86,6 +101,7 @@ const runInitializeAnalytics = async () => {
         } catch (eventError) {
             console.warn('⚠️ Failed to log initial app_open event:', eventError);
         }
+        window.dispatchEvent(new Event(READY_EVENT));
 
         return true;
     } catch (error) {
@@ -117,7 +133,7 @@ function generateSecureRandomString(length = 9) {
 const logAnalyticsEvent = (eventName, eventParams = {}) => {
     // Only run on client-side. The consent check also covers a mid-session
     // decline, when analytics were initialized before the visitor said no.
-    if (!analytics || typeof window === 'undefined' || !isInitialized || !isAnalyticsAllowed()) {
+    if (typeof window === 'undefined' || !canLogEvents()) {
 
         return;
     }
@@ -765,6 +781,8 @@ function addSessionFeature(featureName) {
 
 // Export all functions
 export {
+    canLogEvents,
+    onCanLogEventsChange,
     initializeAnalytics,
     logAnalyticsEvent,
     trackPageView,

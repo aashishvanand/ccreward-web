@@ -31,12 +31,23 @@ export const onTelegramBotConnected = (callback) => {
     return () => window.removeEventListener('telegramBotConnected', listener);
 };
 
-// The server or Firebase no longer accepts this sign-in, even after renewing it
-export const notifySessionExpired = () => {
-    window.dispatchEvent(new Event('sessionExpired'));
+// Checking for that sign-in has stopped without finding it
+export const notifyTelegramBotWaitEnded = () => {
+    window.dispatchEvent(new Event('telegramBotWaitEnded'));
+};
+
+export const onTelegramBotWaitEnded = (callback) => {
+    window.addEventListener('telegramBotWaitEnded', callback);
+    return () => window.removeEventListener('telegramBotWaitEnded', callback);
+};
+
+// The server or Firebase no longer accepts this account's sign-in, even after renewing it. Passes its uid.
+export const notifySessionExpired = (uid) => {
+    window.dispatchEvent(new CustomEvent('sessionExpired', { detail: uid }));
 };
 
 export const onSessionExpired = (callback) => {
-    window.addEventListener('sessionExpired', callback);
-    return () => window.removeEventListener('sessionExpired', callback);
+    const listener = (event) => callback(event.detail);
+    window.addEventListener('sessionExpired', listener);
+    return () => window.removeEventListener('sessionExpired', listener);
 };

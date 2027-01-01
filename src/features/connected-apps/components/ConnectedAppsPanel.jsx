@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Paper,
   Typography,
@@ -18,7 +18,7 @@ import Link from "@/shared/components/NextLink";
 import { listMcpOAuthGrants } from "@/core/services/mcpApi";
 import { useAuth } from "@/core/providers/AuthContext";
 import { waitForTelegramBot } from "@/core/services/telegramConnect";
-import { onAppDisconnected, onTelegramBotConnected } from "@/core/utils/events";
+import { onAppDisconnected, onTelegramBotConnected, onTelegramBotWaitEnded } from "@/core/utils/events";
 import { TELEGRAM_BOT_LOGIN_URL, isTelegramBotGrant } from "@/core/utils/telegramBot";
 import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
 
@@ -41,18 +41,26 @@ function ConnectedAppsPanel() {
 
   const [connectingBot, setConnectingBot] = useState(false); // sent to Telegram from here
 
+  // Each load gets a number. shown: that of the list on screen, so an older answer never replaces it.
+  const lastLoad = useRef(0);
+  const shown = useRef(0);
+
   // In the background a failure keeps the list that's already showing
   const load = useCallback(async ({ background = false } = {}) => {
     if (!background) setError(null);
+    const thisLoad = ++lastLoad.current;
     try {
       const data = await listMcpOAuthGrants();
+      if (thisLoad < shown.current) return;
+      shown.current = thisLoad;
       setUnavailable(Boolean(data.unavailable));
       setGrants(data.grants || []);
       setCursor(data.cursor || null);
       if (data.grants?.some(isTelegramBotGrant)) setConnectingBot(false);
       setError(null);
     } catch (err) {
-      if (background) return;
+      if (background || thisLoad < shown.current) return;
+      shown.current = thisLoad;
       setError(err.message || "Failed to load connected apps.");
       setGrants([]);
     }
@@ -90,11 +98,19 @@ function ConnectedAppsPanel() {
       onTelegramBotConnected(({ uid, grants: found }) => {
         setConnectingBot(false);
         if (uid !== user?.uid) return;
+        if (!shown.current) {
+          // Still loading, maybe from before the bot was listed
+          load({ background: true });
+          return;
+        }
+        shown.current = ++lastLoad.current;
         // found is every bot sign-in, so one that was replaced goes too
         setGrants((prev) => prev && [...prev.filter((g) => !isTelegramBotGrant(g)), ...found]);
       }),
-    [user?.uid]
+    [user?.uid, load]
   );
+
+  useEffect(() => onTelegramBotWaitEnded(() => setConnectingBot(false)), []);
 
   // Apps can also be connected or signed out elsewhere, like /logout in Telegram
   useEffect(() => {

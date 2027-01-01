@@ -108,6 +108,8 @@ function MyCardsPage() {
   const cardsScope = useRef(null);
   // Only the latest load may change the page
   const latestLoad = useRef(0);
+  const loadPending = useRef(false);
+  const [dueDaysVersion, setDueDaysVersion] = useState(0); // goes up when Undo puts days to pay back
   const portfolioRef = useRef(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   // The card whose details were opened from the message after adding it or from the list of dates
@@ -170,6 +172,7 @@ function MyCardsPage() {
     // Asked for before the account or country changed, e.g. after adding a card there
     if (user?.uid !== userRef.current?.uid || region !== selectedRegion.current) return;
     const load = ++latestLoad.current;
+    loadPending.current = Boolean(user);
     if (!user) {
       setIsLoading(false);
       return;
@@ -237,7 +240,10 @@ function MyCardsPage() {
       console.error("❌ Error fetching cards:", error);
       showAlert("Error fetching cards. Please try again later.", "error");
     } finally {
-      if (load === latestLoad.current) setIsLoading(false);
+      if (load === latestLoad.current) {
+        loadPending.current = false;
+        setIsLoading(false);
+      }
     }
   }, [user, region, trackEvent, trackComponentError, recordCustomMetric]);
 
@@ -572,14 +578,14 @@ function MyCardsPage() {
       }, { onlyAsUid: uid });
       if (uid !== userRef.current?.uid) return;
       if (points !== undefined) savePointsBalance(uid, cardRegion, cardId(card), points);
-      if (dueDays !== undefined) saveDueDays(uid, cardRegion, cardId(card), dueDays);
-      if (cardRegion !== selectedRegion.current) return;
-      if (latestLoad.current === loadBefore) {
-        setCards((prevCards) => (prevCards.some(isCard) ? prevCards : [...prevCards, card]));
-      } else {
-        // The list was loaded meanwhile, maybe from before the card was back
-        fetchUserCards();
+      if (dueDays !== undefined) {
+        saveDueDays(uid, cardRegion, cardId(card), dueDays);
+        setDueDaysVersion((version) => version + 1);
       }
+      if (cardRegion !== selectedRegion.current) return;
+      setCards((prevCards) => (prevCards.some(isCard) ? prevCards : [...prevCards, card]));
+      // The list was loaded meanwhile, or still is, maybe from before the card was back
+      if (latestLoad.current !== loadBefore || loadPending.current) fetchUserCards();
       notifyCardUpdate();
       showAlert(`${bank} ${cardName} is back in your cards.`, "success");
     } catch (error) {
@@ -797,6 +803,7 @@ function MyCardsPage() {
           cards={cards}
           uid={user?.uid}
           region={region}
+          dueDaysVersion={dueDaysVersion}
           onAddStatementDay={setOpenedCard}
         />
         <CardList

@@ -68,8 +68,8 @@ const POLL_TIMEOUT_MS = 45000;
 // Read right before paying: credits from an earlier purchase may have arrived since the page
 // loaded, and would otherwise look like this one's. One that arrives during the payment still
 // does; telling them apart needs the API to report on a single order.
-const readCreditLimit = async () => {
-  const { credits } = await getMcpCredentialsStatus();
+const readCreditLimit = async (uid) => {
+  const { credits } = await getMcpCredentialsStatus({ onlyAsUid: uid });
   if (!Number.isFinite(credits?.limit)) {
     throw new Error("We couldn't check your credits, so checkout didn't start. Please try again.");
   }
@@ -199,7 +199,15 @@ function BuyCreditsPanel({ status, onCreditsUpdated }) {
   // Clean up the poll interval if the component unmounts mid-poll
   useEffect(() => stopPolling, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const handleBuy = async (pkg) => {
+    // Another account signing in replaces this panel, and must not get this one's checkout
+    const uid = user?.uid;
     // pkg is the package object so the UI can show its label, not the id
     setSelectedPkg(pkg);
     setCheckoutState("ordering");
@@ -207,11 +215,12 @@ function BuyCreditsPanel({ status, onCreditsUpdated }) {
 
     if (getRegionConfig(region)?.creditsCheckout === "stripe") {
       try {
-        const limitBefore = await readCreditLimit();
-        const session = await createMcpStripeCheckoutSession(pkg.id, region);
+        const limitBefore = await readCreditLimit(uid);
+        const session = await createMcpStripeCheckoutSession(pkg.id, region, { onlyAsUid: uid });
+        if (!mounted.current) return;
         const checkoutUrl = toSafeHttpsUrl(session?.url, STRIPE_CHECKOUT_HOSTS);
         if (!checkoutUrl) throw new Error("Checkout returned an unexpected link. Please try again.");
-        saveBaseline(user?.uid, limitBefore);
+        saveBaseline(uid, limitBefore);
         window.location.href = checkoutUrl;
       } catch (err) {
         setError(err.message || "Failed to start checkout.");
@@ -221,9 +230,10 @@ function BuyCreditsPanel({ status, onCreditsUpdated }) {
     }
 
     try {
-      const limitBefore = await readCreditLimit();
-      const order = await createMcpRazorpayOrder(pkg.id);
+      const limitBefore = await readCreditLimit(uid);
+      const order = await createMcpRazorpayOrder(pkg.id, { onlyAsUid: uid });
       const Razorpay = await loadRazorpayScript();
+      if (!mounted.current) return;
 
       let paymentFailed = false;
       const rzp = new Razorpay({
