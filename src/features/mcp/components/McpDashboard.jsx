@@ -14,11 +14,12 @@ function McpDashboard() {
   const [statusError, setStatusError] = useState(null);
 
   const refreshStatus = useCallback(async () => {
+    setStatusError(null);
     try {
       const data = await getMcpCredentialsStatus();
       setStatus(data);
     } catch (err) {
-      setStatusError(err.message || "Failed to load MCP status.");
+      setStatusError(err.message);
     }
   }, []);
 
@@ -28,16 +29,17 @@ function McpDashboard() {
 
   return (
     <Stack spacing={4}>
-      {statusError && <Alert severity="error">{statusError}</Alert>}
+      {/* Before the first load the panel shows the error itself, in place of its spinner */}
+      {statusError && status && <Alert severity="error">{statusError}</Alert>}
 
-      <CredentialPanel status={status} onRefreshStatus={refreshStatus} />
+      <CredentialPanel status={status} statusError={statusError} onRefreshStatus={refreshStatus} />
 
       <Typography variant="body2" color="text.secondary">
         Signed in from ChatGPT, Claude or another app? See or disconnect it under{" "}
         <MuiLink component={Link} href="/connected-apps">Connected apps</MuiLink>.
       </Typography>
 
-      <UsagePanel status={status} />
+      {status && <UsagePanel status={status} />}
 
       <Suspense
         fallback={
@@ -47,7 +49,7 @@ function McpDashboard() {
         }
       >
         <BuyCreditsPanel
-          currentCredits={status?.credits?.remaining}
+          status={status}
           onCreditsUpdated={refreshStatus}
         />
       </Suspense>

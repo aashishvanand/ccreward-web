@@ -1,5 +1,6 @@
 "use client";
 
+import { calculationErrorMessage } from "@/core/utils/apiErrors";
 import { useState } from "react";
 import {
   Button,
@@ -37,8 +38,7 @@ const IncorrectRewardReportForm = ({
     } catch (error) {
       console.error("Error:", error);
       onSubmitSuccess(
-        error.message ||
-          "There was an error submitting the report. Please try again.",
+        calculationErrorMessage(error, "There was an error submitting the report. Please try again."),
         "error"
       );
     }

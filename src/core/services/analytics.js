@@ -2,7 +2,7 @@
 import { firebaseApp } from '@/firebase';
 import { getSafeReferrer, stripUrlQuery } from '@/core/utils/safeUrl';
 import { runAfterYield } from '@/core/utils/scheduler';
-import { isAnalyticsDenied, onAnalyticsConsentChange } from './consent';
+import { isAnalyticsAllowed, onAnalyticsConsentChange } from './consent';
 
 let analytics = null;
 let firebasePerformance = null;
@@ -15,6 +15,21 @@ let setUserPropertiesFn = null;
 let traceFn = null;
 
 let initPromise = null;
+
+const READY_EVENT = 'analytics-ready';
+
+/** True when an event logged now is sent: analytics have started and the visitor accepts them. */
+const canLogEvents = () => Boolean(analytics) && isInitialized && isAnalyticsAllowed();
+
+/** Calls back whenever canLogEvents() may have changed. */
+const onCanLogEventsChange = (callback) => {
+    window.addEventListener(READY_EVENT, callback);
+    const stopListening = onAnalyticsConsentChange(callback);
+    return () => {
+        window.removeEventListener(READY_EVENT, callback);
+        stopListening();
+    };
+};
 
 // Initialize analytics and performance monitoring (client-side only).
 // Idempotent: every caller shares one initialization, so events, observers and
@@ -33,17 +48,17 @@ const initializeAnalytics = () => {
 };
 
 const runInitializeAnalytics = async () => {
-    // Consent gate (opt-out): a stored 'denied' skips analytics and
-    // performance monitoring entirely, so neither loads or reports.
-    if (isAnalyticsDenied()) return false;
+    // Consent gate (opt-in): until the visitor accepts, neither analytics nor
+    // performance monitoring loads or reports.
+    if (!isAnalyticsAllowed()) return false;
 
     try {
         // Dynamic imports
         const { getAnalytics, logEvent, setUserId, setUserProperties } = await import('firebase/analytics');
         const { getPerformance, trace } = await import('firebase/performance');
 
-        // The visitor may have declined while the SDKs were loading
-        if (isAnalyticsDenied()) return false;
+        // The visitor may have changed their choice while the SDKs were loading
+        if (!isAnalyticsAllowed()) return false;
 
         // Store functions for later use
         logEventFn = logEvent;
@@ -61,7 +76,7 @@ const runInitializeAnalytics = async () => {
             // The GA disable flag doesn't cover Firebase Performance: a decline on this page
             // has to switch off its automatic and custom traces too.
             onAnalyticsConsentChange(({ detail }) => {
-                const allowed = detail !== 'denied';
+                const allowed = detail === 'granted';
                 firebasePerformance.instrumentationEnabled = allowed;
                 firebasePerformance.dataCollectionEnabled = allowed;
             });
@@ -86,6 +101,7 @@ const runInitializeAnalytics = async () => {
         } catch (eventError) {
             console.warn('⚠️ Failed to log initial app_open event:', eventError);
         }
+        window.dispatchEvent(new Event(READY_EVENT));
 
         return true;
     } catch (error) {
@@ -117,7 +133,7 @@ function generateSecureRandomString(length = 9) {
 const logAnalyticsEvent = (eventName, eventParams = {}) => {
     // Only run on client-side. The consent check also covers a mid-session
     // decline, when analytics were initialized before the visitor said no.
-    if (!analytics || typeof window === 'undefined' || !isInitialized || isAnalyticsDenied()) {
+    if (typeof window === 'undefined' || !canLogEvents()) {
 
         return;
     }
@@ -765,6 +781,8 @@ function addSessionFeature(featureName) {
 
 // Export all functions
 export {
+    canLogEvents,
+    onCanLogEventsChange,
     initializeAnalytics,
     logAnalyticsEvent,
     trackPageView,

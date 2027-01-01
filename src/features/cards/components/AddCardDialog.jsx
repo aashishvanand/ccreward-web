@@ -30,6 +30,7 @@ import CardNetworkSelector from "./CardNetworkSelector";
 import CardSlots, { CARDS_TO_COMPARE } from "./CardSlots";
 import { fetchBanks, fetchCards } from "@/core/services/api";
 import { useRegion } from "@/core/providers/RegionContext";
+import { supportEmailUrl } from "@/core/utils/support";
 import MissingBankCardForm from "@/features/calculator/components/ReportForms/MissingBankCardForm";
 
 const visuallyHidden = { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" };
@@ -41,7 +42,7 @@ const isSameCard = (a, b) => a.bank === b.bank && a.cardName === b.cardName;
 /**
  * Adds cards one after another; it stays open until it's closed.
  * cards: the ones already in My Cards, null until they're known
- * onAddCard: resolves to null once the card is added, or to { message, severity } when it wasn't
+ * onAddCard: resolves to null once the card is added, or to { message, severity, support } when it wasn't
  * onClose: gets the cards added while the dialog was open
  */
 export default function AddCardDialog({ open, cards: ownCards, onClose, onAddCard }) {
@@ -59,7 +60,7 @@ export default function AddCardDialog({ open, cards: ownCards, onClose, onAddCar
 
   const [newCard, setNewCard] = useState(EMPTY_CARD);
   const [isSaving, setIsSaving] = useState(false);
-  // Why the last card wasn't added: { message, severity }
+  // Why the last card wasn't added: { message, severity, support }
   const [saveError, setSaveError] = useState(null);
   const [added, setAdded] = useState([]);
   // After a card that makes two or more, what's next is asked in place of the form
@@ -288,7 +289,21 @@ export default function AddCardDialog({ open, cards: ownCards, onClose, onAddCar
                 </Box>
               )}
 
-              {saveError && <Alert severity={saveError.severity}>{saveError.message}</Alert>}
+              {saveError && (
+                <Alert severity={saveError.severity}>
+                  {saveError.message}
+                  {saveError.support && (
+                    <>
+                      <Typography variant="caption" component="p" sx={{ mt: 1, overflowWrap: "anywhere" }}>
+                        Details for support: {saveError.support}
+                      </Typography>
+                      <Button color="inherit" size="small" href={supportEmailUrl("Couldn't add a card", saveError.support)} sx={{ px: 0 }}>
+                        Email support
+                      </Button>
+                    </>
+                  )}
+                </Alert>
+              )}
 
               {/* Bank Selection */}
               {loadError && (

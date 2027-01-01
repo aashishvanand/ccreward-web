@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import {
   AppBar,
   Toolbar,
@@ -18,9 +18,9 @@ import {
   Tooltip,
   Badge,
   Avatar,
+  Chip,
   Divider,
   Snackbar,
-  alpha,
 } from "@mui/material";
 import {
   Menu as MenuIcon,
@@ -33,7 +33,6 @@ import {
   DarkMode as DarkModeIcon,
   BrightnessAuto as BrightnessAutoIcon,
   SwapHoriz as SwapHorizIcon,
-  Login as LoginIcon,
   Search as SearchIcon,
   Delete as DeleteIcon,
   Person as PersonIcon,
@@ -50,43 +49,41 @@ import { GoogleIcon, AppleIcon } from "@/shared/components/auth/SignInButtons";
 import { useAppTheme } from "@/core/providers/ThemeRegistry";
 import { useRegion } from "@/core/providers/RegionContext";
 import { getUserCardsShared } from "@/core/services/userCards";
-import { onCardUpdate } from "@/core/utils/events";
+import { stopWaitingForOthers, waitForTelegramBot } from "@/core/services/telegramConnect";
+import { onCardUpdate, onTelegramBotConnected } from "@/core/utils/events";
 import { detectDevice } from "@/core/utils/deviceUtils";
-import { buildCloudflareImageUrl } from "@/core/utils/cloudflareImages";
+import { REGION_SLUGS } from "@/core/config/regions";
 import { TELEGRAM_BOT_LOGIN_URL } from "@/core/utils/telegramBot";
+import { usePremiumStatus } from "@/core/hooks/usePremiumStatus";
 import { useTelegramBot } from "@/shared/components/connectedApps/useTelegramBot";
 import DisconnectAppDialog from "@/shared/components/connectedApps/DisconnectAppDialog";
+import DeleteAccountDialog from "@/shared/components/auth/DeleteAccountDialog";
+import AppBanner from "./AppBanner";
+import BrandLogo from "./BrandLogo";
 import CardSearch from "./CardSearch";
+import PremiumMenuItem from "./PremiumMenuItem";
 import RegionSelector from "./RegionSelector";
 
-// Icon mapping based on theme and region
-const CCREWARD_ICONS = {
-  light: {
-    dollar: "cceba9aa-3612-4b9c-bb28-b751cf9e3d00", // ccreward_light_dollar.webp
-    rupee: "74a7a71f-9603-4843-cbb9-366d30bc8800", // ccreward_light_rupee.webp
-  },
-  dark: {
-    dollar: "9577f34c-20ab-4932-80cb-9306bbc32000", // ccreward_dark_dollar.webp
-    rupee: "31538947-9523-4088-85e6-15010a4d7a00", // ccreward_dark_rupee.webp
-  },
+// Card-coloured bar with a hairline under it, from the theme's own colours in both modes
+const headerSx = {
+  backgroundColor: "background.paper",
+  color: "text.primary",
+  borderBottom: 1,
+  borderColor: "divider",
 };
 
-// Region to currency mapping
-const REGION_CURRENCY_MAP = {
-  IN: "rupee",
-  SG: "dollar",
-  // Add more regions as needed
+const themeToggleSx = {
+  color: "text.secondary",
+  "&:hover": { transform: "rotate(180deg)" },
+  transition: "background-color 0.3s ease-in-out, transform 0.3s ease-in-out",
+  "@media (prefers-reduced-motion: reduce)": { transition: "background-color 0.3s ease-in-out" },
 };
 
-// Header bar colour, derived from the theme: light's primary.main and dark's
-// primary.dark are both #2563EB (dark's brighter primary.main would drop white text
-// below 4.5:1 contrast). Opaque, and nav items are shaded darker rather than faded,
-// so the text keeps that contrast.
-const getHeaderSx = (theme) => ({
-  backgroundColor: theme.vars.palette.primary.main,
-  color: theme.vars.palette.primary.contrastText,
-  borderBottom: "1px solid rgba(255, 255, 255, 0.1)",
-  ...theme.applyStyles("dark", { backgroundColor: theme.vars.palette.primary.dark }),
+// The page you're on: Figma's pale blue pill. Dark mode uses the lighter blue, to stay readable.
+const activeNavSx = (theme) => ({
+  color: theme.vars.palette.primary.main,
+  backgroundColor: `rgba(${theme.vars.palette.info.mainChannel} / 0.1)`,
+  ...theme.applyStyles("dark", { color: theme.vars.palette.primary.light }),
 });
 
 const headerVariants = {
@@ -124,19 +121,20 @@ const logoVariants = {
   tap: { scale: 0.95 },
 };
 
+// Signed in, the names and buttons need about 1310px, plus room for a scrollbar
+const COMPACT_NAV_BELOW = 1360;
+
 function Header() {
   const hideNavigation = false;
-  const { mode, resolvedMode, toggleTheme } = useAppTheme();
+  const { mode, toggleTheme } = useAppTheme();
   const { region } = useRegion();
-  const { user, logout, deleteAccount, isAuthenticated, signInWithGoogle, signInWithApple } = useAuth();
+  const { user, logout, isAuthenticated, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
   const pathname = usePathname() || "/";
   const theme = useTheme();
-  // The text nav (6–7 buttons + region, theme, account) needs ~1250px; below lg use the hamburger menu.
   const isMobile = useMediaQuery(theme.breakpoints.down("lg"));
-  // From lg to 1650px the labels don't fit on one line next to the search button and a
-  // scrollbar, so show icons only (the tooltips name them).
-  const isCompactNav = useMediaQuery(theme.breakpoints.down(1650));
+  // Below this the names don't fit on one line, so show icons only (the tooltips name them)
+  const isCompactNav = useMediaQuery(theme.breakpoints.down(COMPACT_NAV_BELOW));
   const [deviceInfo, setDeviceInfo] = useState({
     isMobile: false,
     isAndroid: false,
@@ -148,8 +146,11 @@ function Header() {
   const [signInAnchorEl, setSignInAnchorEl] = useState(null);
   const [cardCount, setCardCount] = useState(0);
   const telegramBot = useTelegramBot(user?.uid, Boolean(anchorEl || mobileAnchorEl));
+  const premium = usePremiumStatus(user?.uid, Boolean(anchorEl || mobileAnchorEl));
   const [botToDisconnect, setBotToDisconnect] = useState(null); // { uid, grants }
-  const [botDisconnected, setBotDisconnected] = useState(false);
+  const [accountToDelete, setAccountToDelete] = useState(null); // uid
+  const [botNotice, setBotNotice] = useState({ open: false, message: "" });
+  const showBotNotice = (message) => setBotNotice({ open: true, message });
 
   // Theme cycle: light → dark → system. Labels and icons describe the next mode.
   const nextTheme = { light: "dark", dark: "system", system: "light" }[mode] || "dark";
@@ -157,16 +158,14 @@ function Header() {
     nextTheme === "dark" ? DarkModeIcon : nextTheme === "system" ? BrightnessAutoIcon : LightModeIcon;
   const nextThemeLabel = nextTheme === "system" ? "system theme" : `${nextTheme} mode`;
 
-  // Get the appropriate ccreward icon based on theme and region
-  const ccrewardIconId = useMemo(() => {
-    const currency = REGION_CURRENCY_MAP[region] || "dollar"; // Default to dollar if region not found
-    return CCREWARD_ICONS[resolvedMode]?.[currency] || CCREWARD_ICONS.light.dollar; // Fallback to light dollar
-  }, [resolvedMode, region]);
-
-  // Generate the icon URL
-  const ccrewardIconUrl = useMemo(() => {
-    return buildCloudflareImageUrl(ccrewardIconId, "public");
-  }, [ccrewardIconId]);
+  useEffect(() => stopWaitingForOthers(user?.uid), [user?.uid]);
+  useEffect(
+    () =>
+      onTelegramBotConnected(({ uid }) => {
+        if (uid === user?.uid) showBotNotice("Telegram bot connected");
+      }),
+    [user?.uid]
+  );
 
   useEffect(() => {
     setDeviceInfo(detectDevice());
@@ -227,16 +226,8 @@ function Header() {
     handleMobileMenuClose();
   };
 
-  const handleDeleteAccount = async () => {
-    if (window.confirm("Are you sure you want to delete your account? This action cannot be undone.")) {
-      try {
-        await deleteAccount();
-        setCardCount(0);
-        router.push("/");
-      } catch (error) {
-        console.error("Delete account error:", error);
-      }
-    }
+  const handleDeleteAccount = () => {
+    setAccountToDelete(user.uid);
     handleMenuClose();
     handleMobileMenuClose();
   };
@@ -273,7 +264,7 @@ function Header() {
 
   const isActive = (path) => {
     if (path === "/") {
-      return pathname === "/";
+      return pathname === "/" || REGION_SLUGS.includes(pathname.slice(1));
     }
     return pathname.startsWith(path);
   };
@@ -363,10 +354,7 @@ function Header() {
               color="inherit"
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
-              sx={{
-                backgroundColor: active ? "rgba(0, 0, 0, 0.25)" : "transparent",
-                "&:hover": { backgroundColor: "rgba(0, 0, 0, 0.15)" },
-              }}
+              sx={[{ color: "text.secondary" }, active && activeNavSx]}
             >
               {icon}
             </IconButton>
@@ -386,24 +374,36 @@ function Header() {
             href={item.path}
             color="inherit"
             aria-current={active ? "page" : undefined}
-            startIcon={icon}
-            sx={{
-              mx: 0.5,
-              px: 2,
-              whiteSpace: "nowrap",
-              py: 1,
-              borderRadius: 2,
-              textTransform: "none",
-              fontWeight: active ? 600 : 400,
-              backgroundColor: active ? "rgba(0, 0, 0, 0.25)" : "transparent",
-              transition: "background-color 0.3s ease-in-out, transform 0.3s ease-in-out",
-              "&:hover": {
-                backgroundColor: "rgba(0, 0, 0, 0.15)",
-                transform: "translateY(-1px)",
+            sx={[
+              {
+                minWidth: 0,
+                px: 1.5,
+                py: 0.75,
+                whiteSpace: "nowrap",
+                typography: "subtitle2",
+                color: "text.secondary",
+                "&:hover": { backgroundColor: "action.hover", boxShadow: "none", transform: "none" },
               },
-            }}
+              active && activeNavSx,
+            ]}
           >
             {item.label}
+            {item.badge > 0 && (
+              <Box
+                component="span"
+                sx={{
+                  ml: 0.75,
+                  px: 0.75,
+                  borderRadius: 5,
+                  typography: "caption",
+                  fontWeight: 600,
+                  color: "secondary.contrastText",
+                  bgcolor: "secondary.main",
+                }}
+              >
+                {item.badge > 99 ? "99+" : item.badge}
+              </Box>
+            )}
           </Button>
         </Tooltip>
       );
@@ -426,9 +426,20 @@ function Header() {
         {user?.displayName?.charAt(0) || <PersonIcon />}
       </Avatar>
       <Box sx={{ overflow: "hidden" }}>
-        <Typography variant="subtitle2" noWrap sx={{ fontWeight: 600 }}>
-          {user?.displayName || "User"}
-        </Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography variant="subtitle2" noWrap sx={{ fontWeight: 600 }}>
+            {user?.displayName || "User"}
+          </Typography>
+          {premium && (
+            <Chip
+              label="Premium"
+              size="small"
+              color="success"
+              variant="outlined"
+              sx={(theme) => ({ flexShrink: 0, color: "success.dark", ...theme.applyStyles("dark", { color: "success.main" }) })}
+            />
+          )}
+        </Box>
         <Typography variant="caption" noWrap sx={{ color: "text.secondary", display: "block" }}>
           {user?.email}
         </Typography>
@@ -470,6 +481,7 @@ function Header() {
           onClick: () => {
             handleMenuClose();
             handleMobileMenuClose();
+            waitForTelegramBot(user.uid);
           },
         };
     // If the check failed, the bot itself says whether they're signed in
@@ -491,6 +503,16 @@ function Header() {
   };
 
   const renderAccountItems = () => [
+    premium && (
+      <PremiumMenuItem
+        key="premium"
+        subscription={premium}
+        onClick={() => {
+          handleMenuClose();
+          handleMobileMenuClose();
+        }}
+      />
+    ),
     renderTelegramBotItem(),
     <MenuItem
       key="connected-apps"
@@ -649,65 +671,30 @@ function Header() {
       <AppBar
         position="sticky"
         elevation={0}
-        sx={getHeaderSx}
+        color="transparent"
+        sx={headerSx}
       >
         <Toolbar sx={{ px: { xs: 2, sm: 3, md: 4 } }}>
-          {/* Logo Section */}
           <m.div variants={logoVariants} whileHover="hover" whileTap="tap">
-            <Box
-              component={Link}
-              href="/"
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                textDecoration: "none",
-                color: "inherit",
-                mr: 3,
-              }}
-            >
-              {/* Dynamic ccreward Icon */}
-              <Box
-                component="img"
-                src={ccrewardIconUrl}
-                alt=""
-                width={36}
-                height={36}
-                sx={{
-                  height: { xs: 32, sm: 36 },
-                  width: "auto",
-                  mr: 1.5,
-                  filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.2))",
-                }}
-              />
-              <Typography
-                variant="h6"
-                component="span"
-                sx={{
-                  fontWeight: 700,
-                  fontSize: { xs: "1.1rem", sm: "1.25rem" },
-                  background:
-                    "linear-gradient(45deg, #ffffff 30%, #e3f2fd 90%)",
-                  backgroundClip: "text",
-                  WebkitBackgroundClip: "text",
-                  WebkitTextFillColor: "transparent",
-                  textShadow: "0 1px 2px rgba(0,0,0,0.1)",
-                }}
-              >
-                ccreward
-              </Typography>
+            <Box component={Link} href="/" sx={{ display: "flex", textDecoration: "none", mr: 2 }}>
+              <BrandLogo />
             </Box>
           </m.div>
 
-          {/* Region Selector */}
-          <RegionSelector />
+          <Box sx={{ flexGrow: 1 }} />
+
+          {!isMobile && (
+            <Box component="nav" aria-label="Main" sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+              {renderNavItems()}
+            </Box>
+          )}
 
           <Box sx={{ flexGrow: 1 }} />
 
-          {/* Desktop Navigation */}
-          {!isMobile && (
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
-              {renderNavItems()}
+          <RegionSelector />
 
+          {!isMobile && (
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, ml: 0.5 }}>
               {isAuthenticated() && <CardSearch key={user?.uid} />}
 
               {/* Theme Toggle */}
@@ -716,18 +703,7 @@ function Header() {
                   onClick={toggleTheme}
                   color="inherit"
                   aria-label={`Switch to ${nextThemeLabel}`}
-                  sx={{
-                    ml: 1,
-                    backgroundColor: "rgba(255, 255, 255, 0.1)",
-                    "&:hover": {
-                      backgroundColor: "rgba(255, 255, 255, 0.2)",
-                      transform: "rotate(180deg)",
-                    },
-                    transition: "background-color 0.3s ease-in-out, transform 0.3s ease-in-out",
-                    "@media (prefers-reduced-motion: reduce)": {
-                      transition: "background-color 0.3s ease-in-out",
-                    },
-                  }}
+                  sx={themeToggleSx}
                 >
                   <NextThemeIcon aria-hidden="true" />
                 </IconButton>
@@ -742,20 +718,12 @@ function Header() {
                     aria-label="Account settings"
                     aria-haspopup="menu"
                     aria-expanded={Boolean(anchorEl)}
-                    sx={{
-                      ml: 1,
-                      p: 0,
-                      border: '2px solid rgba(255, 255, 255, 0.2)',
-                      transition: 'border-color 0.2s',
-                        '&:hover': {
-                         border: '2px solid rgba(255, 255, 255, 0.5)',
-                        }
-                    }}
+                    sx={{ ml: 0.5, p: 0, border: 2, borderColor: "transparent", "&:hover": { borderColor: "secondary.light" } }}
                   >
                    <Avatar 
                         src={user?.photoURL} 
                         alt={user?.displayName || "User"}
-                        sx={{ width: 32, height: 32 }}
+                        sx={{ width: 36, height: 36, typography: "subtitle2", bgcolor: "secondary.main", color: "secondary.contrastText" }}
                     >
                          {user?.displayName?.charAt(0) || <PersonIcon />}
                     </Avatar>
@@ -769,24 +737,13 @@ function Header() {
               {!isAuthenticated() && (
                 <>
                   <Button
-                    variant="outlined"
-                    color="inherit"
-                    startIcon={<LoginIcon />}
+                    variant="contained"
                     onClick={handleSignInMenuOpen}
                     aria-haspopup="menu"
                     aria-expanded={Boolean(signInAnchorEl)}
-                    sx={{
-                      ml: 1,
-                      whiteSpace: "nowrap",
-                      borderColor: "rgba(255, 255, 255, 0.5)",
-                      color: "inherit",
-                      "&:hover": {
-                        borderColor: "white",
-                        backgroundColor: "rgba(0, 0, 0, 0.15)",
-                      },
-                    }}
+                    sx={{ ml: 0.5, whiteSpace: "nowrap" }}
                   >
-                    Sign In
+                    Sign in
                   </Button>
                   <Menu
                     anchorEl={signInAnchorEl}
@@ -823,12 +780,6 @@ function Header() {
               aria-haspopup="true"
               aria-expanded={Boolean(mobileAnchorEl)}
               onClick={handleMobileMenuOpen}
-              sx={{
-                backgroundColor: "rgba(255, 255, 255, 0.1)",
-                "&:hover": {
-                  backgroundColor: "rgba(255, 255, 255, 0.2)",
-                },
-              }}
             >
               <MenuIcon />
             </IconButton>
@@ -838,20 +789,33 @@ function Header() {
           {isMobile && renderMobileMenu()}
         </Toolbar>
       </AppBar>
+      <AppBanner />
       {/* Closes if another tab switches account: these grants belong to the one that opened it */}
       {botToDisconnect && botToDisconnect.uid === user?.uid && (
         <DisconnectAppDialog
           name="Telegram bot"
           grants={botToDisconnect.grants}
           onClose={() => setBotToDisconnect(null)}
-          onDisconnected={() => setBotDisconnected(true)}
+          onDisconnected={() => showBotNotice("Telegram bot disconnected")}
         />
       )}
+      {/* Closes if another tab switches account: the confirmation is for the one that opened it */}
+      <DeleteAccountDialog
+        key={user?.uid} // so a sign-in still running for one account can't change the next one's dialog
+        uid={accountToDelete}
+        open={Boolean(accountToDelete) && accountToDelete === user?.uid}
+        onClose={() => setAccountToDelete(null)}
+        onDeleted={() => {
+          setAccountToDelete(null);
+          setCardCount(0);
+          router.push("/");
+        }}
+      />
       <Snackbar
-        open={botDisconnected}
+        open={botNotice.open}
         autoHideDuration={4000}
-        onClose={() => setBotDisconnected(false)}
-        message="Telegram bot disconnected"
+        onClose={() => setBotNotice((prev) => ({ ...prev, open: false }))}
+        message={botNotice.message}
       />
     </m.div>
   );
@@ -859,71 +823,38 @@ function Header() {
 
 /**
  * Minimal header variant — logo + theme toggle only, no navigation.
- * Use on pages that direct mobile users to the app (e.g. mobile landing).
+ * showRegion adds the country selector.
+ * Use on pages that direct mobile users to the app (PhoneAppGate).
  */
-export function MinimalHeader() {
-  const { mode, resolvedMode, toggleTheme } = useAppTheme();
-  const { region } = useRegion();
+export function MinimalHeader({ showRegion = false }) {
+  const { mode, toggleTheme } = useAppTheme();
   const nextTheme = { light: "dark", dark: "system", system: "light" }[mode] || "dark";
   const nextThemeLabel = nextTheme === "system" ? "system theme" : `${nextTheme} mode`;
   const NextThemeIcon =
     nextTheme === "dark" ? DarkModeIcon : nextTheme === "system" ? BrightnessAutoIcon : LightModeIcon;
-  const ccrewardIconId = useMemo(() => {
-    const currency = REGION_CURRENCY_MAP[region] || "dollar";
-    return CCREWARD_ICONS[resolvedMode]?.[currency] || CCREWARD_ICONS.light.dollar;
-  }, [resolvedMode, region]);
-  const ccrewardIconUrl = useMemo(() => buildCloudflareImageUrl(ccrewardIconId, "public"), [ccrewardIconId]);
 
   return (
     <m.div variants={headerVariants} initial="hidden" animate="visible">
       <AppBar
         position="sticky"
         elevation={0}
-        sx={getHeaderSx}
+        color="transparent"
+        sx={headerSx}
       >
         <Toolbar sx={{ px: { xs: 2, sm: 3 } }}>
           <m.div variants={logoVariants} whileHover="hover" whileTap="tap">
-            <Box
-              component={Link}
-              href="/"
-              sx={{ display: "flex", alignItems: "center", textDecoration: "none", color: "inherit", mr: 3 }}
-            >
-              <Box
-                component="img"
-                src={ccrewardIconUrl}
-                alt=""
-                width={36}
-                height={36}
-                sx={{ height: { xs: 32, sm: 36 }, width: "auto", mr: 1.5, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.2))" }}
-              />
-              <Typography
-                variant="h6"
-                component="span"
-                sx={{
-                  fontWeight: 700,
-                  fontSize: { xs: "1.1rem", sm: "1.25rem" },
-                  background: "linear-gradient(45deg, #ffffff 30%, #e3f2fd 90%)",
-                  backgroundClip: "text",
-                  WebkitBackgroundClip: "text",
-                  WebkitTextFillColor: "transparent",
-                }}
-              >
-                ccreward
-              </Typography>
+            <Box component={Link} href="/" sx={{ display: "flex", textDecoration: "none", mr: 2 }}>
+              <BrandLogo />
             </Box>
           </m.div>
           <Box sx={{ flexGrow: 1 }} />
+          {showRegion && <RegionSelector />}
           <Tooltip title={`Switch to ${nextThemeLabel}`} arrow>
             <IconButton
               onClick={toggleTheme}
               color="inherit"
               aria-label={`Switch to ${nextThemeLabel}`}
-              sx={{
-                backgroundColor: "rgba(255, 255, 255, 0.1)",
-                "&:hover": { backgroundColor: "rgba(255, 255, 255, 0.2)", transform: "rotate(180deg)" },
-                transition: "background-color 0.3s ease-in-out, transform 0.3s ease-in-out",
-                "@media (prefers-reduced-motion: reduce)": { transition: "background-color 0.3s ease-in-out" },
-              }}
+              sx={themeToggleSx}
             >
               <NextThemeIcon aria-hidden="true" />
             </IconButton>

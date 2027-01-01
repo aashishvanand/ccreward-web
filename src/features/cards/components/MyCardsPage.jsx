@@ -1,13 +1,13 @@
 "use client";
 
-import { addCardErrorMessage } from "../addCardErrors";
+import { addCardFailure } from "../addCardErrors";
+import SupportAction from "@/shared/components/ui/SupportAction";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Box,
   Container,
   Typography,
   Alert,
-  CircularProgress,
   Paper,
   Stack,
   useTheme,
@@ -27,12 +27,13 @@ import {
 } from "@/core/services/api";
 import { notifyCardUpdate } from "@/core/utils/events";
 import { cardId } from "@/core/utils/cardValues";
-import { saveDueDays } from "@/core/utils/dueDays";
-import { savePointsBalance } from "@/core/utils/pointsBalances";
+import { loadDueDays, saveDueDays } from "@/core/utils/dueDays";
+import { loadPointsBalances, savePointsBalance } from "@/core/utils/pointsBalances";
 import Header from "@/shared/components/layout/Header";
 import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
 import BillingDates from "./BillingDates";
+import CardGridSkeleton from "./CardGridSkeleton";
 import CardList from "./CardList";
 import AddCardDialog from "./AddCardDialog";
 import CardDetailsModal from "./CardDetailsModal";
@@ -49,6 +50,8 @@ import {
   useJourneyTracking,
   useComponentAnalytics,
 } from "@/core/hooks/useAnalytics";
+
+const UNDO_TIME_MS = 8000;
 
 const pageVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -105,6 +108,8 @@ function MyCardsPage() {
   const cardsScope = useRef(null);
   // Only the latest load may change the page
   const latestLoad = useRef(0);
+  const loadPending = useRef(false);
+  const [dueDaysVersion, setDueDaysVersion] = useState(0); // goes up when Undo puts days to pay back
   const portfolioRef = useRef(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   // The card whose details were opened from the message after adding it or from the list of dates
@@ -116,7 +121,19 @@ function MyCardsPage() {
   // The dialog holds one account's card in one country: never save or delete it in another
   useEffect(() => {
     setOpenedCard(null);
+    // Nor put a removed card back into another account or country
+    setAlert((current) => (current.removed ? { ...current, open: false, removed: null } : current));
   }, [user?.uid, region]);
+
+  useEffect(() => {
+    // After a failed Undo it stays: closing it would lose the card's details
+    if (!alert.open || !alert.removed || alert.removed.undoFailed) return undefined;
+    const timer = setTimeout(
+      () => setAlert((current) => (current === alert ? { ...current, open: false } : current)),
+      UNDO_TIME_MS
+    );
+    return () => clearTimeout(timer);
+  }, [alert]);
 
   const trigger = useScrollTrigger({
     disableHysteresis: true,
@@ -155,6 +172,7 @@ function MyCardsPage() {
     // Asked for before the account or country changed, e.g. after adding a card there
     if (user?.uid !== userRef.current?.uid || region !== selectedRegion.current) return;
     const load = ++latestLoad.current;
+    loadPending.current = Boolean(user);
     if (!user) {
       setIsLoading(false);
       return;
@@ -222,7 +240,10 @@ function MyCardsPage() {
       console.error("❌ Error fetching cards:", error);
       showAlert("Error fetching cards. Please try again later.", "error");
     } finally {
-      if (load === latestLoad.current) setIsLoading(false);
+      if (load === latestLoad.current) {
+        loadPending.current = false;
+        setIsLoading(false);
+      }
     }
   }, [user, region, trackEvent, trackComponentError, recordCustomMetric]);
 
@@ -460,8 +481,8 @@ function MyCardsPage() {
       user_id: user.uid,
     });
     console.error("Error adding card:", error);
-    const failure = { message: addCardErrorMessage(error), severity: "error" };
-    if (!addDialogOpen.current) showAlert(failure.message, failure.severity);
+    const failure = addCardFailure(error);
+    if (!addDialogOpen.current) showAlert(failure.message, failure.severity, null, null, failure.support);
     return failure;
   }
 };
@@ -479,10 +500,19 @@ function MyCardsPage() {
     });
     try {
       const country = (region || 'IN').toLowerCase();
+      const id = cardId({ bank, cardName });
+      // For Undo: what the server forgets, and what is only kept on this device
+      const removed = {
+        card: cards.find((card) => card.bank === bank && card.cardName === cardName),
+        points: loadPointsBalances(user.uid, region)[id],
+        dueDays: loadDueDays(user.uid, region)[id],
+        uid: user.uid,
+        region,
+      };
       await deleteUserCard({ bank, cardName, country });
       // Added again later, the card starts without the old balance and days to pay
-      savePointsBalance(user.uid, region, cardId({ bank, cardName }), undefined);
-      saveDueDays(user.uid, region, cardId({ bank, cardName }), undefined);
+      savePointsBalance(user.uid, region, id, undefined);
+      saveDueDays(user.uid, region, id, undefined);
       setCards((prevCards) =>
         prevCards.filter(
           (card) => card.bank !== bank || card.cardName !== cardName
@@ -507,7 +537,10 @@ function MyCardsPage() {
           last_card_removed: `${bank} ${cardName}`,
         });
       }
-      showAlert("Card deleted successfully", "success");
+      // Nothing to undo on screen once the account or country has changed
+      if (removed.uid === userRef.current?.uid && region === selectedRegion.current) {
+        showAlert(`${bank} ${cardName} removed from your cards.`, "success", null, removed.card ? removed : null);
+      }
     } catch (error) {
       trackComponentError("card_delete_failed", {
         card_bank: bank,
@@ -517,6 +550,50 @@ function MyCardsPage() {
       });
       console.error("Error deleting card:", error);
       showAlert("Error deleting card. Please try again later.", "error");
+    }
+  };
+
+  const handleUndoRemove = async (removed) => {
+    const { card, points, dueDays, uid, region: cardRegion, undoFailed } = removed;
+    closeAlert();
+    if (uid !== userRef.current?.uid || cardRegion !== selectedRegion.current) return;
+    const { bank, cardName, network, lastFourDigits, billingDate, limit, since, noAnnualFee } = card;
+    trackButtonClick("card_remove_undo", { card_bank: bank, card_name: cardName });
+    const country = (cardRegion || 'IN').toLowerCase();
+    const isCard = (other) => other.bank === bank && other.cardName === cardName;
+    const loadBefore = latestLoad.current;
+    try {
+      // A failed try may still have reached the server
+      const isBack = undoFailed && (await getUserCards(country)).some(isCard);
+      if (!isBack) await addUserCard({
+        bank,
+        cardName,
+        country,
+        ...(network && { network }),
+        ...(lastFourDigits && { lastFourDigits }),
+        ...(billingDate && { billingDate }),
+        ...(limit && { limit }),
+        ...(since && { since }),
+        ...(typeof noAnnualFee === "boolean" && { noAnnualFee }),
+      }, { onlyAsUid: uid });
+      if (uid !== userRef.current?.uid) return;
+      if (points !== undefined) savePointsBalance(uid, cardRegion, cardId(card), points);
+      if (dueDays !== undefined) {
+        saveDueDays(uid, cardRegion, cardId(card), dueDays);
+        setDueDaysVersion((version) => version + 1);
+      }
+      if (cardRegion !== selectedRegion.current) return;
+      setCards((prevCards) => (prevCards.some(isCard) ? prevCards : [...prevCards, card]));
+      // The list was loaded meanwhile, or still is, maybe from before the card was back
+      if (latestLoad.current !== loadBefore || loadPending.current) fetchUserCards();
+      notifyCardUpdate();
+      showAlert(`${bank} ${cardName} is back in your cards.`, "success");
+    } catch (error) {
+      trackComponentError("card_remove_undo_failed", { card_bank: bank, error_message: error.message });
+      console.error("Error putting the card back:", error);
+      if (uid !== userRef.current?.uid || cardRegion !== selectedRegion.current) return;
+      const failure = addCardFailure(error);
+      showAlert(failure.message, "error", null, { ...removed, undoFailed: true }, failure.support);
     }
   };
 
@@ -552,8 +629,10 @@ function MyCardsPage() {
   };
 
   // addedCard: the card this message is about, to offer its details
-  const showAlert = (message, severity = "info", addedCard = null) => {
-    setAlert({ open: true, message, severity, addedCard });
+  // removed: the card just removed with its saved values, to offer Undo
+  // support: details for a Contact support button
+  const showAlert = (message, severity = "info", addedCard = null, removed = null, support = null) => {
+    setAlert({ open: true, message, severity, addedCard, removed, support });
     trackEvent("alert_shown", {
       message_type: severity,
       message_content: message.substring(0, 50),
@@ -614,11 +693,7 @@ function MyCardsPage() {
 
   const renderContent = () => {
     if (isLoading || loading) {
-      return (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-          <CircularProgress />
-        </Box>
-      );
+      return <CardGridSkeleton />;
     }
     if (cards.length === 0 && loadFailed) {
       return (
@@ -728,6 +803,7 @@ function MyCardsPage() {
           cards={cards}
           uid={user?.uid}
           region={region}
+          dueDaysVersion={dueDaysVersion}
           onAddStatementDay={setOpenedCard}
         />
         <CardList
@@ -832,18 +908,26 @@ function MyCardsPage() {
           <Alert
             severity={alert.severity}
             onClose={closeAlert}
-            action={addedCard && (
+            action={(addedCard || alert.removed || alert.support) && (
               <>
-                <Button
-                  color="inherit"
-                  size="small"
-                  onClick={() => {
-                    closeAlert();
-                    setOpenedCard(addedCard);
-                  }}
-                >
-                  Add details
-                </Button>
+                {alert.removed && (
+                  <Button color="inherit" size="small" sx={{ whiteSpace: "nowrap" }} onClick={() => handleUndoRemove(alert.removed)}>
+                    {alert.removed.undoFailed ? "Try again" : "Undo"}
+                  </Button>
+                )}
+                {addedCard && !alert.removed && (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => {
+                      closeAlert();
+                      setOpenedCard(addedCard);
+                    }}
+                  >
+                    Add details
+                  </Button>
+                )}
+                {alert.support && <SupportAction subject="Couldn't add a card" details={alert.support} />}
                 <IconButton aria-label="Close" color="inherit" size="small" onClick={closeAlert}>
                   <CloseIcon fontSize="small" />
                 </IconButton>

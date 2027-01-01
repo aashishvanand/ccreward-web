@@ -1,11 +1,11 @@
-// Analytics consent (opt-out model).
+// Analytics consent (opt-in model).
 //
 // The choice is stored on the device under 'analytics-consent':
 //   'granted'  — analytics may run
 //   'denied'   — Google Analytics, Firebase Performance and Microsoft Clarity
 //                do not load
-//   absent     — undecided: analytics run (opt-out), and the consent banner
-//                offers a one-click decline
+//   absent     — undecided: nothing loads until the visitor accepts in the
+//                consent banner
 //
 // Error and crash reports (crashlytics) are NOT gated: they are diagnostic
 // data needed to keep the service working. They carry no account ID, but the
@@ -37,57 +37,94 @@ export const getAnalyticsConsent = () => {
     return readMemory();
 };
 
-/** True once the visitor has declined analytics. */
-export const isAnalyticsDenied = () => getAnalyticsConsent() === 'denied';
+/** True only once the visitor has accepted analytics. */
+export const isAnalyticsAllowed = () => getAnalyticsConsent() === 'granted';
 
-/**
- * Store the choice. Declining also stops what's already running on this page:
- * the GA4 disable flag stops gtag collection, and Clarity is told to erase its
- * cookies and stop recording (queued if its script hasn't loaded yet).
- */
+// Stops what's already running on this page: the GA4 disable flag stops gtag collection,
+// and Clarity is told to erase its cookies and stop recording (queued if its script hasn't
+// loaded yet).
+const stopRunningAnalytics = () => {
+    const measurementId = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
+    if (measurementId) {
+        // GA4 checks this flag before every collect request
+        window[`ga-disable-${measurementId}`] = true;
+    }
+    if (typeof window.clarity === 'function') {
+        try {
+            // Erases Clarity's cookies, but it then restarts without cookies after 250 ms
+            window.clarity('consent', false);
+            // So this is needed too: it's queued until that restart and ends the recorder
+            window.clarity('stop');
+        } catch {
+            // Clarity failed to load or changed its API: nothing more to stop
+        }
+    }
+};
+
+// Makes this page follow a choice ('granted', 'denied', or null for none) and tells the
+// listeners: AnalyticsProvider, Firebase Performance, the banner and public/scripts/clarity.js.
+const applyChoice = (value) => {
+    if (value) window[MEMORY_KEY] = value;
+    else delete window[MEMORY_KEY];
+
+    if (value === 'granted') {
+        // Left over from an earlier decline or withdrawal on this page
+        delete window[`ga-disable-${process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID}`];
+    } else {
+        stopRunningAnalytics();
+    }
+    window.dispatchEvent(new CustomEvent('analytics-consent-change', { detail: value }));
+};
+
+/** Store the choice. Accepting starts analytics on this page; declining stops any that run. */
 export const setAnalyticsConsent = (value) => {
     if (!VALID_VALUES.includes(value)) return;
-    window[MEMORY_KEY] = value;
     try {
         localStorage.setItem(STORAGE_KEY, value);
     } catch {
         // Storage blocked: the choice holds for this session only.
     }
-    if (value === 'denied' && typeof window !== 'undefined') {
-        const measurementId = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
-        if (measurementId) {
-            // GA4 checks this flag before every collect request
-            window[`ga-disable-${measurementId}`] = true;
-        }
-        if (typeof window.clarity === 'function') {
-            try {
-                // Documented: erases Clarity's cookies and stops tracking until consent is given
-                window.clarity('consent', false);
-                // clarity-js API: ends the recorder for this page
-                window.clarity('stop');
-            } catch {
-                // Clarity failed to load or changed its API: nothing more to stop
-            }
-        }
-    }
-    window.dispatchEvent(new CustomEvent('analytics-consent-change', { detail: value }));
+    applyChoice(value);
 };
 
 /**
  * Forget a stored choice (the footer's "Analytics choices" link): the banner
- * reappears on the next load, and analytics keep running until a new choice
- * is made — consistent with the opt-out model.
+ * reappears on the next load, and analytics stay off until a new choice is
+ * made. Anything running on this page stops now.
  */
 export const resetAnalyticsConsent = () => {
-    delete window[MEMORY_KEY];
     try {
         localStorage.removeItem(STORAGE_KEY);
     } catch {
         // Storage blocked: nothing to clear.
     }
+    applyChoice(null);
 };
 
-/** Listen for consent changes (e.g. the banner being answered). */
+// A choice made in another tab applies here too. Without this, a tab that was accepted in
+// would keep its own copy of 'granted' after consent is withdrawn elsewhere.
+const followStoredChoice = () => {
+    let value;
+    try {
+        value = localStorage.getItem(STORAGE_KEY);
+    } catch {
+        return; // Storage blocked: tabs can't share a choice
+    }
+    applyChoice(VALID_VALUES.includes(value) ? value : null);
+};
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+        // key is null when the whole storage was cleared
+        if (event.key === STORAGE_KEY || event.key === null) followStoredChoice();
+    });
+    // Pages in the back/forward cache miss storage events
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) followStoredChoice();
+    });
+}
+
+/** Listen for consent changes (null when it was withdrawn), in this tab or another. */
 export const onAnalyticsConsentChange = (callback) => {
     window.addEventListener('analytics-consent-change', callback);
     return () => window.removeEventListener('analytics-consent-change', callback);

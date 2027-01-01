@@ -18,7 +18,7 @@ import Footer from "@/shared/components/layout/Footer";
 import PageHeader from "@/shared/components/layout/PageHeader";
 import CalculatorForm from "./CalculatorForm";
 import AddToMyCardsButton from "../../cards/components/AddToMyCardsButton";
-import { addCardErrorMessage } from "../../cards/addCardErrors";
+import { addCardFailure } from "../../cards/addCardErrors";
 import QuickCardSelector from "@/shared/components/ui/QuickCardSelector";
 import { ReportMissingButton, ReportIncorrectButton } from "@/shared/components/ui/ReportButtons";
 import FeedbackButtons from "@/shared/components/ui/FeedbackButtons";
@@ -39,6 +39,9 @@ import SignInDialog from "@/shared/components/auth/SignInDialog";
 import dynamic from "next/dynamic";
 const Confetti = dynamic(() => import("react-confetti"), { ssr: false });
 import ReferralButton from "./ReferralButton";
+import { calculationErrorMessage, calculationSupport } from "@/core/utils/apiErrors";
+import CalculatingNote from "@/shared/components/ui/CalculatingNote";
+import SupportAction from "@/shared/components/ui/SupportAction";
 import { useRegion } from "@/core/providers/RegionContext";
 import { useAccountLeft } from "@/core/hooks/useAccountLeft";
 import { useNewMonth } from "@/core/hooks/useNewMonth";
@@ -128,6 +131,8 @@ function Calculator() {
   // What the result was calculated with, as { inputs, form }: form is what puts it back in the fields
   const [calculated, setCalculated] = useState(null);
   const startRequest = useRegionRequests();
+  // The calculation under way, for its Cancel button
+  const calculationRef = useRef(null);
   const { trackButtonClick, trackFeatureUsage, trackConversion } =
     useAnalytics();
   const { recordCustomMetric } = usePagePerformance("calculator");
@@ -209,8 +214,7 @@ function Calculator() {
         console.error("Error adding card:", error);
         setAlert({
           open: true,
-          message: addCardErrorMessage(error),
-          severity: "error",
+          ...addCardFailure(error),
         });
       }
     }
@@ -343,9 +347,11 @@ function Calculator() {
 
     setIsCalculating(true);
     const isStale = startRequest();
+    const controller = new AbortController();
+    calculationRef.current = controller;
     try {
-      const result = await calculateRewards(currentInputs);
-      if (isStale()) return;
+      const result = await calculateRewards(currentInputs, controller.signal);
+      if (isStale() || !result) return; // null: cancelled
 
       trackFormSubmission(true);
       trackConversion("reward_calculation", parseFloat(spentAmount));
@@ -414,28 +420,11 @@ function Calculator() {
       return;
     }
 
-    let errorMessage = "Error calculating rewards. Please try again.";
-    let severity = "error";
-
-    if (error.status === 429) {
-      errorMessage =
-        "You've made too many requests. Please take a break and try again later.";
-      severity = "warning";
-    } else if (error.response?.data) {
-      errorMessage =
-        error.response.data.error ||
-        error.response.data.message ||
-        error.response.data;
-    } else if (error.status) {
-      errorMessage = error.message;
-    } else if (!error.response) {
-      errorMessage = "Network error. Please check your connection.";
-    }
-
     setAlert({
       open: true,
-      message: errorMessage,
-      severity,
+      message: calculationErrorMessage(error, "Error calculating rewards. Please try again."),
+      support: calculationSupport(error),
+      severity: error.status === 429 ? "warning" : "error",
     });
   };
 
@@ -562,6 +551,13 @@ function Calculator() {
                       />
                     </Suspense>
 
+                    {isCalculating && (
+                      <CalculatingNote
+                        detail={`Checking ${selectedBank} ${selectedCard}: ${spendSummary(inputs, selectedMcc)}`}
+                        onCancel={() => calculationRef.current?.abort()}
+                      />
+                    )}
+
                     {!calculationPerformed ? (
                       <ReportMissingButton onOpen={() => setMissingFormOpen(true)} />
                     ) : null}
@@ -583,6 +579,8 @@ function Calculator() {
                   <Box aria-live="polite" aria-atomic="true">
                     <CalculationResults
                       result={calculationResult}
+                      amount={calculated.inputs.amount}
+                      currency={calculated.inputs.currency}
                       spend={`${spendSummary(calculated.inputs, calculated.form.mcc)} with ${calculated.form.bank} ${calculated.form.card}`}
                       isLoading={isCalculating}
                       isOutdated={isOutdated}
@@ -648,6 +646,13 @@ function Calculator() {
           <Alert
             severity={alert.severity}
             onClose={() => setAlert({ ...alert, open: false })}
+            action={alert.support && (
+              <SupportAction
+                subject="Reward Calculator problem"
+                details={alert.support}
+                onClose={() => setAlert({ ...alert, open: false })}
+              />
+            )}
             sx={{
               position: "fixed",
               bottom: "calc(var(--consent-banner-space, 0px) + 24px)",

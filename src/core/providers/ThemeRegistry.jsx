@@ -124,13 +124,20 @@ const theme = createTheme({
   },
   typography: {
     fontFamily: 'var(--font-inter), "Roboto", "Helvetica", "Arial", sans-serif',
-    h1: { fontFamily: 'var(--font-outfit), sans-serif', fontWeight: 700 },
-    h2: { fontFamily: 'var(--font-outfit), sans-serif', fontWeight: 700 },
-    h3: { fontFamily: 'var(--font-outfit), sans-serif', fontWeight: 600 },
-    h4: { fontFamily: 'var(--font-outfit), sans-serif', fontWeight: 600 },
-    h5: { fontFamily: 'var(--font-outfit), sans-serif', fontWeight: 500 },
-    h6: { fontFamily: 'var(--font-outfit), sans-serif', fontWeight: 500 },
-    button: { fontFamily: 'var(--font-outfit), sans-serif', fontWeight: 600, textTransform: 'none' },
+    // Figma's type scale (Design system / Typography). Line heights are ratios, so a heading that
+    // sets its own size keeps its proportions.
+    h1: { fontFamily: 'var(--font-outfit), sans-serif', fontSize: '3rem', lineHeight: 56 / 48, letterSpacing: '-0.5px', fontWeight: 700 },
+    h2: { fontFamily: 'var(--font-outfit), sans-serif', fontSize: '2.25rem', lineHeight: 44 / 36, letterSpacing: '-0.25px', fontWeight: 700 },
+    h3: { fontFamily: 'var(--font-outfit), sans-serif', fontSize: '1.875rem', lineHeight: 38 / 30, letterSpacing: '0', fontWeight: 600 },
+    h4: { fontFamily: 'var(--font-outfit), sans-serif', fontSize: '1.5rem', lineHeight: 32 / 24, letterSpacing: '0', fontWeight: 600 },
+    h5: { fontFamily: 'var(--font-outfit), sans-serif', fontSize: '1.25rem', lineHeight: 28 / 20, letterSpacing: '0', fontWeight: 500 },
+    h6: { fontFamily: 'var(--font-outfit), sans-serif', fontSize: '1.125rem', lineHeight: 26 / 18, letterSpacing: '0', fontWeight: 500 },
+    subtitle1: { fontWeight: 500, lineHeight: 24 / 16, letterSpacing: 0 },
+    subtitle2: { fontWeight: 500, lineHeight: 20 / 14, letterSpacing: 0 },
+    body1: { letterSpacing: 0 },
+    body2: { letterSpacing: 0 },
+    caption: { lineHeight: 16 / 12, letterSpacing: 0 },
+    button: { fontFamily: 'var(--font-outfit), sans-serif', fontSize: '0.9375rem', letterSpacing: 0, fontWeight: 600, textTransform: 'none' },
   },
   shape: {
     borderRadius: 12,

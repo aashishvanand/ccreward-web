@@ -26,10 +26,11 @@ import SecretRevealDialog from "./SecretRevealDialog";
 
 /**
  * status: result of GET /v4/mcp/api-key, or null while loading.
+ * statusError: why the last load failed. Without a status it replaces the spinner.
  * onRefreshStatus: re-fetches status after generate/rotate so the balance/setup
  * sections elsewhere on the page pick up the change.
  */
-function CredentialPanel({ status, onRefreshStatus }) {
+function CredentialPanel({ status, statusError, onRefreshStatus }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [reveal, setReveal] = useState(null); // { apiKey }
@@ -43,7 +44,7 @@ function CredentialPanel({ status, onRefreshStatus }) {
       setReveal(result);
       onRefreshStatus?.();
     } catch (err) {
-      setError(err.message || "Failed to generate credentials.");
+      setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -58,16 +59,27 @@ function CredentialPanel({ status, onRefreshStatus }) {
       setReveal(result);
       onRefreshStatus?.();
     } catch (err) {
-      setError(err.message || "Failed to rotate credentials.");
+      setError(err.message);
     } finally {
       setBusy(false);
     }
   };
 
+  if (!status && statusError) {
+    return (
+      <Alert
+        severity="error"
+        action={<Button color="inherit" size="small" onClick={onRefreshStatus}>Try again</Button>}
+      >
+        {statusError}
+      </Alert>
+    );
+  }
+
   if (!status) {
     return (
       <Paper elevation={2} sx={{ p: { xs: 3, sm: 4 }, borderRadius: 2, textAlign: "center" }}>
-        <CircularProgress size={28} />
+        <CircularProgress size={28} aria-label="Loading your API key" />
       </Paper>
     );
   }

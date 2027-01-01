@@ -30,7 +30,7 @@ const CardSearch = () => {
           aria-label="Search cards"
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
-          sx={{ mr: { xs: 1, lg: 0 }, "&:hover": { backgroundColor: "rgba(0, 0, 0, 0.15)" } }}
+          sx={{ mx: { xs: 0.5, lg: 0 }, color: "text.secondary" }}
         >
           <ManageSearchIcon />
         </IconButton>

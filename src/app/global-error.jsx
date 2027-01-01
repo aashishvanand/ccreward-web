@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 // global-error.jsx catches errors thrown by the root layout itself.
 // It cannot use layout children (Header, Footer, Providers) or the MUI theme,
@@ -64,9 +64,24 @@ const styles = `
 `;
 
 export default function GlobalError({ error, reset }) {
+  // What they can quote to support; the same id is on the recorded error
+  const [reference, setReference] = useState(error?.digest || "");
+
   useEffect(() => {
     console.error("Root layout error:", error);
+    const id = error?.digest || Math.random().toString(36).slice(2, 10);
+    setReference(id);
+    // Loaded here, so a problem in it can't break this page too
+    import("../core/services/crashlytics")
+      .then(({ recordFatalError }) => recordFatalError("root_layout_error", {
+        error_id: id,
+        error_message: error?.message,
+        error_stack: error?.stack,
+      }))
+      .catch(() => {});
   }, [error]);
+
+  const supportUrl = `mailto:support@ccreward.app${reference ? `?subject=${encodeURIComponent(`ccreward error ${reference}`)}` : ""}`;
 
   return (
     <html lang="en">
@@ -81,7 +96,8 @@ export default function GlobalError({ error, reset }) {
           <p>
             This page couldn&apos;t load. Try again, or go back to the home page. If it keeps
             happening, email{" "}
-            <a href="mailto:support@ccreward.app">support@ccreward.app</a>.
+            <a href={supportUrl}>support@ccreward.app</a>
+            {reference && <> with the reference <strong>{reference}</strong></>}.
           </p>
           <div className="actions">
             <button type="button" className="btn btn-primary" onClick={reset}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -53,12 +53,15 @@ const downloadCalendar = (text) => {
 
 /**
  * When each card's next statement comes and its bill is due, soonest first. Give it a key with the
- * account and country: the days to pay are read once.
+ * account and country: the days to pay are read once, and again when dueDaysVersion changes.
  * onAddStatementDay(card): opens the card's details.
  */
-const BillingDates = ({ cards, uid, region, onAddStatementDay }) => {
+const BillingDates = ({ cards, uid, region, dueDaysVersion, onAddStatementDay }) => {
   const today = useToday();
   const [dueDays, setDueDays] = useState(() => loadDueDays(uid, region));
+  useEffect(() => {
+    if (dueDaysVersion) setDueDays(loadDueDays(uid, region));
+  }, [dueDaysVersion, uid, region]);
   const dueDaysOf = (card) => dueDays[cardId(card)];
 
   const rows = upcomingDates(cards, dueDaysOf, today);

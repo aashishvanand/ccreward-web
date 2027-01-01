@@ -2,9 +2,12 @@
  * Usage Limit Service
  *
  * Client-side tracking of per-feature daily usage.
+ * The server's own count wins, so uses in the app or on another computer show here too:
+ * GET /v4/config/limits?usage=1 after sign-in, and X-Feature-Remaining on each limited call.
+ * Without that header, each successful call counts as one use.
  * Storage: localStorage with date-keyed counters (UTC day, as the server counts) so a new
  * day starts at 0 automatically.
- * Limit and reset time come from the server, never from this code: GET /v4/config/limits
+ * Limit and reset time come from the server, never from this code: GET /v4/config/limits?usage=1
  * after sign-in, the X-Feature-Limit / X-Feature-Reset headers on each limited call, and
  * the 429 body. The last values the server sent are kept as the fallback; until one is
  * known the limit is null and the UI shows no number.
@@ -122,6 +125,21 @@ export const increment = (feature) => {
   notify();
 };
 
+/**
+ * Take the server's count of what's left. It only ever raises today's count: answers can arrive
+ * out of order, and the server's quick count can be a use behind. The exception is "used up"
+ * recorded without a known limit, which isn't a real count.
+ */
+const setRemaining = (feature, remaining) => {
+  const limit = dailyLimit(feature);
+  if (limit === null || !Number.isFinite(remaining) || remaining < 0) return false;
+  const current = getUsed(feature);
+  const used = Math.max(0, limit - remaining);
+  ls.set(USED_KEY(feature), current >= Number.MAX_SAFE_INTEGER ? used : Math.max(current, used));
+  notify();
+  return true;
+};
+
 export const setLimit = (feature, limit) => {
   if (!Number.isFinite(limit) || limit < 0) return;
   ls.set(LIMIT_KEY(feature), limit);
@@ -133,7 +151,12 @@ const setResetAt = (feature, resetAt) => {
   ls.set(RESET_KEY(feature), resetAt);
 };
 
+// When the server last refused each feature, so a count asked for before that can't undo it. Keyed
+// by day like the counts: yesterday's refusal says nothing about today.
+const refusedAt = new Map();
+
 export const exhaust = (feature) => {
+  refusedAt.set(USED_KEY(feature), Date.now());
   const limit = dailyLimit(feature);
   // Without a known limit, record "used up" as a count no limit can exceed
   ls.set(USED_KEY(feature), limit ?? Number.MAX_SAFE_INTEGER);
@@ -184,8 +207,12 @@ export const handleSuccessHeaders = (headers, url) => {
   // The server only exposes these headers to the browser once its CORS lists them
   const featureLimit = headers?.['x-feature-limit'];
   if (featureLimit != null && featureLimit !== '') setLimit(key, +featureLimit);
-  setResetAt(key, headers?.['x-feature-reset']);
-  increment(key);
+  const resetAt = headers?.['x-feature-reset'];
+  setResetAt(key, resetAt);
+  // An answer from before today's reset says nothing about today's count
+  if (resetAt && Date.parse(resetAt) <= Date.now()) return;
+  const remaining = headers?.['x-feature-remaining'];
+  if (remaining == null || remaining === '' || !setRemaining(key, +remaining)) increment(key);
 };
 
 export const handleLimitExceeded = (headers, body, url) => {
@@ -207,15 +234,20 @@ export const handleLimitExceeded = (headers, body, url) => {
 };
 
 /**
- * Store the limits from GET /v4/config/limits ({ calculateRewards: n, ... } for this
- * account's tier) and the reset time from its X-Feature-Reset header.
+ * Store the answer from GET /v4/config/limits?usage=1: { features: { calculateRewards:
+ * { limit, remaining }, ... } } for this account, and the reset time from its X-Feature-Reset
+ * header. An API without ?usage=1 answers { calculateRewards: limit, ... } instead.
+ * askedAt: when the request was sent (ms).
  */
-export const applyServerLimits = (limits, resetAt) => {
+export const applyServerLimits = (limits, resetAt, askedAt = Date.now()) => {
   if (!limits || typeof limits !== 'object') return;
   Object.entries(BACKEND_FEATURE).forEach(([feature, backendName]) => {
-    const value = limits[backendName];
+    const entry = limits.features?.[backendName];
+    const value = entry ? entry.limit : limits[backendName];
     if (Number.isFinite(value)) ls.set(LIMIT_KEY(feature), value);
     setResetAt(feature, resetAt);
+    const refusedSince = refusedAt.get(USED_KEY(feature)) >= askedAt;
+    if (!refusedSince && (!resetAt || Date.parse(resetAt) > Date.now())) setRemaining(feature, entry?.remaining);
   });
   notify();
 };
@@ -223,6 +255,7 @@ export const applyServerLimits = (limits, resetAt) => {
 // ─── Reset ────────────────────────────────────────────────────────────────────
 
 export const resetUsageState = () => {
+  refusedAt.clear();
   const today = todayStr();
   Object.values(RateLimitedFeature).forEach((feature) => {
     ls.remove(`feature_used_${feature}_${today}`);

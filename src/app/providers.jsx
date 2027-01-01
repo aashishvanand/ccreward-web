@@ -9,6 +9,7 @@ import EmotionRegistry from "../core/providers/EmotionRegistry";
 import { ThemeRegistry } from "../core/providers/ThemeRegistry";
 import AmbientBackground from "../shared/components/layout/AmbientBackground";
 import ConsentBanner from "../shared/components/layout/ConsentBanner";
+import OfflineNotice from "../shared/components/layout/OfflineNotice";
 import { RegionProvider } from "../core/providers/RegionContext";
 // Rendered on the server so pages ship real HTML. Both providers only touch
 // Firebase/analytics inside effects, which never run during SSR.
@@ -23,6 +24,7 @@ const Providers = memo(({ children }) => {
       <LazyMotion features={domAnimation}>
         <ThemeRegistry>
           <AmbientBackground />
+          <OfflineNotice />
           <RegionProvider>
             <AuthProvider>
               <AnalyticsProvider>

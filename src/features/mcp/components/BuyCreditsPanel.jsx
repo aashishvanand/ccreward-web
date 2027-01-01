@@ -10,6 +10,7 @@ import {
   ButtonGroup,
   Alert,
   CircularProgress,
+  Link as MuiLink,
 } from "@mui/material";
 import { ShoppingCart as ShoppingCartIcon } from "@mui/icons-material";
 import {
@@ -19,6 +20,7 @@ import {
 } from "@/core/services/mcpApi";
 import { loadRazorpayScript } from "@/core/utils/loadRazorpayScript";
 import { fetchCreditPackages } from "@/core/services/api";
+import { useAuth } from "@/core/providers/AuthContext";
 import { useRegion } from "@/core/providers/RegionContext";
 import { getRegionConfig } from "@/core/config/regions";
 import { toSafeHttpsUrl } from "@/core/utils/safeUrl";
@@ -63,13 +65,45 @@ const readCachedPacks = (region) => {
 const POLL_INTERVAL_MS = 3000;
 const POLL_TIMEOUT_MS = 45000;
 
+// Read right before paying: credits from an earlier purchase may have arrived since the page
+// loaded, and would otherwise look like this one's. One that arrives during the payment still
+// does; telling them apart needs the API to report on a single order.
+const readCreditLimit = async (uid) => {
+  const { credits } = await getMcpCredentialsStatus({ onlyAsUid: uid });
+  if (!Number.isFinite(credits?.limit)) {
+    throw new Error("We couldn't check your credits, so checkout didn't start. Please try again.");
+  }
+  return credits.limit;
+};
+
+// The credit limit just before leaving for Stripe. The page reloads on the way back, and by then
+// the credits may already be there, so the limit seen after the return proves nothing.
+const STRIPE_BASELINE_KEY = "mcpCreditLimitBeforeCheckout";
+
+const saveBaseline = (uid, limit) => {
+  try { sessionStorage.setItem(STRIPE_BASELINE_KEY, JSON.stringify({ uid, limit })); } catch { /* storage blocked */ }
+};
+
+// null when it isn't known, or was another account's: the purchase can then not be confirmed here
+const takeBaseline = (uid) => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STRIPE_BASELINE_KEY) || "null");
+    sessionStorage.removeItem(STRIPE_BASELINE_KEY);
+    return saved?.uid === uid && Number.isFinite(saved.limit) ? saved.limit : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * currentCredits: status.credits.remaining before checkout, used as the baseline
- * to detect the webhook has landed. onCreditsUpdated: called with the fresh status
- * once credits increase, so the parent can refresh CredentialPanel/UsagePanel.
+ * status: result of GET /v4/mcp/api-key, or null while loading. Its credits.limit only goes up when
+ * a purchase lands (remaining also changes with use), so that is what shows the webhook has run.
+ * onCreditsUpdated: called once credits increase, so the parent can refresh the other panels.
  */
-function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
+function BuyCreditsPanel({ status, onCreditsUpdated }) {
+  const creditLimit = status?.credits?.limit;
   const { region } = useRegion();
+  const { user } = useAuth();
   const [packages, setPackages] = useState([]);
   const [packsState, setPacksState] = useState("loading"); // loading | ready | error
 
@@ -100,7 +134,7 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [selectedPkg, setSelectedPkg] = useState(null);
-  // idle | ordering | processing | done | timeout | cancelled | error
+  // idle | ordering | processing | done | timeout | cancelled | failed | error
   const [checkoutState, setCheckoutState] = useState("idle");
   const [error, setError] = useState(null);
   const pollTimer = useRef(null);
@@ -113,12 +147,13 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
     }
   };
 
-  const startPolling = (baselineCredits) => {
+  const startPolling = (baselineLimit) => {
+    stopPolling();
     pollDeadline.current = Date.now() + POLL_TIMEOUT_MS;
     pollTimer.current = setInterval(async () => {
       try {
         const latest = await getMcpCredentialsStatus();
-        if ((latest.credits?.remaining ?? 0) > baselineCredits) {
+        if ((latest.credits?.limit ?? 0) > baselineLimit) {
           stopPolling();
           setCheckoutState("done");
           onCreditsUpdated?.(latest);
@@ -142,9 +177,15 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
     if (!checkout) return;
 
     if (checkout === "success") {
-      setCheckoutState("processing");
-      startPolling(currentCredits ?? 0);
+      const baseline = takeBaseline(user?.uid);
+      if (baseline === null) {
+        setCheckoutState("timeout");
+      } else {
+        setCheckoutState("processing");
+        startPolling(baseline);
+      }
     } else if (checkout === "cancelled") {
+      takeBaseline(user?.uid);
       setCheckoutState("cancelled");
     }
 
@@ -158,7 +199,15 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
   // Clean up the poll interval if the component unmounts mid-poll
   useEffect(() => stopPolling, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const handleBuy = async (pkg) => {
+    // Another account signing in replaces this panel, and must not get this one's checkout
+    const uid = user?.uid;
     // pkg is the package object so the UI can show its label, not the id
     setSelectedPkg(pkg);
     setCheckoutState("ordering");
@@ -166,9 +215,12 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
 
     if (getRegionConfig(region)?.creditsCheckout === "stripe") {
       try {
-        const session = await createMcpStripeCheckoutSession(pkg.id, region);
+        const limitBefore = await readCreditLimit(uid);
+        const session = await createMcpStripeCheckoutSession(pkg.id, region, { onlyAsUid: uid });
+        if (!mounted.current) return;
         const checkoutUrl = toSafeHttpsUrl(session?.url, STRIPE_CHECKOUT_HOSTS);
         if (!checkoutUrl) throw new Error("Checkout returned an unexpected link. Please try again.");
+        saveBaseline(uid, limitBefore);
         window.location.href = checkoutUrl;
       } catch (err) {
         setError(err.message || "Failed to start checkout.");
@@ -178,9 +230,12 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
     }
 
     try {
-      const order = await createMcpRazorpayOrder(pkg.id);
+      const limitBefore = await readCreditLimit(uid);
+      const order = await createMcpRazorpayOrder(pkg.id, { onlyAsUid: uid });
       const Razorpay = await loadRazorpayScript();
+      if (!mounted.current) return;
 
+      let paymentFailed = false;
       const rzp = new Razorpay({
         key: order.keyId,
         order_id: order.orderId,
@@ -190,14 +245,19 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
         description: `${order.credits} MCP credits`,
         handler: () => {
           setCheckoutState("processing");
-          startPolling(currentCredits);
+          startPolling(limitBefore);
         },
         modal: {
           ondismiss: () => {
-            setCheckoutState((prev) => (prev === "ordering" ? "idle" : prev));
+            setCheckoutState((prev) => {
+              if (prev !== "ordering") return prev;
+              return paymentFailed ? "failed" : "idle";
+            });
           },
         },
       });
+      // Razorpay lets them try again in its own window, so this is only said once they close it
+      rzp.on("payment.failed", () => { paymentFailed = true; });
       rzp.open();
     } catch (err) {
       setError(err.message || "Failed to start checkout.");
@@ -238,7 +298,7 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
             key={pkg.id}
             onClick={() => handleBuy(pkg)}
             disabled={
-              currentCredits === undefined ||
+              creditLimit === undefined ||
               checkoutState === "ordering" ||
               checkoutState === "processing"
             }
@@ -247,6 +307,12 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
           </Button>
         ))}
       </ButtonGroup>
+
+      {status?.exists === false && packages.length > 0 && (
+        <Typography variant="body2" color="text.secondary">
+          Credits are added to your API key. Generate one above first, then buy.
+        </Typography>
+      )}
 
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1, mb: 2 }}>
         Purchased credits are valid for 1 year from the date of purchase.
@@ -266,10 +332,13 @@ function BuyCreditsPanel({ currentCredits, onCreditsUpdated }) {
       {checkoutState === "cancelled" && <Alert severity="info">Checkout was cancelled.</Alert>}
       {checkoutState === "timeout" && (
         <Alert severity="warning">
-          We couldn&apos;t confirm your payment within 45 seconds. If it went
-          through, your credits will appear within a few minutes — otherwise
-          no charge was made and you can try again. Still stuck? Contact support.
+          We couldn&apos;t confirm your payment yet. If you were charged, your credits will appear
+          within a few minutes. Check your bank before trying again. Still missing? Email{" "}
+          <MuiLink href="mailto:support@ccreward.app" color="inherit">support@ccreward.app</MuiLink>.
         </Alert>
+      )}
+      {checkoutState === "failed" && (
+        <Alert severity="error">Your payment didn&apos;t go through, so no credits were added.</Alert>
       )}
       {checkoutState === "error" && error && <Alert severity="error">{error}</Alert>}
     </Paper>

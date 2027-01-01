@@ -42,7 +42,9 @@ const GoogleOneTap = () => {
             const { auth } = await getFirebaseAuth();
             const googleCredential = GoogleAuthProvider.credential(credential);
             await signInWithCredential(auth, googleCredential);
-            sessionStorage.removeItem('onetap_failures'); // reset on success
+            try {
+              sessionStorage.removeItem('onetap_failures'); // reset on success
+            } catch (e) {} // blocked storage must not turn a working sign-in into a failure
           } catch (error) {
             recordError('google_onetap_auth_error', { auth_error: error.message }, false);
             

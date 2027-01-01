@@ -3,6 +3,14 @@ import { handleSuccessHeaders, handleLimitExceeded, applyServerLimits, getFeatur
 import { formatResetTime } from '../utils/resetTime';
 import { initAppCheck } from '@/firebase';
 import { safeGetItem, safeSetItem } from '@/core/utils/storage';
+import { notifySessionExpired } from '@/core/utils/events';
+import { isSessionEndedError } from '@/core/utils/authErrors';
+import {
+    CHOOSE_REGION_MESSAGE,
+    SECURITY_CHECK_MESSAGE,
+    SERVER_ERROR_MESSAGE,
+    isSecurityCheckCode,
+} from '@/core/utils/apiErrors';
 
 /**
  * Firebase App Check token (Turnstile-backed custom provider) for the API, so it can
@@ -38,6 +46,8 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 const CACHE_DURATION = 24 * 60 * 60 * 1000;
 
 const TIMEOUT_MS = 10_000;
+// Calculations can wait for a security check first, and the page offers Cancel meanwhile
+const CALCULATION_TIMEOUT_MS = 15_000;
 const MAX_RETRIES = 3;
 
 /**
@@ -50,6 +60,9 @@ const getCurrentUser = async () => {
     const { getAuth } = await getAuthModule();
     return getAuth().currentUser;
 };
+
+// The usage shown is the signed-in account's: a late answer for another one says nothing about it
+const isCurrentAccount = async (uid) => (await getCurrentUser())?.uid === uid;
 
 /** Error carrying the parts of an HTTP response that the app reads. */
 class ApiError extends Error {
@@ -72,6 +85,9 @@ class ApiError extends Error {
     }
 }
 
+// Our own code, for a sign-in Firebase says is over
+const SESSION_ENDED = 'SESSION_ENDED';
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Base + /v4-prefixed path + query string. Empty values are skipped (axios
@@ -90,10 +106,10 @@ const buildUrl = (url, params = {}) => {
 
 /**
  * One HTTP request through fetch, replicating the old axios interceptors:
- * the region gate, the auth/App Check/Turnstile headers, the 10s timeout,
- * and the usage-limit bookkeeping on the response.
+ * the region gate, the auth/App Check/Turnstile headers, the timeout (10s unless config.timeoutMs),
+ * and the usage-limit bookkeeping on the response. signer.uid is set to the account it's signed as.
  */
-const requestOnce = async (config) => {
+const requestOnce = async (config, signer) => {
     const method = (config.method || 'get').toLowerCase();
     const isPost = method === 'post';
 
@@ -122,6 +138,7 @@ const requestOnce = async (config) => {
     if (config.onlyAsUid !== undefined && user?.uid !== config.onlyAsUid) {
         throw new ApiError('Request cancelled', { cancelled: true });
     }
+    signer.uid = user?.uid;
     const authenticated = callerAuth || Boolean(user);
     const { getIdToken } = user ? await getAuthModule() : {};
 
@@ -133,7 +150,7 @@ const requestOnce = async (config) => {
     const timer = setTimeout(() => {
         timedOut = true;
         controller.abort();
-    }, TIMEOUT_MS);
+    }, config.timeoutMs ?? TIMEOUT_MS);
     if (config.signal) {
         if (config.signal.aborted) controller.abort();
         else config.signal.addEventListener('abort', () => controller.abort(), { once: true });
@@ -150,7 +167,7 @@ const requestOnce = async (config) => {
     });
     abortedWhileAcquiring.catch(() => {}); // unobserved once the tokens win the race
     const tokensPromise = Promise.all([
-        user ? getIdToken(user) : null,
+        user ? getIdToken(user, Boolean(config._forceIdTokenRefresh)) : null,
         authenticated ? getAppCheckHeaderToken(Boolean(config._forceAppCheckRefresh)) : null,
         isPost ? getTurnstileToken().catch(() => null) : null,
     ]);
@@ -161,7 +178,12 @@ const requestOnce = async (config) => {
         [authToken, appCheckToken, turnstileToken] = await Promise.race([tokensPromise, abortedWhileAcquiring]);
     } catch (error) {
         clearTimeout(timer);
-        throw error;
+        // App Check and Turnstile never reject, so anything else is Firebase renewing the sign-in
+        if (error instanceof ApiError) throw error;
+        if (isSessionEndedError(error)) {
+            throw new ApiError('Session ended', { response: { status: 401, data: { code: SESSION_ENDED }, headers: {} } });
+        }
+        throw new ApiError('Could not renew the sign-in', { isNetwork: true });
     }
 
     const url = buildUrl(config.url, params);
@@ -215,7 +237,7 @@ const requestOnce = async (config) => {
     }
 
     if (response.ok) {
-        handleSuccessHeaders(responseHeaders, config.url);
+        if (await isCurrentAccount(signer.uid)) handleSuccessHeaders(responseHeaders, config.url);
         return { data: body, headers: responseHeaders, status: response.status };
     }
 
@@ -241,10 +263,14 @@ const request = async (config) => {
     const method = (config.method || 'get').toLowerCase();
 
     for (let attempt = 0; ; attempt++) {
+        const signer = {};
         try {
-            return await requestOnce(config);
+            return await requestOnce(config, signer);
         } catch (error) {
             if (error.cancelled) throw error;
+
+            // The account can change before a retry: it must not send one account's data as another
+            if (signer.uid && config.onlyAsUid === undefined) config = { ...config, onlyAsUid: signer.uid };
 
             // The forced App Check refresh is for the first attempt after an APP_CHECK_FAILED
             // only; network/timeout retries reuse the token the SDK has now cached.
@@ -266,9 +292,18 @@ const request = async (config) => {
                 return request({ ...config, _appCheckRetried: true, _forceAppCheckRefresh: true });
             }
 
+            // The server refused the ID token before doing any work: renew it once. Refused again,
+            // or not renewable, means the sign-in is over.
+            if (error.response?.status === 401 && errorCode === 'INVALID_TOKEN' && !config._sessionRetried) {
+                return request({ ...config, _sessionRetried: true, _forceIdTokenRefresh: true });
+            }
+            if (error.response?.status === 401 && (errorCode === 'INVALID_TOKEN' || errorCode === SESSION_ENDED)) {
+                notifySessionExpired(signer.uid);
+            }
+
             if (error.response?.status === 429) {
                 const code = error.response.data?.code || error.response.data?.error;
-                if (code === 'FEATURE_LIMIT_EXCEEDED') {
+                if (code === 'FEATURE_LIMIT_EXCEEDED' && await isCurrentAccount(signer.uid)) {
                     handleLimitExceeded(error.response.headers, error.response.data, config.url);
                 }
             }
@@ -294,8 +329,10 @@ export const api = {
 
 // An error with our own words. It keeps what kind of failure it was (status, isNetwork,
 // isTimeout) but not the response, so the server's text is never shown by mistake.
-const friendlyError = (message, error) => Object.assign(new Error(message), {
+const friendlyError = (message, error = {}) => Object.assign(new Error(message), {
+    isFriendly: true,
     status: error.response?.status,
+    code: error.response?.data?.code,
     isNetwork: Boolean(error.isNetwork),
     isTimeout: Boolean(error.isTimeout),
 });
@@ -352,6 +389,14 @@ const handleApiError = (error) => {
 
     if (error.response && error.response.status === 401) {
         throw friendlyError("Please sign in first, then try again.", error);
+    }
+
+    if (error.response?.status === 403 && isSecurityCheckCode(error.response.data?.code)) {
+        throw friendlyError(SECURITY_CHECK_MESSAGE, error);
+    }
+
+    if (error.response?.status >= 500) {
+        throw friendlyError(SERVER_ERROR_MESSAGE, error);
     }
 
     if (!error.response && error.request) {
@@ -572,20 +617,22 @@ export const fetchCardQuestions = async (bank, card) => {
 };
 
 // Calculate rewards based on provided data
-export const calculateRewards = async (data) => {
+// Returns null when the caller cancelled it.
+export const calculateRewards = async (data, signal) => {
     // Check if region is initialized
     if (!isRegionInitialized()) {
         console.warn('Cannot calculate rewards: Region not initialized');
-        throw new Error('Region not initialized. Please refresh the page and try again.');
+        throw friendlyError(CHOOSE_REGION_MESSAGE);
     }
 
     try {
-        const response = await api.post('/calculateRewards', data);
+        const response = await api.post('/calculateRewards', data, { signal, timeoutMs: CALCULATION_TIMEOUT_MS });
         return response.data;
     } catch (error) {
+        if (error.cancelled) return null;
         // If error is about region not being initialized, throw specific error
         if (error.message === 'Region not initialized') {
-            throw new Error('Region not initialized. Please refresh the page and try again.');
+            throw friendlyError(CHOOSE_REGION_MESSAGE);
         }
         return handleApiError(error);
     }
@@ -612,40 +659,44 @@ export const fetchBestCardQuestions = async (cards) => {
 };
 
 // Calculate the best card based on provided data
-export const calculateBestCard = async (data) => {
+// Returns null when the caller cancelled it.
+export const calculateBestCard = async (data, signal) => {
     // Check if region is initialized
     if (!isRegionInitialized()) {
         console.warn('Cannot calculate best card: Region not initialized');
-        throw new Error('Region not initialized. Please refresh the page and try again.');
+        throw friendlyError(CHOOSE_REGION_MESSAGE);
     }
 
     try {
-        const response = await authenticatedRequest('post', '/calculateBestCard', data);
-        return response;
+        const response = await api.post('/calculateBestCard', data, { signal, timeoutMs: CALCULATION_TIMEOUT_MS });
+        return response.data;
     } catch (error) {
+        if (error.cancelled) return null;
         // If error is about region not being initialized, throw specific error
         if (error.message === 'Region not initialized') {
-            throw new Error('Region not initialized. Please refresh the page and try again.');
+            throw friendlyError(CHOOSE_REGION_MESSAGE);
         }
         return handleApiError(error);
     }
 };
 
 // Calculate transfer partners based on provided data
-export const calculateTransferPartners = async (data) => {
+// Returns null when the caller cancelled it.
+export const calculateTransferPartners = async (data, signal) => {
     // Check if region is initialized
     if (!isRegionInitialized()) {
         console.warn('Cannot calculate transfer partners: Region not initialized');
-        throw new Error('Region not initialized. Please refresh the page and try again.');
+        throw friendlyError(CHOOSE_REGION_MESSAGE);
     }
 
     try {
-        const response = await authenticatedRequest('post', '/v4/transfer', data);
-        return response;
+        const response = await api.post('/v4/transfer', data, { signal, timeoutMs: CALCULATION_TIMEOUT_MS });
+        return response.data;
     } catch (error) {
+        if (error.cancelled) return null;
         // If error is about region not being initialized, throw specific error
         if (error.message === 'Region not initialized') {
-            throw new Error('Region not initialized. Please refresh the page and try again.');
+            throw friendlyError(CHOOSE_REGION_MESSAGE);
         }
         return handleApiError(error);
     }
@@ -787,16 +838,18 @@ export const searchCards = async (query, country, signal) => {
 // Only the authenticated user can access their own cards. The country a card belongs to is also
 // sent as ?country=, so the query can't follow a region picked in another tab.
 
-// This account's daily limits from the server (GET /v4/config/limits, signed in only).
+// This account's daily limits and what's left of them today, from the server
+// (GET /v4/config/limits?usage=1, signed in only).
 // Stored as the last-known values the limit UI reads; failures keep the old values.
 let serverLimitsPromise = null;
 export const refreshServerLimits = ({ force = false } = {}) => {
     if (serverLimitsPromise && !force) return serverLimitsPromise;
-    const thisRequest = request({ method: 'get', url: '/config/limits' })
+    const askedAt = Date.now();
+    const thisRequest = request({ method: 'get', url: '/config/limits', params: { usage: 1 } })
         .then(({ data, headers }) => {
             // An older request finishing late must not overwrite a newer account's limits
             if (serverLimitsPromise === thisRequest) {
-                applyServerLimits(data, headers?.['x-feature-reset']);
+                applyServerLimits(data, headers?.['x-feature-reset'], askedAt);
             }
             return data;
         })
@@ -812,6 +865,13 @@ export const refreshServerLimits = ({ force = false } = {}) => {
 /** Forget the fetched limits (sign-out): a request still in flight then stores nothing. */
 export const clearServerLimitsCache = () => {
     serverLimitsPromise = null;
+};
+
+// This account's Premium subscription (GET /v4/subscription/status, signed in only):
+// { is_premium, status, platform, product_id, expires_at, auto_renew, ... }, times in seconds.
+export const fetchSubscriptionStatus = async (uid) => {
+    const { data } = await request({ method: 'get', url: '/subscription/status', onlyAsUid: uid });
+    return data;
 };
 
 // MCP credit packs and prices for a country, from the server (GET /v4/payments/packages).
@@ -830,9 +890,9 @@ export const fetchCreditPackages = async (country) => {
  * Add a card to the user's portfolio.
  * POST /v4/user/cards
  */
-export const addUserCard = async (cardData) => {
+export const addUserCard = async (cardData, { onlyAsUid } = {}) => {
     try {
-        const response = await api.post('/v4/user/cards', cardData, { params: { country: cardData.country } });
+        const response = await api.post('/v4/user/cards', cardData, { params: { country: cardData.country }, onlyAsUid });
         return response.data;
     } catch (error) {
         return handleApiError(error);

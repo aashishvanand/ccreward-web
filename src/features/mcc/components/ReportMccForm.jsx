@@ -1,5 +1,6 @@
 "use client";
 
+import { calculationErrorMessage } from "@/core/utils/apiErrors";
 import { useState } from "react";
 import {
   Button,
@@ -41,7 +42,7 @@ const ReportMccForm = ({ open, onClose, onSubmitSuccess }) => {
       console.error("Error:", error);
       if (onSubmitSuccess) {
         onSubmitSuccess(
-          error.message || "Error submitting report. Please try again.",
+          calculationErrorMessage(error, "Error submitting report. Please try again."),
           "error"
         );
       }
