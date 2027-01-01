@@ -512,9 +512,11 @@ const TopCardsPage = ({ initialCategories, initialCardImages, initialCategory = 
                     <MuiLink component={Link} href={url} underline="hover" sx={{ fontWeight: 600 }}>
                       {name}
                     </MuiLink>{" "}
-                    <Typography component="span" variant="body2" sx={{ color: "text.secondary" }}>
-                      ({count} cards)
-                    </Typography>
+                    {count != null && (
+                      <Typography component="span" variant="body2" sx={{ color: "text.secondary" }}>
+                        ({count} cards)
+                      </Typography>
+                    )}
                   </li>
                 ))}
               </Box>

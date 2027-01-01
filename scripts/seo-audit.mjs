@@ -30,6 +30,7 @@ const DEFAULT_CHECKS = [
     ['/in/bank/amex', 200],
     ['/in/bank/amex/platinum-reserve', 200],
     ['/sg/top-cards', 200],
+    ['/sg/transfer-partners', 200],
     ['/tools', 200],
     ['/tools/mcc-code-lookup', 200],
     // Legacy URL formats must 301 to the clean slug

@@ -7,8 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bankPath, cardPath, categoryPath, collectionPath } from '../src/core/utils/slug.js';
+import { bankPath, cardPath, categoryPath, collectionPath, transferPartnersPath } from '../src/core/utils/slug.js';
 import { getCollections } from '../src/features/card-collections/collections.js';
+import { getBanks, getPrograms } from '../src/features/transfer-partners/partners.js';
 import { resolveCategories } from '../src/features/top-cards/resolveCategories.js';
 import { REGION_NAMES, REGION_SLUGS, regionName } from '../src/core/config/regions.js';
 import { bankDisplayName } from '../src/core/utils/bankNames.js';
@@ -86,6 +87,14 @@ for (const [region, country] of Object.entries(COUNTRIES)) {
     for (const { slug, name, cards } of getCollections(readJson(`cardSummary_${region}.json`))) {
         lines.push(`- ${link(`${name} (${country})`, collectionPath(region, slug))}: ${cards.length} cards`);
     }
+}
+lines.push('');
+
+lines.push('## Points transfer partners', '');
+for (const [region, country] of Object.entries(COUNTRIES)) {
+    const airlines = getPrograms(readJson(`transfer_airline_${region}.json`));
+    const hotels = getPrograms(readJson(`transfer_hotel_${region}.json`));
+    lines.push(`- ${link(`Transfer partners in ${country}`, transferPartnersPath(region))}: ${airlines.length} airline and ${hotels.length} hotel programs, and which of ${getBanks(airlines, hotels).length} banks' points reach each.`);
 }
 lines.push('');
 
